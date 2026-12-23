@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SYNC-PILOT v1 — Flight Testbed</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="canvas-root"></div>
+
+    <!-- Loading overlay -->
+    <div id="loading-overlay">
+      <div class="loader-card">
+        <div class="loader-title">SYNC-PILOT v1</div>
+        <div id="loading-status" class="loader-status">Initializing scene…</div>
+        <div class="loader-bar"><div id="loading-fill" class="loader-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Top bar: Brand + Quick Switchers -->
+    <header class="hud-topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>SYNC-PILOT</span>
+        <span class="badge">v1</span>
+      </div>
+
+      <div class="switcher-group">
+        <label>Aircraft</label>
+        <select id="aircraft-select">
+          <option value="da40">Diamond DA40 NG</option>
+          <option value="a320">Airbus A320neo</option>
+        </select>
+      </div>
+
+      <div class="switcher-group">
+        <label>Spawn</label>
+        <select id="spawn-select">
+          <option value="runway09">Runway 09</option>
+          <option value="runway27">Runway 27</option>
+          <option value="gate3">Gate 3 (Apron)</option>
+          <option value="approach">Final Approach (09)</option>
+        </select>
+      </div>
+
+      <div class="switcher-group">
+        <label>Camera</label>
+        <select id="camera-select">
+          <option value="chase">Chase</option>
+          <option value="cockpit">Cockpit POV</option>
+          <option value="orbit">Orbit</option>
+          <option value="atc">ATC Tower</option>
+        </select>
+      </div>
+
+      <button id="lighting-btn" class="hud-btn" title="Toggle Daylight / Golden Hour">
+        Daylight
+      </button>
+      <button id="reset-btn" class="hud-btn" title="Reset aircraft to selected spawn (R)">
+        Reset
+      </button>
+      <button id="test-toggle-btn" class="hud-btn" title="Toggle control surface test panel">
+        Rig Test
+      </button>
+      <span id="physics-status" class="phys-pill local" title="Physics backend status">Local Physics</span>
+    </header>
+
+    <!-- Bottom telemetry strip -->
+    <footer class="hud-telemetry">
+      <div class="t-item"><span class="t-label">IAS</span><span id="t-ias" class="t-val">0 kt</span></div>
+      <div class="t-item"><span class="t-label">ALT</span><span id="t-alt" class="t-val">0 ft</span></div>
+      <div class="t-item"><span class="t-label">HDG</span><span id="t-hdg" class="t-val">090°</span></div>
+      <div class="t-item"><span class="t-label">THR</span><span id="t-thr" class="t-val">0%</span></div>
+      <div class="t-item"><span class="t-label">PITCH</span><span id="t-pitch" class="t-val">0.0°</span></div>
+      <div class="t-item"><span class="t-label">ROLL</span><span id="t-roll" class="t-val">0.0°</span></div>
+      <div class="t-item"><span class="t-label">FLAPS</span><span id="t-flaps" class="t-val">0°</span></div>
+      <div class="t-item"><span class="t-label">GEAR</span><span id="t-gear" class="t-val">DN</span></div>
+    </footer>
+
+    <!-- Compact key hints -->
+    <div class="hud-hints">
+      <span><kbd>W/S</kbd> Pitch</span>
+      <span><kbd>A/D</kbd> Roll</span>
+      <span><kbd>Q/E</kbd> Throttle</span>
+      <span><kbd>F</kbd> Flaps</span>
+      <span><kbd>G</kbd> Gear</span>
+      <span><kbd>Space</kbd> Brake</span>
+      <span><kbd>C</kbd> Camera</span>
+      <span><kbd>R</kbd> Reset</span>
+    </div>
+
+    <!-- Collapsible control-surface test panel -->
+    <aside id="rig-panel" class="rig-panel hidden">
+      <div class="rig-header">
+        <span>Control Surface Test</span>
+        <label class="rig-override">
+          <input id="rig-override-chk" type="checkbox" /> Override
+        </label>
+      </div>
+      <div class="rig-sliders">
+        <label>Aileron <span id="v-ail">0°</span>
+          <input id="s-ail" type="range" min="-25" max="25" value="0" step="1" />
+        </label>
+        <label>Elevator <span id="v-elv">0°</span>
+          <input id="s-elv" type="range" min="-25" max="25" value="0" step="1" />
+        </label>
+        <label>Rudder <span id="v-rud">0°</span>
+          <input id="s-rud" type="range" min="-25" max="25" value="0" step="1" />
+        </label>
+        <label>Flaps <span id="v-flp">0°</span>
+          <input id="s-flp" type="range" min="0" max="40" value="0" step="1" />
+        </label>
+        <label>Gear <span id="v-ger">100%</span>
+          <input id="s-ger" type="range" min="0" max="100" value="100" step="1" />
+        </label>
+        <label>RPM / N1 <span id="v-rpm">20%</span>
+          <input id="s-rpm" type="range" min="0" max="100" value="20" step="1" />
+        </label>
+      </div>
+    </aside>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

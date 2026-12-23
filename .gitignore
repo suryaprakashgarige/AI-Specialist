@@ -18,3 +18,9 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Godot / Node / archives
+.godot/
+node_modules/
+dist/
+*.zip

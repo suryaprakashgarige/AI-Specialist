@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "mesh_objects": 181,
+  "total_triangles": 221044,
+  "packed_images": 33,
+  "materials": 66,
+  "empty_meshes": [],
+  "non_manifold_solid_meshes": [
+    {
+      "object": "PBB_01_Cab_And_Side_Glazing",
+      "non_manifold_edges": 48
+    },
+    {
+      "object": "PBB_02_Cab_And_Side_Glazing",
+      "non_manifold_edges": 48
+    },
+    {
+      "object": "PBB_03_Cab_And_Side_Glazing",
+      "non_manifold_edges": 48
+    },
+    {
+      "object": "PBB_04_Cab_And_Side_Glazing",
+      "non_manifold_edges": 48
+    },
+    {
+      "object": "PBB_05_Cab_And_Side_Glazing",
+      "non_manifold_edges": 48
+    }
+  ],
+  "pass": false
+}
