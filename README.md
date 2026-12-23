@@ -8,6 +8,7 @@ Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop
 - **`Airbus_A320neo_v2/`** — Verified Airbus A320neo narrowbody airliner (`2.97 MB` `.glb`, `69,463` tris, `28/28` movable JSBSim nodes, retractable gear on ground `Z = -4.05 m`, 6 glass-cockpit screens, flush windshield frames & wipers).
 - **`Modern_Airport_v1/`** & **`airport_3d/`** — Airport environment assets.
 - Earlier asset iterations (`DA40NG_Trainer_v1`–`v3`, `Airbus_A320neo_v1`) preserved separately for reference.
+- **`PROJECT_PLAN.md`** — Master phased roadmap (Day 1 baseline, Day 2 checklist, Phase 0–6 plan, architecture & open decisions).
 
 ## Stack
 
