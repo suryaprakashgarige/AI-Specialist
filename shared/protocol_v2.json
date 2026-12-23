@@ -40,6 +40,36 @@
       "max_mps": 160.0
     }
   },
+  "airports": {
+    "modern_airport_v2": {
+      "name": "Modern Airport v2 (Compact GA / Training)",
+      "glb_path": "Modern_Airport_v2/Modern_Airport_v2/output/Modern_Airport_v2.glb",
+      "runway_length_m": 960.0,
+      "runway_width_m": 45.0,
+      "runway_center_xz": [
+        0.0,
+        210.0
+      ],
+      "runway_top_y": 0.105,
+      "runway09_start_x": -410.0,
+      "runway09_tdz_x": -380.0,
+      "surroundings_m": 6400.0
+    },
+    "intl_hub_v1": {
+      "name": "International Hub v1 (Full-Scale A320neo / ILS)",
+      "glb_path": "Intl_Hub_v1/output/Intl_Hub_v1.glb",
+      "runway_length_m": 3000.0,
+      "runway_width_m": 45.0,
+      "runway_center_xz": [
+        0.0,
+        240.0
+      ],
+      "runway_top_y": 0.105,
+      "runway09_start_x": -1430.0,
+      "runway09_tdz_x": -1220.0,
+      "surroundings_m": 25600.0
+    }
+  },
   "spawns": {
     "runway09": {
       "label": "Runway 09",

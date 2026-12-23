@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "mesh_objects": 189,
+  "total_triangles": 249988,
+  "packed_images": 33,
+  "materials": 66,
+  "empty_meshes": [],
+  "non_manifold_solid_meshes": [],
+  "pass": true
+}

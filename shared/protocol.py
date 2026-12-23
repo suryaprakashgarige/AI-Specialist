@@ -87,6 +87,32 @@ AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Canonical airport registry so physics, AI envs, and renderers share exact coordinates.
+AIRPORTS: dict[str, dict[str, Any]] = {
+    "modern_airport_v2": {
+        "name": "Modern Airport v2 (Compact GA / Training)",
+        "glb_path": "Modern_Airport_v2/Modern_Airport_v2/output/Modern_Airport_v2.glb",
+        "runway_length_m": 960.0,
+        "runway_width_m": 45.0,
+        "runway_center_xz": [0.0, 210.0],
+        "runway_top_y": 0.105,
+        "runway09_start_x": -410.0,
+        "runway09_tdz_x": -380.0,
+        "surroundings_m": 6400.0,
+    },
+    "intl_hub_v1": {
+        "name": "International Hub v1 (Full-Scale A320neo / ILS)",
+        "glb_path": "Intl_Hub_v1/output/Intl_Hub_v1.glb",
+        "runway_length_m": 3000.0,
+        "runway_width_m": 45.0,
+        "runway_center_xz": [0.0, 240.0],
+        "runway_top_y": 0.105,
+        "runway09_start_x": -1430.0,
+        "runway09_tdz_x": -1220.0,
+        "surroundings_m": 25600.0,
+    },
+}
+
 # Canonical spawns aligned with Modern_Airport_v2 (runway top = 0.105 m, apron = 0.052 m).
 SPAWNS: dict[str, dict[str, Any]] = {
     "runway09": {
@@ -346,6 +372,7 @@ def export_schema_manifest(out_path: str | Path) -> Path:
         "reference_origin": {"lat_deg": REF_LAT_DEG, "lon_deg": REF_LON_DEG},
         "autonomy_modes": [m.value for m in AutonomyMode],
         "aircraft_specs": AIRCRAFT_SPECS,
+        "airports": AIRPORTS,
         "spawns": SPAWNS,
         "control_frame_fields": list(ControlFrame().to_dict().keys()),
         "telemetry_frame_fields": list(TelemetryFrame().to_dict().keys()),

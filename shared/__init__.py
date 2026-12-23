@@ -2,6 +2,7 @@
 
 from .protocol import (
     AIRCRAFT_SPECS,
+    AIRPORTS,
     PROTOCOL_VERSION,
     REF_LAT_DEG,
     REF_LON_DEG,
@@ -16,6 +17,7 @@ from .protocol import (
 
 __all__ = [
     "AIRCRAFT_SPECS",
+    "AIRPORTS",
     "PROTOCOL_VERSION",
     "REF_LAT_DEG",
     "REF_LON_DEG",
