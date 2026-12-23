@@ -9,6 +9,7 @@ export class JSBSimClient {
     this.latestState = null;
     this.onStatusChange = null;
     this._reconnectTimer = null;
+    this.epoch = 0;
   }
 
   connect() {
@@ -24,7 +25,11 @@ export class JSBSimClient {
 
       ws.addEventListener('message', (evt) => {
         try {
-          this.latestState = JSON.parse(evt.data);
+          const parsed = JSON.parse(evt.data);
+          if (parsed && typeof parsed.epoch === 'number' && parsed.epoch !== this.epoch) {
+            return; // Discard stale packets from before the latest reset / aircraft switch
+          }
+          this.latestState = parsed;
         } catch {
           // ignore malformed packet
         }
@@ -66,10 +71,14 @@ export class JSBSimClient {
   }
 
   sendReset(spawn) {
-    this.send({ type: 'reset', spawn });
+    this.epoch += 1;
+    this.latestState = null;
+    this.send({ type: 'reset', spawn, epoch: this.epoch });
   }
 
   sendAircraft(aircraft, spawn) {
-    this.send({ type: 'aircraft', aircraft, spawn });
+    this.epoch += 1;
+    this.latestState = null;
+    this.send({ type: 'aircraft', aircraft, spawn, epoch: this.epoch });
   }
 }

@@ -33,7 +33,7 @@ jsbsim.onStatusChange = (connected) => {
   if (connected) {
     physicsStatusEl.textContent = 'JSBSim 6-DOF';
     physicsStatusEl.className = 'phys-pill jsbsim';
-    jsbsim.sendAircraft(activeSpec.id, SPAWNS[activeSpawnKey]);
+    jsbsim.sendAircraft(activeSpec.id, buildSpawnPayload(activeSpawnKey, activeSpec));
   } else {
     physicsStatusEl.textContent = 'Local Physics';
     physicsStatusEl.className = 'phys-pill local';
@@ -118,6 +118,14 @@ function setLoader(msg, pct) {
   loadingFill.style.width = `${Math.round(pct * 100)}%`;
 }
 
+function buildSpawnPayload(spawnKey, spec) {
+  const sp = { ...SPAWNS[spawnKey] };
+  if (sp.airborne && spec.approachMps) {
+    sp.speedMps = spec.approachMps;
+  }
+  return sp;
+}
+
 async function selectAircraft(key) {
   activeSpec = AIRCRAFT_SPECS[key];
   if (activeRig) {
@@ -135,8 +143,9 @@ async function selectAircraft(key) {
   }
   activeRig = aircraftCache.get(key);
   activeRig.root.visible = true;
-  flightModel.reset(activeSpec, SPAWNS[activeSpawnKey]);
-  jsbsim.sendAircraft(key, SPAWNS[activeSpawnKey]);
+  const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+  flightModel.reset(activeSpec, sp);
+  jsbsim.sendAircraft(key, sp);
   syncAircraftTransform();
   cameraRig.setMode(cameraRig.mode, activeRig.root, activeSpec);
 }
@@ -182,8 +191,9 @@ document.getElementById('aircraft-select').addEventListener('change', (e) => {
 });
 document.getElementById('spawn-select').addEventListener('change', (e) => {
   activeSpawnKey = e.target.value;
-  flightModel.reset(activeSpec, SPAWNS[activeSpawnKey]);
-  jsbsim.sendReset(SPAWNS[activeSpawnKey]);
+  const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+  flightModel.reset(activeSpec, sp);
+  jsbsim.sendReset(sp);
   syncAircraftTransform();
 });
 document.getElementById('camera-select').addEventListener('change', (e) => {
@@ -193,8 +203,9 @@ document.getElementById('lighting-btn').addEventListener('click', () => {
   applyLighting(currentLightingKey === 'daylight' ? 'golden' : 'daylight');
 });
 document.getElementById('reset-btn').addEventListener('click', () => {
-  flightModel.reset(activeSpec, SPAWNS[activeSpawnKey]);
-  jsbsim.sendReset(SPAWNS[activeSpawnKey]);
+  const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+  flightModel.reset(activeSpec, sp);
+  jsbsim.sendReset(sp);
   syncAircraftTransform();
 });
 document.getElementById('test-toggle-btn').addEventListener('click', () => {
@@ -238,8 +249,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') flightModel.cycleFlaps();
   if (e.code === 'KeyG') flightModel.toggleGear();
   if (e.code === 'KeyR') {
-    flightModel.reset(activeSpec, SPAWNS[activeSpawnKey]);
-    jsbsim.sendReset(SPAWNS[activeSpawnKey]);
+    const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+    flightModel.reset(activeSpec, sp);
+    jsbsim.sendReset(sp);
     syncAircraftTransform();
   }
   if (e.code === 'KeyC') {

@@ -40,7 +40,7 @@ def run_blender_qa(out_path: Path) -> dict:
     total_tris = 0
     empty_meshes = []
     non_manifold_solid = []
-    single_sheet_keywords = ("Glass", "Chainlink", "Decal", "Stencil", "Numeral", "SkidZone", "OilStain", "Face", "FIDS", "Gantry_Sign", "Skirt")
+    single_sheet_keywords = ("Glass", "Glazing", "Chainlink", "Decal", "Stencil", "Numeral", "SkidZone", "OilStain", "Face", "FIDS", "Gantry_Sign", "Skirt")
 
     for obj in mesh_objs:
         mesh = obj.data

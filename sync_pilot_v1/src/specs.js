@@ -8,10 +8,12 @@ export const AIRCRAFT_SPECS = {
     id: 'da40',
     name: 'Diamond DA40 NG',
     url: '/assets/DA40NG_Trainer_v4.glb',
-    gearHeightM: 1.55,
+    gearHeightM: 1.02,
     cockpitOffset: [ -0.28, 0.62, -0.15 ], // local (x, y, z) in aircraft frame (-Z forward)
     chaseDist: 14,
     chaseHeight: 4.5,
+    approachMps: 36.01,
+    approachFlapDeg: 15,
     cruiseSpeedMps: 68, // ~132 kt
     stallSpeedMps: 27,  // ~52 kt
     maxSpeedMps: 85,    // ~165 kt
@@ -29,6 +31,8 @@ export const AIRCRAFT_SPECS = {
     cockpitOffset: [ -0.52, 0.98, -16.1 ],
     chaseDist: 52,
     chaseHeight: 14,
+    approachMps: 72.02,
+    approachFlapDeg: 30,
     cruiseSpeedMps: 128, // ~250 kt (compact sim scale)
     stallSpeedMps: 56,   // ~109 kt
     maxSpeedMps: 160,    // ~311 kt
@@ -73,12 +77,12 @@ export const SPAWNS = {
   },
   approach: {
     label: 'Final Approach (09)',
-    x: -760,
+    x: -1570,
     groundY: 0.105,
     altOffset: 65,
     z: 210,
     headingDeg: 90,
-    speedMps: 68,
+    speedMps: 36.01,
     airborne: true,
   },
 };

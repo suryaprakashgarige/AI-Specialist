@@ -31,7 +31,7 @@ const AIRCRAFT_SPECS := {
 		"idle_rpm": 500.0,
 		"max_rpm": 3200.0,
 		"stall_mps": 56.0,
-		"approach_mps": 82.31,
+		"approach_mps": 72.02,
 		"approach_flap_deg": 30.0,
 		"max_mps": 160.0,
 		"accel": 6.2,
@@ -396,14 +396,46 @@ func _apply_transform_and_rig(dt: float) -> void:
 	if rig_nodes.has("aileron_R"): (rig_nodes["aileron_R"] as Node3D).rotation.x = float(state["aileronRightRad"])
 	if rig_nodes.has("flap_L"): (rig_nodes["flap_L"] as Node3D).rotation.x = float(state["flapRad"])
 	if rig_nodes.has("flap_R"): (rig_nodes["flap_R"] as Node3D).rotation.x = float(state["flapRad"])
+	if rig_nodes.has("slat_L"): (rig_nodes["slat_L"] as Node3D).rotation.x = -float(state["flapRad"]) * 0.5
+	if rig_nodes.has("slat_R"): (rig_nodes["slat_R"] as Node3D).rotation.x = -float(state["flapRad"]) * 0.5
 	if rig_nodes.has("elevator"): (rig_nodes["elevator"] as Node3D).rotation.x = float(state["elevatorRad"])
 	if rig_nodes.has("rudder"): (rig_nodes["rudder"] as Node3D).rotation.y = -float(state["rudderRad"])
 
+	var gs: float = float(state["groundSpeedMps"]) if bool(state["onGround"]) else 0.0
 	if aircraft_id == "a320":
 		var ret: float = 1.0 - float(state["gear01"])
 		if rig_nodes.has("gear_nose"): (rig_nodes["gear_nose"] as Node3D).rotation.x = -ret * 1.62
 		if rig_nodes.has("gear_main_L"): (rig_nodes["gear_main_L"] as Node3D).rotation.z = ret * 1.48
 		if rig_nodes.has("gear_main_R"): (rig_nodes["gear_main_R"] as Node3D).rotation.z = -ret * 1.48
+		var door_ang: float = float(state["gear01"]) * 1.45
+		if rig_nodes.has("gear_door_nose_L"): (rig_nodes["gear_door_nose_L"] as Node3D).rotation.z = -door_ang
+		if rig_nodes.has("gear_door_nose_R"): (rig_nodes["gear_door_nose_R"] as Node3D).rotation.z = door_ang
+		if rig_nodes.has("gear_door_main_L"): (rig_nodes["gear_door_main_L"] as Node3D).rotation.z = -door_ang
+		if rig_nodes.has("gear_door_main_R"): (rig_nodes["gear_door_main_R"] as Node3D).rotation.z = door_ang
+		if gs > 0.0:
+			if rig_nodes.has("wheel_nose"): (rig_nodes["wheel_nose"] as Node3D).rotation.x += (gs / 0.38) * dt
+			if rig_nodes.has("wheel_main_L"): (rig_nodes["wheel_main_L"] as Node3D).rotation.x += (gs / 0.585) * dt
+			if rig_nodes.has("wheel_main_R"): (rig_nodes["wheel_main_R"] as Node3D).rotation.x += (gs / 0.585) * dt
+		if rig_nodes.has("sidestick_capt"):
+			var sc := rig_nodes["sidestick_capt"] as Node3D
+			sc.rotation.x = -float(cmd["pitchCmd"]) * 0.28
+			sc.rotation.z = -float(cmd["rollCmd"]) * 0.28
+			if rig_nodes.has("sidestick_fo"):
+				(rig_nodes["sidestick_fo"] as Node3D).rotation = sc.rotation
+		if rig_nodes.has("thrust_lever_1"): (rig_nodes["thrust_lever_1"] as Node3D).rotation.x = (float(cmd["throttle01"]) - 0.35) * 0.95
+		if rig_nodes.has("thrust_lever_2"): (rig_nodes["thrust_lever_2"] as Node3D).rotation.x = (float(cmd["throttle01"]) - 0.35) * 0.95
+	else:
+		if gs > 0.0:
+			if rig_nodes.has("wheel_nose"): (rig_nodes["wheel_nose"] as Node3D).rotation.x += (gs / 0.185) * dt
+			if rig_nodes.has("wheel_main_L"): (rig_nodes["wheel_main_L"] as Node3D).rotation.x += (gs / 0.205) * dt
+			if rig_nodes.has("wheel_main_R"): (rig_nodes["wheel_main_R"] as Node3D).rotation.x += (gs / 0.205) * dt
+		if rig_nodes.has("control_stick"):
+			var stk := rig_nodes["control_stick"] as Node3D
+			stk.rotation.x = -float(cmd["pitchCmd"]) * 0.32
+			stk.rotation.z = -float(cmd["rollCmd"]) * 0.32
+			if rig_nodes.has("control_stick_copilot"):
+				(rig_nodes["control_stick_copilot"] as Node3D).rotation = stk.rotation
+		if rig_nodes.has("throttle_lever"): (rig_nodes["throttle_lever"] as Node3D).rotation.x = (float(cmd["throttle01"]) - 0.5) * 1.05
 
 
 func _update_camera(dt: float) -> void:
