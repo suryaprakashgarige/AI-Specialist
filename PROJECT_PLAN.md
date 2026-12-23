@@ -2,8 +2,8 @@
 
 > **Vision:** Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop (HITL) Learning and Cognitive Shared Autonomy.
 >
-> **Last Updated:** `2026-12-23` (End of Day 2 — Phase 0 Complete + Track B Gym Ready)  
-> **Next Session Start Here:** Lock the 3 choices in **Section 6**, then launch **Track A (`Intl_Hub_v1` `3,000 m` airport)** and **Track B (`ai/train.py` PPO/SAC curriculum S1–S3)** in parallel!
+> **Last Updated:** `2026-12-23` (End of Day 3 — `Intl_Hub_v1` 3 km Hub Built + First PPO Policies Trained & Evaluated)  
+> **Next Session Start Here:** Lock primary engine (Godot 4.8 vs Three.js) for Phase 2 live cockpit/audio/VR, **AND** fix the `da40_ils_approach` reward-hacking issue + integrate `Intl_Hub_v1.glb` as the default A320neo airport!
 
 ---
 
@@ -15,8 +15,9 @@
 | `DA40NG_Trainer_v4` | Ready | `3.10 MB` GLB, `75,206` tris, `14/14` movable nodes (`qa_report.json` & `glb_audit.json` pass) |
 | `Airbus_A320neo_v2` | Ready | `2.97 MB` GLB, `69,463` tris, `28/28` movable nodes, `6` cockpit screens (`pass: true`) |
 | `Modern_Airport_v2` | Ready | `9.4 MB` Draco GLB (`20.3 MB` uncompressed copy for Godot 4.8), `221,044` tris, `181` meshes (`qa_report.json` & `glb_audit.json` both **`pass: true`**) |
-| Physics & Frontends | Synced & Passing | JSBSim WebSocket server (`120 Hz`), Three.js (`sync_pilot_v1`, Vite build green), Godot 4.8 (`sync_pilot_godot`, check-only green), `shared/protocol.py` v2 frozen |
-| Headless RL Core | Ready | `ai/envs/jsbsim_env.py` (`check_env` pass; **`369.8×`** real-time DA40, **`240.6×`** real-time A320; SB3 `2.6.0` + `torch 2.6.0+cu124` CUDA verified) |
+| **`Intl_Hub_v1`** *(NEW Day 3)* | **Ready** | **`3,000 m × 45 m` runway**, `25.6 km` organic horizon skirt, ALSF-1 + PAPI + ILS LOC/GS + Fuel Farm + ARFF; `22.18 MB` uncompressed GLB (Godot & Three.js compatible), `249,988` tris, `189` meshes (`audit_pass1.py`, `qa_report.json`, `glb_audit.json`, Cycles OptiX visual inspection all **`pass: true`**); A320neo liftoff leaves **`1,815.5 m` runway remaining**! |
+| Physics & Frontends | Synced & Passing | JSBSim WebSocket server (`120 Hz`), Three.js (`sync_pilot_v1`, Vite build green), Godot 4.8 (`sync_pilot_godot`, check-only green), `shared/protocol.py` v2 frozen (with `AIRPORTS` registry) |
+| Headless RL Core & Policies | **Trained (Day 3)** | `ai/train.py` + `ai/eval.py` verified. `da40_attitude_hold_ppo`: **`-31.44 → +410.18`** (`φ: 12.91° → 0.88°`, `0%` unsafe). `a320_ils_approach_ppo`: **`-3910.02 → +210.99`** (`GS: 25.49° → 0.264°`, `LOC: 11.21° → 0.963°`, **`100%` landed, `0%` unsafe**). `da40_ils_approach_ppo`: caught classic early-termination reward hack (`unsafe_rate=0.85`, fix queued for Day 4!). |
 
 ### Day 1 Final Status (as of `2026-12-23`, Clean Checkpoint)
 - `sync_pilot_v1/physics_server.py`, `sync_pilot_v1/test_flight_checks.py`, and `sync_pilot_v1/aircraft/A320/A320.xml` are **fixed and passing (`EXIT=0`)**:
@@ -31,7 +32,7 @@
 - **Airport QA:** Verified `PBB_01`–`05_Cab_And_Side_Glazing` have `0` non-boundary non-manifold edges (all 48 edges are intentional single-sheet glass boundaries). Added `"Glazing"` to `single_sheet_keywords` in `Modern_Airport_v2/Modern_Airport_v2/build_all.py`; `qa_report.json` now passes (`non_manifold_solid_meshes: []`, `pass: true`).
 - **Godot GLB Size Mystery Solved:** `sync_pilot_godot/assets/Modern_Airport_v2.glb` (`20.3 MB`) is identical (`181` meshes, `31` images) to `output/Modern_Airport_v2.glb` (`9.4 MB`) except without `KHR_draco_mesh_compression` (required for Godot 4.8 import).
 - **Frontend Sync:** Fixed `sync_pilot_v1/src/specs.js` (`da40.gearHeightM: 1.02`, `approach` spawn `x: -1570`, per-aircraft `approachMps`), added `epoch` stale-packet filtering to `sync_pilot_v1/src/jsbsimClient.js` + `main.js`, updated `sync_pilot_godot/scripts/main.gd` (`a320.approach_mps: 72.02`, added `slat_L/R`, gear doors, wheel roll, cockpit sticks/sidesticks & throttle/thrust levers).
-- **Remaining World Constraint:** `Modern_Airport_v2` runway is **`960 m`** (`compact_code_4c_photoreal_v2`), while JSBSim A320 lifts off at **`1,115.2 m`** from `x = -410` (only `~890 m` left to east threshold). Keep `Modern_Airport_v2` as the compact GA/DA40 airfield and build **`Intl_Hub_v1` (`3,000 m`)** on Day 3 for full-scale A320neo operations.
+- **Remaining Day 4 AI Fix:** In `ai/envs/jsbsim_env.py`, fix `da40_ils_approach` reward hacking (increase `unsafe` penalty from `-25` → `-150` + ensure non-negative cruising step reward so early bank-crash never beats finishing the approach) and clamp `d_spd >= 0` before A320 `do_trim(1)` to eliminate trim warnings on random negative-speed resets.
 
 ---
 
@@ -108,7 +109,7 @@ flowchart LR
 | # | Airport | Runway | Purpose |
 | --- | --- | --- | --- |
 | 1 | **`Modern_Airport_v2`** (done) | `960 m` | Compact **GA / DA40 NG** training airfield, apron/GSE showcase |
-| 2 | **`Intl_Hub_v1`** *(High Priority)* | **`3,000 m × 45 m`** | Primary **A320neo** full-scale hub: real takeoff/landing distances, dual taxi loop, ILS 09/27 approach lighting + PAPI, `25 km` low-poly horizon tile ring so circuits never hit an edge |
+| 2 | **`Intl_Hub_v1`** *(DONE Day 3)* | **`3,000 m × 45 m`** | Primary **A320neo** full-scale hub: `1,815.5 m` takeoff margin, ALSF-1 + PAPI + ILS LOC/GS + Fuel Farm + ARFF, `25.6 km` organic horizon skirt |
 | 3 | **`Challenge_Strip_v1`** *(Stretch)* | `1,600 m`, elevated / coastal / mountain | **Generalization & Stress-Test Airfield**: terrain hazards, strong crosswind, visual cues for approach upset & shared-autonomy experiments |
 
 #### Aircraft Fleet (Quality + Distinct Physics Regimes)
@@ -177,7 +178,7 @@ flowchart LR
   2. **S2 — Heading / Waypoint Tracking & Coordinated Turns**.
   3. **S3 — Stabilized ILS Final Approach & Flare/Touchdown** (calm → `15 kt` crosswind → wind shear).
   4. **S4 — Upset / Stall / Engine-Out Recovery**.
-- [ ] **Training Pipeline (`ai/train.py`, `ai/eval.py`):**
+- [x] **Training Pipeline (`ai/train.py`, `ai/eval.py`):** First PPO runs completed & benchmarked (`da40_attitude_hold_ppo` & `a320_ils_approach_ppo` passing strongly; `da40_ils_approach_ppo` reward shaping fix queued for Day 4).
   - Algorithms: `PPO` and `SAC` (optionally warm-started via Behavioral Cloning from recorded human flights).
   - Export clean checkpoints + TorchScript/ONNX policy for low-latency (`< 2 ms`) real-time inference inside `ai/autonomy_server.py`.
 

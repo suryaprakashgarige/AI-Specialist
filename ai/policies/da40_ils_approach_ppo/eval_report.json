@@ -1,0 +1,32 @@
+{
+  "baseline": {
+    "policy": "zero_action_baseline",
+    "aircraft": "da40",
+    "task": "ils_approach",
+    "episodes": 20,
+    "crosswind_mps": 0.0,
+    "mean_reward": -105.51,
+    "std_reward": 31.7,
+    "mean_steps": 461.1,
+    "mean_abs_gs_deg": 0.786,
+    "mean_abs_loc_deg": 5.678,
+    "mean_abs_phi_deg": 7.858,
+    "unsafe_rate": 0.0,
+    "landed_rate": 1.0
+  },
+  "trained": {
+    "policy": "da40_ils_approach_ppo",
+    "aircraft": "da40",
+    "task": "ils_approach",
+    "episodes": 20,
+    "crosswind_mps": 0.0,
+    "mean_reward": -79.76,
+    "std_reward": 15.87,
+    "mean_steps": 205.1,
+    "mean_abs_gs_deg": 0.654,
+    "mean_abs_loc_deg": 3.239,
+    "mean_abs_phi_deg": 35.411,
+    "unsafe_rate": 0.85,
+    "landed_rate": 0.4
+  }
+}

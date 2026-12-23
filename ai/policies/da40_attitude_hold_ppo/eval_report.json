@@ -1,0 +1,32 @@
+{
+  "baseline": {
+    "policy": "zero_action_baseline",
+    "aircraft": "da40",
+    "task": "attitude_hold",
+    "episodes": 20,
+    "crosswind_mps": 0.0,
+    "mean_reward": -31.44,
+    "std_reward": 52.22,
+    "mean_steps": 600.0,
+    "mean_abs_gs_deg": 20.109,
+    "mean_abs_loc_deg": 15.405,
+    "mean_abs_phi_deg": 12.913,
+    "unsafe_rate": 0.0,
+    "landed_rate": 0.0
+  },
+  "trained": {
+    "policy": "da40_attitude_hold_ppo",
+    "aircraft": "da40",
+    "task": "attitude_hold",
+    "episodes": 20,
+    "crosswind_mps": 0.0,
+    "mean_reward": 410.18,
+    "std_reward": 7.16,
+    "mean_steps": 600.0,
+    "mean_abs_gs_deg": 33.453,
+    "mean_abs_loc_deg": 9.981,
+    "mean_abs_phi_deg": 0.881,
+    "unsafe_rate": 0.0,
+    "landed_rate": 0.0
+  }
+}
