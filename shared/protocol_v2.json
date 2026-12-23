@@ -1,0 +1,139 @@
+{
+  "protocol_version": "2.0.0",
+  "reference_origin": {
+    "lat_deg": 28.5562,
+    "lon_deg": 77.1
+  },
+  "autonomy_modes": [
+    "MANUAL",
+    "ASSIST",
+    "SHARED",
+    "AUTO_RECOVER"
+  ],
+  "aircraft_specs": {
+    "da40": {
+      "name": "Diamond DA40 NG",
+      "jsbsim_model": "c172r",
+      "local_xml": false,
+      "gear_h": 1.02,
+      "rest_agl": 1.349,
+      "num_engines": 1,
+      "rpm_scale": 1.0,
+      "retractable_gear": false,
+      "approach_mps": 36.01,
+      "approach_flap_deg": 15.0,
+      "stall_mps": 27.0,
+      "max_mps": 85.0
+    },
+    "a320": {
+      "name": "Airbus A320neo",
+      "jsbsim_model": "A320",
+      "local_xml": true,
+      "gear_h": 4.05,
+      "rest_agl": 2.573,
+      "num_engines": 2,
+      "rpm_scale": 32.0,
+      "retractable_gear": true,
+      "approach_mps": 72.02,
+      "approach_flap_deg": 30.0,
+      "stall_mps": 56.0,
+      "max_mps": 160.0
+    }
+  },
+  "spawns": {
+    "runway09": {
+      "label": "Runway 09",
+      "x": -410.0,
+      "z": 210.0,
+      "groundY": 0.105,
+      "altOffset": 0.0,
+      "headingDeg": 90.0,
+      "speedMps": 0.0,
+      "airborne": false
+    },
+    "runway27": {
+      "label": "Runway 27",
+      "x": 410.0,
+      "z": 210.0,
+      "groundY": 0.105,
+      "altOffset": 0.0,
+      "headingDeg": 270.0,
+      "speedMps": 0.0,
+      "airborne": false
+    },
+    "gate3": {
+      "label": "Gate 3 (Apron)",
+      "x": 0.0,
+      "z": 28.0,
+      "groundY": 0.052,
+      "altOffset": 0.0,
+      "headingDeg": 0.0,
+      "speedMps": 0.0,
+      "airborne": false
+    },
+    "approach": {
+      "label": "Final Approach (09)",
+      "x": -1570.0,
+      "z": 210.0,
+      "groundY": 0.105,
+      "altOffset": 65.0,
+      "headingDeg": 90.0,
+      "speedMps": 36.01,
+      "airborne": true
+    }
+  },
+  "control_frame_fields": [
+    "source",
+    "epoch",
+    "pitch",
+    "roll",
+    "yaw",
+    "throttle",
+    "flap_cmd",
+    "gear_cmd",
+    "brake",
+    "clutch",
+    "override_flag",
+    "sas_enabled",
+    "timestamp"
+  ],
+  "telemetry_frame_fields": [
+    "protocol_version",
+    "source",
+    "epoch",
+    "aircraft_id",
+    "x",
+    "y",
+    "z",
+    "heading_rad",
+    "heading_deg",
+    "pitch_rad",
+    "roll_rad",
+    "roll_deg",
+    "speed_mps",
+    "ground_speed_mps",
+    "vertical_speed_fpm",
+    "aoa_deg",
+    "beta_deg",
+    "stall_margin",
+    "ils_loc_err_deg",
+    "ils_gs_err_deg",
+    "on_ground",
+    "throttle01",
+    "aileron_left_rad",
+    "aileron_right_rad",
+    "elevator_rad",
+    "rudder_rad",
+    "flap_deg",
+    "flap_rad",
+    "gear01",
+    "prop_rpm",
+    "wind_north_mps",
+    "wind_east_mps",
+    "active_fault",
+    "autonomy_mode",
+    "autonomy_alpha",
+    "workload_score",
+    "timestamp"
+  ]
+}

@@ -2,8 +2,8 @@
 
 > **Vision:** Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop (HITL) Learning and Cognitive Shared Autonomy.
 >
-> **Last Updated:** `2026-12-23` (End of Day 1)  
-> **Next Session Start Here:** See **Section 6 (Three Key Decisions)** and **Phase 0 (Day 2 Checklist)** below.
+> **Last Updated:** `2026-12-23` (End of Day 2 — Phase 0 Complete + Track B Gym Ready)  
+> **Next Session Start Here:** Lock the 3 choices in **Section 6**, then launch **Track A (`Intl_Hub_v1` `3,000 m` airport)** and **Track B (`ai/train.py` PPO/SAC curriculum S1–S3)** in parallel!
 
 ---
 
@@ -14,8 +14,9 @@
 | --- | --- | --- |
 | `DA40NG_Trainer_v4` | Ready | `3.10 MB` GLB, `75,206` tris, `14/14` movable nodes (`qa_report.json` & `glb_audit.json` pass) |
 | `Airbus_A320neo_v2` | Ready | `2.97 MB` GLB, `69,463` tris, `28/28` movable nodes, `6` cockpit screens (`pass: true`) |
-| `Modern_Airport_v2` | Almost ready | `9.4 MB` GLB, `221,044` tris, `181` meshes (`glb_audit.json` pass; `qa_report.json` flags 5 non-manifold jet-bridge glazing meshes `PBB_01`–`05`, 48 non-manifold edges each) |
-| Physics & Frontends | Early prototype | JSBSim WebSocket server (`120 Hz`), Three.js (`sync_pilot_v1`), and Godot 4.8 (`sync_pilot_godot`) prototypes exist |
+| `Modern_Airport_v2` | Ready | `9.4 MB` Draco GLB (`20.3 MB` uncompressed copy for Godot 4.8), `221,044` tris, `181` meshes (`qa_report.json` & `glb_audit.json` both **`pass: true`**) |
+| Physics & Frontends | Synced & Passing | JSBSim WebSocket server (`120 Hz`), Three.js (`sync_pilot_v1`, Vite build green), Godot 4.8 (`sync_pilot_godot`, check-only green), `shared/protocol.py` v2 frozen |
+| Headless RL Core | Ready | `ai/envs/jsbsim_env.py` (`check_env` pass; **`369.8×`** real-time DA40, **`240.6×`** real-time A320; SB3 `2.6.0` + `torch 2.6.0+cu124` CUDA verified) |
 
 ### Day 1 Final Status (as of `2026-12-23`, Clean Checkpoint)
 - `sync_pilot_v1/physics_server.py`, `sync_pilot_v1/test_flight_checks.py`, and `sync_pilot_v1/aircraft/A320/A320.xml` are **fixed and passing (`EXIT=0`)**:
@@ -23,15 +24,14 @@
   - **A320 (local override):** Steer `+5.07°`, takeoff `lifted=True, t=26.81 s, dist=1115.2 m, vc=152.2 kt, max_wheel_pitch=9.10° < 11.5°, touchdown_after_liftoff=False` (**PASS**); 140 kt / −3° / flap-30 approach trim `140.0 -> 140.2 kt, gamma -3.00 -> -2.96°, pitch +2.67 -> +2.69°, ths=-7.51°, elev0=+0.00°, onG=False` (**PASS**).
 
 ### Local Environment Check
-- **Installed:** `jsbsim 1.3.3`, `torch 2.6.0+cu124`, `CUDA: True` (**NVIDIA GeForce RTX 4050 Laptop GPU**), `numpy 2.5.5`, `scipy 1.17.1`, `websockets 17.3`, `cv2 5.1.0`
-- **To Install Later:** `gymnasium`, `stable-baselines3`, `pyserial` (for ESP32 smart glove), and optionally `mediapipe` (for webcam hand-tracking fallback)
+- **Installed (Verified Day 2):** `jsbsim 1.3.3`, `torch 2.6.0+cu124`, `CUDA: True` (**NVIDIA GeForce RTX 4050 Laptop GPU**), `gymnasium 1.1.1`, `stable-baselines3 2.6.0`, `pyserial 3.5`, `numpy 2.5.5`, `scipy 1.17.1`, `websockets 17.3`, `cv2 5.1.0`, `pandas 3.0.3`, `matplotlib 3.10.9`
+- **Optional Later:** `mediapipe` (only if using webcam hand-tracking fallback)
 
-### Known Sync / Hygiene Issues to Clear in Phase 0
-- **Runway mismatch:** `Modern_Airport_v2/Modern_Airport_v2/specs.json` defines a **`960 m`** compact runway (`compact_code_4c_photoreal_v2`), while JSBSim A320 lifts off at **`1,115.2 m`** from `x = -410` (only `~890 m` left to east threshold). Keep `Modern_Airport_v2` as the compact GA/DA40 airfield and build **`Intl_Hub_v1` (`3,000 m`)** for full-scale A320neo operations.
-- `sync_pilot_godot/assets/Modern_Airport_v2.glb` is `20.3 MB` (`21,305,344` bytes) vs `9.4 MB` (`9,861,424` bytes) in `Modern_Airport_v2/.../output/` and `sync_pilot_v1/public/assets/`.
-- `sync_pilot_v1/src/specs.js`: `da40.gearHeightM` is `1.55` (should be `1.02`), `approach` spawn is `x: -760, speedMps: 68` (vs `x: -1570`, `36.01`/`72.02` m/s).
-- `sync_pilot_v1/src/jsbsimClient.js`: missing `epoch` send/filter on reset & aircraft switch (Godot `main.gd` already does this).
-- `sync_pilot_godot/scripts/main.gd`: `a320.approach_mps` is still `82.31` (160 kt) instead of `72.02` (140 kt); missing rig bindings for `slat_L/R`, gear doors, rolling wheels, cockpit sticks/sidesticks & throttle/thrust levers, Orbit camera, and control-surface override test panel.
+### Resolved on Day 2 (Phase 0 Hygiene)
+- **Airport QA:** Verified `PBB_01`–`05_Cab_And_Side_Glazing` have `0` non-boundary non-manifold edges (all 48 edges are intentional single-sheet glass boundaries). Added `"Glazing"` to `single_sheet_keywords` in `Modern_Airport_v2/Modern_Airport_v2/build_all.py`; `qa_report.json` now passes (`non_manifold_solid_meshes: []`, `pass: true`).
+- **Godot GLB Size Mystery Solved:** `sync_pilot_godot/assets/Modern_Airport_v2.glb` (`20.3 MB`) is identical (`181` meshes, `31` images) to `output/Modern_Airport_v2.glb` (`9.4 MB`) except without `KHR_draco_mesh_compression` (required for Godot 4.8 import).
+- **Frontend Sync:** Fixed `sync_pilot_v1/src/specs.js` (`da40.gearHeightM: 1.02`, `approach` spawn `x: -1570`, per-aircraft `approachMps`), added `epoch` stale-packet filtering to `sync_pilot_v1/src/jsbsimClient.js` + `main.js`, updated `sync_pilot_godot/scripts/main.gd` (`a320.approach_mps: 72.02`, added `slat_L/R`, gear doors, wheel roll, cockpit sticks/sidesticks & throttle/thrust levers).
+- **Remaining World Constraint:** `Modern_Airport_v2` runway is **`960 m`** (`compact_code_4c_photoreal_v2`), while JSBSim A320 lifts off at **`1,115.2 m`** from `x = -410` (only `~890 m` left to east threshold). Keep `Modern_Airport_v2` as the compact GA/DA40 airfield and build **`Intl_Hub_v1` (`3,000 m`)** on Day 3 for full-scale A320neo operations.
 
 ---
 
@@ -91,19 +91,13 @@ flowchart LR
 ### Phase 0 — Foundation Lock & Tech-Debt Cleanup (Days 2–3)
 **Goal:** Eliminate split-engine drift and broken baseline tests *before* building more content.
 
-- [ ] **Lock Primary Engine:** Choose **one** engine for VR + live instruments + AI demos (see Section 6) and archive the unused prototype.
+- [ ] **Lock Primary Engine:** Both frontends are synced and passing; choose **one** engine to carry forward for VR + live instruments (see Section 6) so work isn't duplicated in Phases 2–3.
 - [x] **Fix A320 Approach Trim:** Resolved `140 kt / -3° / flap-30` trim (`fcs/flap-pos-deg` initialization + Conf 3/FULL `CLalpha` table in `A320.xml`); `test_flight_checks.py` passes (`EXIT=0`).
-- [ ] **Define Shared Protocol v2 (`shared/protocol.py` + JSON schema):**
-  - `ControlFrame`: `source`, `epoch`, `pitch`, `roll`, `yaw`, `throttle`, `flap_cmd`, `gear_cmd`, `brake`, `clutch`, `override_flag`, `timestamp`.
-  - `TelemetryFrame`: pose, velocities, AoA, sideslip, slip/ILS error, stall margin, engine RPM/N1, surface positions, `WOW`, wind vector, active fault, autonomy mode, `alpha`, workload score, timestamp.
-- [ ] **Fix Airport QA & Drift:**
-  - Fix 5 non-manifold jet-bridge glazing meshes (`PBB_01`–`05`) in `Modern_Airport_v2`.
-  - Reconcile the `20.3 MB` Godot airport GLB vs `9.4 MB` source GLB.
-  - Fix `specs.js` (`da40.gearHeightM: 1.02`, approach spawn) / `main.gd` (`a320.approach_mps: 72.02`).
-  - Commit clean checkpoint to Git.
-- [ ] **Python AI Environment:** Install `gymnasium`, `stable-baselines3`, `pyserial`, and verify GPU throughput on RTX 4050.
+- [x] **Define Shared Protocol v2 (`shared/protocol.py` + `shared/protocol_v2.json`):** `ControlFrame`, `TelemetryFrame`, `AutonomyMode`, `AIRCRAFT_SPECS`, `SPAWNS`, coord helpers + `shared/test_protocol.py` passing.
+- [x] **Fix Airport QA & Drift:** `Modern_Airport_v2` `qa_report.json` passes (`pass: true`), Godot GLB size explained (uncompressed for Godot import), `specs.js` / `jsbsimClient.js` / `main.js` / `main.gd` synced and green.
+- [x] **Python AI Environment & Track B Env:** Installed `gymnasium 1.1.1`, `stable-baselines3 2.6.0` (preserving `torch 2.6.0+cu124` CUDA), `pyserial 3.5`; built & verified `ai/envs/jsbsim_env.py` (`369.8×` DA40, `240.6×` A320 real-time).
 
-**Exit Gate:** ~~`test_flight_checks.py` passes 100%~~ (DONE), `Modern_Airport_v2` `qa_report.json` passes, single engine chosen, protocol schema frozen.
+**Exit Gate:** `test_flight_checks.py` ✅, `Modern_Airport_v2` `qa_report.json` ✅, Protocol v2 frozen ✅, `JSBSimFlightEnv` ✅, frontend engine lock pending user choice (Section 6).
 
 ---
 
@@ -173,7 +167,7 @@ flowchart LR
 ### Phase 4 — Offline RL Flight Agents (`PyTorch` + `Gymnasium` + `SB3`)
 **Goal:** Train reliable, measurable autonomous flight policies directly on JSBSim physics at high speed.
 
-- [ ] **Headless JSBSim Gymnasium Wrapper (`ai/envs/jsbsim_env.py`):**
+- [x] **Headless JSBSim Gymnasium Wrapper (`ai/envs/jsbsim_env.py`):** Verified with `check_env()` (`369.8×` DA40, `240.6×` A320 real-time, `ai/test_env.py` passes).
   - Runs headless without 3D rendering (`20–50×` real-time).
   - Vectorized parallel rollouts (`SubprocVecEnv`) on CPU + policy updates on **RTX 4050 CUDA**.
   - Observation space (normalized): attitude, rates, IAS, vertical speed, AoA, beta, altitude/AGL, ILS loc/gs error, heading error, gear/flaps, wind/disturbance estimate, previous action.
