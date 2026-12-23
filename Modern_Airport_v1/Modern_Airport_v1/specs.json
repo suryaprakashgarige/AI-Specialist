@@ -1,0 +1,335 @@
+{
+  "project": "Modular Modern International Airport",
+  "version": "1.0.0",
+  "scale_mode": "compact_code_4c_showcase",
+  "reference_aircraft": "Airbus A320neo (37.57 m length, 35.80 m wingspan, L1 sill 3.85 m)",
+  "units": "meters",
+  "coordinate_system": {
+    "origin": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "x_axis": "east_west (+X East, runway 09->27 axis)",
+    "y_axis": "north_south (-Y Airside runway -> 0 Apron -> +Y Terminal/Landside)",
+    "z_axis": "up (+Z Up, terrain datum Z = 0.0)",
+    "gltf_export_yup": true
+  },
+  "z_layers": {
+    "terrain_top": 0.0,
+    "drainage_rim": 0.01,
+    "drainage_invert": -0.35,
+    "service_road_top": 0.03,
+    "apron_top": 0.05,
+    "taxiway_top": 0.07,
+    "runway_top": 0.1,
+    "marking_offset": 0.012
+  },
+  "uv_scales": {
+    "asphalt_tile_m": 12.0,
+    "concrete_slab_m": 8.0,
+    "grass_tile_m": 24.0,
+    "metal_panel_m": 4.0,
+    "fence_tile_m": 2.0
+  },
+  "zones": {
+    "site": {
+      "width_x": 1200.0,
+      "depth_y": 620.0,
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pad_thickness": 0.6,
+      "fence_margin": 12.0,
+      "fence_height": 2.8,
+      "fence_post_spacing": 4.0,
+      "fence_arm_len": 0.45,
+      "fence_arm_angle_deg": 42.0,
+      "service_road_width": 6.0,
+      "service_road_inset": 20.0
+    },
+    "drainage_segments": [
+      {
+        "name": "Drain_South_Main",
+        "x_start": -520.0,
+        "x_end": 520.0,
+        "y": -258.0,
+        "width": 3.0,
+        "depth": 0.35
+      },
+      {
+        "name": "Drain_Mid_W",
+        "x_start": -442.0,
+        "x_end": -186.0,
+        "y": -152.5,
+        "width": 2.6,
+        "depth": 0.32
+      },
+      {
+        "name": "Drain_Mid_C",
+        "x_start": -134.0,
+        "x_end": 134.0,
+        "y": -152.5,
+        "width": 2.6,
+        "depth": 0.32
+      },
+      {
+        "name": "Drain_Mid_E",
+        "x_start": 186.0,
+        "x_end": 442.0,
+        "y": -152.5,
+        "width": 2.6,
+        "depth": 0.32
+      }
+    ],
+    "runway": {
+      "length_x": 960.0,
+      "width_y": 45.0,
+      "shoulder_width": 7.5,
+      "blast_pad_length": 45.0,
+      "center": [
+        0.0,
+        -210.0,
+        0.1
+      ],
+      "heading_label_west": "09",
+      "heading_label_east": "27",
+      "edge_light_spacing": 40.0
+    },
+    "taxiway_parallel": {
+      "length_x": 960.0,
+      "width_y": 23.0,
+      "shoulder_width": 3.5,
+      "center": [
+        0.0,
+        -110.0,
+        0.07
+      ],
+      "edge_light_spacing": 30.0
+    },
+    "taxiway_connectors": [
+      {
+        "name": "TWY_A",
+        "label": "A",
+        "x": -468.5,
+        "width": 23.0,
+        "y_start": -187.5,
+        "y_end": -121.5
+      },
+      {
+        "name": "TWY_B",
+        "label": "B",
+        "x": -160.0,
+        "width": 23.0,
+        "y_start": -187.5,
+        "y_end": -121.5
+      },
+      {
+        "name": "TWY_C",
+        "label": "C",
+        "x": 160.0,
+        "width": 23.0,
+        "y_start": -187.5,
+        "y_end": -121.5
+      },
+      {
+        "name": "TWY_D",
+        "label": "D",
+        "x": 468.5,
+        "width": 23.0,
+        "y_start": -187.5,
+        "y_end": -121.5
+      }
+    ],
+    "apron_connectors": [
+      {
+        "name": "HANGAR_TWY",
+        "label": "H1",
+        "x": -340.0,
+        "width": 23.0,
+        "y_start": -98.5,
+        "y_end": -80.0
+      },
+      {
+        "name": "APRON_IN_W",
+        "label": "E1",
+        "x": -185.0,
+        "width": 23.0,
+        "y_start": -98.5,
+        "y_end": -80.0
+      },
+      {
+        "name": "APRON_IN_C",
+        "label": "E2",
+        "x": 0.0,
+        "width": 23.0,
+        "y_start": -98.5,
+        "y_end": -80.0
+      },
+      {
+        "name": "APRON_IN_E",
+        "label": "E3",
+        "x": 185.0,
+        "width": 23.0,
+        "y_start": -98.5,
+        "y_end": -80.0
+      }
+    ],
+    "apron": {
+      "length_x": 420.0,
+      "depth_y": 100.0,
+      "center": [
+        0.0,
+        -30.0,
+        0.05
+      ],
+      "stand_count": 5,
+      "stand_spacing_x": 64.0,
+      "stand_x_positions": [
+        -128.0,
+        -64.0,
+        0.0,
+        64.0,
+        128.0
+      ],
+      "stand_nose_tip_y": -6.0,
+      "stand_nose_wheel_y": -11.0,
+      "stand_l1_door_y": -10.6,
+      "stand_l1_door_x_offset": -2.0,
+      "stand_l1_sill_z": 3.85,
+      "stand_box_width": 44.0,
+      "stand_box_depth": 44.0,
+      "gse_road_y": 14.5,
+      "gse_road_width": 7.0
+    },
+    "hangar_apron": {
+      "length_x": 180.0,
+      "depth_y": 100.0,
+      "center": [
+        -300.0,
+        -30.0,
+        0.05
+      ]
+    },
+    "terminal": {
+      "length_x": 320.0,
+      "depth_y": 54.0,
+      "height_z": 16.5,
+      "roof_crest_z": 18.2,
+      "airside_overhang_y": 6.0,
+      "landside_overhang_y": 8.0,
+      "center": [
+        0.0,
+        47.0,
+        0.0
+      ],
+      "bay_spacing_x": 16.0,
+      "mezzanine_z": 5.2
+    },
+    "jet_bridges": {
+      "count": 5,
+      "x_positions": [
+        -128.0,
+        -64.0,
+        0.0,
+        64.0,
+        128.0
+      ],
+      "rotunda_x_offset": -11.0,
+      "rotunda_y": 20.0,
+      "rotunda_z": 5.2,
+      "cab_x_offset": -3.1,
+      "cab_y": -10.6,
+      "cab_z": 3.85,
+      "tunnel_width": 2.4,
+      "tunnel_height": 2.75
+    },
+    "atc_tower": {
+      "center": [
+        255.0,
+        35.0,
+        0.0
+      ],
+      "base_footprint": [
+        22.0,
+        18.0,
+        6.5
+      ],
+      "shaft_base_radius": 5.2,
+      "shaft_top_radius": 3.8,
+      "shaft_top_z": 38.5,
+      "cab_bottom_radius": 6.6,
+      "cab_top_radius": 8.0,
+      "cab_height": 5.5,
+      "roof_crown_height": 2.0,
+      "total_height": 46.0,
+      "radome_radius": 2.3,
+      "mast_top_z": 54.0
+    },
+    "hangar_cargo": {
+      "hangar_center": [
+        -340.0,
+        46.0,
+        0.0
+      ],
+      "hangar_size": [
+        76.0,
+        52.0,
+        18.0
+      ],
+      "hangar_door_width": 54.0,
+      "hangar_door_height": 13.5,
+      "hangar_door_open_fraction": 0.42,
+      "cargo_center": [
+        -248.0,
+        38.0,
+        0.0
+      ],
+      "cargo_size": [
+        60.0,
+        36.0,
+        11.0
+      ]
+    },
+    "landside": {
+      "viaduct_center": [
+        0.0,
+        81.0,
+        0.0
+      ],
+      "viaduct_length_x": 320.0,
+      "viaduct_ramp_length_x": 90.0,
+      "viaduct_width_y": 14.0,
+      "viaduct_elevation_z": 5.2,
+      "viaduct_deck_thickness": 0.95,
+      "arrivals_boulevard_x": 720.0,
+      "arrivals_boulevard_y_start": 74.0,
+      "arrivals_boulevard_y_end": 119.0,
+      "parking_center": [
+        0.0,
+        165.0,
+        0.0
+      ],
+      "parking_length_x": 280.0,
+      "parking_depth_y": 92.0,
+      "parking_levels": 3,
+      "parking_floor_height": 3.4,
+      "skybridge_x_positions": [
+        -65.0,
+        65.0
+      ],
+      "skybridge_width": 6.5,
+      "skybridge_z": 5.2
+    }
+  },
+  "lighting": {
+    "default_variant": "DAYLIGHT",
+    "sun_elevation_deg": 32.0,
+    "sun_azimuth_deg": 132.0,
+    "view_transform": "AgX",
+    "look": "AgX - Medium High Contrast",
+    "exposure": -0.15
+  }
+}
