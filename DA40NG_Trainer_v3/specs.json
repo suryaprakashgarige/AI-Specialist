@@ -1,0 +1,61 @@
+{
+  "asset_name": "DA40NG_Trainer_v3",
+  "version": "3.0-da40ng-true-replica",
+  "inspiration": "Diamond DA40 NG (Austro Engine AE300, 4-seat composite low-wing trainer, G1000 NXi)",
+  "target_runtime": "Blender 5.2+ LTS / Three.js r160+ / JSBSim / WebXR VR Cockpit",
+  "coordinate_system": {
+    "blender_native": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z",
+      "origin": "CG at wing quarter-chord, fuselage centerline"
+    },
+    "gltf_threejs_exported": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "-Z",
+      "up": "+Y",
+      "origin": "CG at wing quarter-chord, fuselage centerline",
+      "export_yup": true
+    },
+    "ground_plane_z_blender": -1.02,
+    "ground_plane_y_gltf": -1.02
+  },
+  "verified_dimensions_m": {
+    "overall_length": 8.06,
+    "wingspan": 11.94,
+    "overall_height": 1.97,
+    "main_gear_track": 2.97,
+    "wing_dihedral_deg": 5.0
+  },
+  "engineering_estimates_m": {
+    "propeller_diameter": 1.8,
+    "propeller_ground_clearance": 0.22,
+    "wheelbase": 2.14,
+    "wing_inboard_chord": 1.32,
+    "wing_kink_x": 2.4,
+    "wing_tip_chord": 0.56,
+    "winglet_height": 0.42,
+    "fuselage_max_width": 1.18,
+    "nose_tire_radius": 0.185,
+    "main_tire_radius": 0.205,
+    "target_triangle_budget": [
+      60000,
+      95000
+    ]
+  },
+  "v3_true_da40ng_upgrades": [
+    "True 4-seat Diamond DA40 NG cabin: steeply raked forward-hinged canopy + structural composite B-pillar arch + rear 2-seat bench + glazed teardrop rear side windows/gull-wing door",
+    "Complete separation of exterior Fuselage_Monocoque and dark upholstered Cockpit_Interior_Liner (ZERO white exterior paint bleed inside VR cockpit, ZERO bulkhead poke-through)",
+    "Side-profile orthographic fuselage livery UVs (laser-straight cobalt/silver cheatlines, nose baggage seam, rear gull-wing door outline \u2014 ZERO sill sawtooth distortion)",
+    "True topological recessed Austro AE300 lower-chin radiator intake mouth + upper-left turbo scoop with deep carbon ducts & metallic radiator core fins (ZERO glued Tic-Tac bumps)",
+    "Flush DA40 NG ogive spinner (6 mm cowl gap, ZERO chunky carbon collar step) + recessed blade root pockets + clean swept scimitar 3-blade MT prop",
+    "True glider-derived DA40 wing planform: constant-chord inboard wing to 40% span + straight tapered outboard + tall swept slender blended winglets",
+    "Fixed left-wing UV orientation: matte black boarding wing-walk mats symmetrically on UPPER inboard skin of both wings",
+    "True topological leading-edge bay cutout in left wing exposing twin chrome parabolic LED landing/taxi reflectors behind a crystal-clear flush curved lens",
+    "Robust streamlined main gear legs, 14-deg raked trailing-link elastomeric nose gear, and low-slung razor-sleek torpedo wheel pants (+26 mm clearance, ZERO tire puncture)",
+    "Crystal-clear tinted aviation acrylic glass (near-black tint, roughness 0.02, alpha 0.16, dark ceramic frit border, ZERO milky cloudiness)",
+    "Hero VR G1000 NXi cockpit: real backlit ASI/AI/ALT standby dial textures, GMA 1347 audio panel, lower rocker switch bank, starter key, magnetic compass, defrost vents, slender tubular curved DA40 sticks, and 4 sculpted seats"
+  ]
+}

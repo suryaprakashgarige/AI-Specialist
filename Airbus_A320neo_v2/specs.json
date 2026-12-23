@@ -1,0 +1,48 @@
+{
+  "asset_name": "Airbus_A320neo_v2",
+  "version": "2.0-production-photoreal",
+  "reference_aircraft": "Airbus A320-251N / A320neo (CFM LEAP-1A high-bypass turbofans, Sharklets, 6-screen glass cockpit)",
+  "target_runtime": "Blender 5.2+ LTS / Three.js r160+ / JSBSim / WebXR VR Cockpit",
+  "coordinate_system": {
+    "blender_native": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z",
+      "origin": "CG near 25% wing MAC, fuselage centerline"
+    },
+    "gltf_threejs_exported": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "-Z",
+      "up": "+Y",
+      "origin": "CG near 25% wing MAC, fuselage centerline",
+      "export_yup": true
+    },
+    "ground_plane_z_blender": -4.05,
+    "ground_plane_y_gltf": -4.05
+  },
+  "verified_dimensions_m": {
+    "overall_length": 37.57,
+    "wingspan_with_sharklets": 35.8,
+    "overall_height": 11.76,
+    "fuselage_outer_width": 3.95,
+    "fuselage_outer_height": 4.14,
+    "main_gear_track": 7.59,
+    "wheelbase": 12.64,
+    "wing_sweep_qc_deg": 25.0,
+    "wing_dihedral_deg": 5.0,
+    "nacelle_ground_clearance_min": 0.45
+  },
+  "v2_forensic_fixes_from_v1_report": [
+    "Fixed double-applied parent transform on pivot_wheel_nose/L/R (eliminating stale matrix_parent_inverse before view_layer.update): all 6 tires now rest strictly on z_ground=-4.050 m connected to forged lower axle yokes, locking exact height=11.760 m and length=37.570 m!",
+    "Closed 93.6 mm air gap between Engine_InletLip and Engine_FanCowl with a 56 mm watertight radial overlap + overlapped acoustic barrel throat",
+    "Opened & lowered nose profile forward of y_win_front=16.25 m strictly below z=0.68 m (below glare shield) and capped Cockpit_Interior_Shell forward footwell below glare shield so Cam_VR_Cockpit has 100% unobstructed forward runway & sky visibility out the 6-pane windshield!",
+    "Slimmed radome composite seam to crisp 17 mm satin grey and started airline navy/cyan cheatline cleanly aft of radome; seated 6-pane windshield mullions flush inside structural frames",
+    "Upgraded mesh fidelity into 65k-95k triangle target (~74k-84k tris): 72-seg fuselage, 48-seg nacelles, 8x14 sculpted fan blades, 44x22 tires w/ brake discs, and individual 3D recessed oval Airbus passenger window frames"
+  ],
+  "triangle_budget": {
+    "min": 65000,
+    "max": 95000
+  }
+}

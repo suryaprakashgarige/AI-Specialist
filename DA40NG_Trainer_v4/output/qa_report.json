@@ -1,0 +1,71 @@
+{
+  "asset": "DA40NG_Trainer_v4",
+  "total_triangles": 75206,
+  "budget_ok": true,
+  "mesh_count": 106,
+  "bounding_box_blender": {
+    "min_xyz": [
+      -5.9784,
+      -5.4987,
+      -1.02
+    ],
+    "max_xyz": [
+      5.9784,
+      2.62,
+      0.9666
+    ],
+    "span_x_m": 11.9568,
+    "length_y_m": 8.1187,
+    "height_z_m": 1.9866
+  },
+  "top_12_meshes_by_tris": [
+    [
+      "Fuselage_Monocoque",
+      5692
+    ],
+    [
+      "Cockpit_Bucket_Seats",
+      4416
+    ],
+    [
+      "propeller_blades",
+      3696
+    ],
+    [
+      "Cockpit_G1000_Knobs_Softkeys",
+      3384
+    ],
+    [
+      "Wing_Main_R",
+      2880
+    ],
+    [
+      "Wing_Main_L",
+      2856
+    ],
+    [
+      "canopy_front",
+      2304
+    ],
+    [
+      "propeller_hub",
+      2208
+    ],
+    [
+      "WheelPant_Main_L",
+      2200
+    ],
+    [
+      "WheelPant_Main_R",
+      2200
+    ],
+    [
+      "WheelPant_Nose",
+      2200
+    ],
+    [
+      "wheel_main_L",
+      2112
+    ]
+  ]
+}

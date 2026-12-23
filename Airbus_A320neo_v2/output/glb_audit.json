@@ -1,0 +1,14 @@
+{
+  "asset": "Airbus_A320neo_v2",
+  "file_mb": 2.97,
+  "images": 12,
+  "textures": 22,
+  "materials": 32,
+  "meshes": 93,
+  "nodes": 121,
+  "required_movables_found": 28,
+  "required_movables_total": 28,
+  "vr_screens_found": 6,
+  "issues": [],
+  "pass": true
+}

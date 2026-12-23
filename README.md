@@ -1,0 +1,16 @@
+# AI Specialist (`ACSD44`) — SYNC-PILOT
+
+Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop Learning and Cognitive Shared Autonomy.
+
+## Repository Contents
+
+- **`DA40NG_Trainer_v4/`** — Verified Diamond DA40 NG-inspired modern composite low-wing trainer (`3.10 MB` `.glb`, `75,206` tris, `14/14` movable JSBSim nodes, G1000 PFD/MFD + standby dials, VR-ready bubble canopy).
+- **`Airbus_A320neo_v2/`** — Verified Airbus A320neo narrowbody airliner (`2.97 MB` `.glb`, `69,463` tris, `28/28` movable JSBSim nodes, retractable gear on ground `Z = -4.05 m`, 6 glass-cockpit screens, flush windshield frames & wipers).
+- **`Modern_Airport_v1/`** & **`airport_3d/`** — Airport environment assets.
+- Earlier asset iterations (`DA40NG_Trainer_v1`–`v3`, `Airbus_A320neo_v1`) preserved separately for reference.
+
+## Stack
+
+- **3D Assets:** Blender 5.2+ LTS → glTF 2.0 (`.glb`)
+- **Web / VR Frontend:** Three.js (Desktop + optional Phone VR `?mode=vr`)
+- **Physics & AI:** JSBSim 6-DOF + PyTorch + Gymnasium / Stable-Baselines3

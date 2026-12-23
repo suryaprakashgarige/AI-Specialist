@@ -1,0 +1,171 @@
+{
+  "asset_name": "DA40NG_Trainer_v1",
+  "inspiration": "Diamond DA40 NG (modern single-engine composite low-wing trainer)",
+  "target_runtime": "Blender 5.2+ LTS / Three.js r160+ / JSBSim / WebXR VR Cockpit",
+  "coordinate_system": {
+    "blender_native": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z",
+      "origin": "CG at wing quarter-chord, fuselage centerline"
+    },
+    "gltf_threejs_exported": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "-Z",
+      "up": "+Y",
+      "origin": "CG at wing quarter-chord, fuselage centerline",
+      "export_yup": true
+    },
+    "ground_plane_z_blender": -1.02,
+    "ground_plane_y_gltf": -1.02
+  },
+  "verified_dimensions_m": {
+    "overall_length": 8.06,
+    "wingspan": 11.94,
+    "overall_height": 1.97,
+    "main_gear_track": 2.97,
+    "wing_dihedral_deg": 5.0
+  },
+  "engineering_estimates_m": {
+    "propeller_diameter": 1.86,
+    "propeller_ground_clearance": 0.25,
+    "wheelbase": 2.14,
+    "wing_root_chord": 1.38,
+    "wing_tip_chord": 0.62,
+    "wing_mac": 1.045,
+    "winglet_height": 0.34,
+    "fuselage_max_width": 1.18,
+    "fuselage_max_height": 1.0,
+    "nose_tire_radius": 0.185,
+    "main_tire_radius": 0.205,
+    "target_triangle_budget": [
+      60000,
+      95000
+    ]
+  },
+  "movable_objects": {
+    "propeller_hub": {
+      "threejs_axis": "z",
+      "range_deg": [
+        -180,
+        180
+      ],
+      "note": "Continuous RPM spin; propeller_blades is child"
+    },
+    "propeller_blades": {
+      "threejs_axis": "z",
+      "parent": "propeller_hub",
+      "note": "3-blade swept scimitar prop"
+    },
+    "aileron_L": {
+      "threejs_axis": "x",
+      "parent": "pivot_aileron_L",
+      "range_deg": [
+        -15,
+        25
+      ],
+      "note": "Positive rotation = trailing edge down"
+    },
+    "aileron_R": {
+      "threejs_axis": "x",
+      "parent": "pivot_aileron_R",
+      "range_deg": [
+        -15,
+        25
+      ],
+      "note": "Positive rotation = trailing edge down"
+    },
+    "flap_L": {
+      "threejs_axis": "x",
+      "parent": "pivot_flap_L",
+      "range_deg": [
+        0,
+        42
+      ],
+      "note": "Positive rotation = trailing edge down"
+    },
+    "flap_R": {
+      "threejs_axis": "x",
+      "parent": "pivot_flap_R",
+      "range_deg": [
+        0,
+        42
+      ],
+      "note": "Positive rotation = trailing edge down"
+    },
+    "elevator": {
+      "threejs_axis": "x",
+      "parent": "pivot_elevator",
+      "range_deg": [
+        -25,
+        18
+      ],
+      "note": "T-tail pitch surface"
+    },
+    "rudder": {
+      "threejs_axis": "y",
+      "parent": "pivot_rudder",
+      "range_deg": [
+        -28,
+        28
+      ],
+      "note": "Swept fin yaw surface"
+    },
+    "canopy_front": {
+      "threejs_axis": "x",
+      "parent": "pivot_canopy_front",
+      "range_deg": [
+        0,
+        58
+      ],
+      "note": "Forward-hinged bubble canopy + canopy_glass child"
+    },
+    "wheel_nose": {
+      "threejs_axis": "x",
+      "parent": "pivot_wheel_nose",
+      "range_deg": [
+        -180,
+        180
+      ],
+      "note": "Rolling tire"
+    },
+    "wheel_main_L": {
+      "threejs_axis": "x",
+      "parent": "pivot_wheel_main_L",
+      "range_deg": [
+        -180,
+        180
+      ],
+      "note": "Rolling tire"
+    },
+    "wheel_main_R": {
+      "threejs_axis": "x",
+      "parent": "pivot_wheel_main_R",
+      "range_deg": [
+        -180,
+        180
+      ],
+      "note": "Rolling tire"
+    },
+    "control_stick": {
+      "threejs_axis": "x/z",
+      "parent": "pivot_control_stick",
+      "range_deg": [
+        -20,
+        20
+      ],
+      "note": "Pilot center stick (pitch X, roll Z)"
+    },
+    "throttle_lever": {
+      "threejs_axis": "x",
+      "parent": "pivot_throttle_lever",
+      "range_deg": [
+        -35,
+        35
+      ],
+      "note": "Center console FADEC single power lever"
+    }
+  }
+}

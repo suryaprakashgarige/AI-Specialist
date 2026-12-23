@@ -1,0 +1,83 @@
+{
+  "asset": "Airbus_A320neo_v1",
+  "total_triangles": 50256,
+  "budget_ok": false,
+  "mesh_count": 93,
+  "bounding_box_blender": {
+    "min_xyz": [
+      -17.9223,
+      -19.7075,
+      -5.73
+    ],
+    "max_xyz": [
+      17.9223,
+      22.96,
+      7.9192
+    ],
+    "span_x_m": 35.8446,
+    "length_y_m": 42.6675,
+    "height_z_m": 13.6492
+  },
+  "top_15_meshes_by_tris": [
+    [
+      "Fuselage_Monocoque",
+      4312
+    ],
+    [
+      "wheel_main_L",
+      2592
+    ],
+    [
+      "wheel_main_R",
+      2592
+    ],
+    [
+      "wheel_nose",
+      2592
+    ],
+    [
+      "Wing_Main_L",
+      2288
+    ],
+    [
+      "Wing_Main_R",
+      2288
+    ],
+    [
+      "fan_L",
+      2040
+    ],
+    [
+      "fan_R",
+      2040
+    ],
+    [
+      "Cockpit_Windshield_Frames_Wipers",
+      1884
+    ],
+    [
+      "Cockpit_Overhead_Buttons",
+      1540
+    ],
+    [
+      "Cabin_Window_Door_Trim",
+      1472
+    ],
+    [
+      "Cockpit_DU_Bezels",
+      1196
+    ],
+    [
+      "Wing_FlapTrack_Canoes",
+      1120
+    ],
+    [
+      "Cockpit_Interior_Shell",
+      1008
+    ],
+    [
+      "reverser_L",
+      864
+    ]
+  ]
+}

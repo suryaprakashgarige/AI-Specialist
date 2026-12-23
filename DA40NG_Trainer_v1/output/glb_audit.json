@@ -1,0 +1,12 @@
+{
+  "file_mb": 1.04,
+  "images": 9,
+  "textures": 11,
+  "materials": 23,
+  "meshes": 84,
+  "nodes": 97,
+  "required_movables_found": 14,
+  "required_movables_total": 14,
+  "issues": [],
+  "pass": true
+}

@@ -1,0 +1,13 @@
+{
+  "asset": "DA40NG_Trainer_v3",
+  "file_mb": 2.92,
+  "images": 12,
+  "textures": 20,
+  "materials": 27,
+  "meshes": 103,
+  "nodes": 116,
+  "required_movables_found": 14,
+  "required_movables_total": 14,
+  "issues": [],
+  "pass": true
+}

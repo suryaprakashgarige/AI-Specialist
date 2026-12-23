@@ -1,0 +1,88 @@
+{
+  "project": "Modular Modern International Airport",
+  "units": "meters",
+  "coordinate_system": {
+    "origin": [0.0, 0.0, 0.0],
+    "x_axis": "east_west (runway length direction)",
+    "y_axis": "north_south (airside negative Y -> terminal center -> landside positive Y)",
+    "z_axis": "up (ground elevation Z = 0.0)"
+  },
+  "zones": {
+    "site": {
+      "width_x": 900.0,
+      "depth_y": 500.0,
+      "center": [0.0, 0.0, 0.0],
+      "fence_margin": 12.0,
+      "fence_height": 2.8,
+      "service_road_width": 6.0,
+      "service_road_inset": 20.0
+    },
+    "runway": {
+      "length_x": 760.0,
+      "width_y": 45.0,
+      "center": [0.0, -165.0, 0.02],
+      "shoulder_width": 7.5,
+      "heading_label_west": "09",
+      "heading_label_east": "27"
+    },
+    "taxiway_parallel": {
+      "length_x": 700.0,
+      "width_y": 23.0,
+      "center": [0.0, -100.0, 0.015]
+    },
+    "taxiway_connectors": [
+      { "name": "TWY_A", "x": -260.0, "width": 23.0, "y_start": -142.5, "y_end": -100.0 },
+      { "name": "TWY_B", "x": 0.0,    "width": 23.0, "y_start": -142.5, "y_end": -100.0 },
+      { "name": "TWY_C", "x": 260.0,  "width": 23.0, "y_start": -142.5, "y_end": -100.0 }
+    ],
+    "apron": {
+      "length_x": 380.0,
+      "depth_y": 95.0,
+      "center": [0.0, -35.0, 0.01],
+      "stand_count": 5,
+      "stand_spacing_x": 68.0,
+      "stand_y": -42.0
+    },
+    "terminal": {
+      "length_x": 260.0,
+      "depth_y": 54.0,
+      "height_z": 16.5,
+      "center": [0.0, 42.0, 0.0]
+    },
+    "jet_bridges": {
+      "count": 5,
+      "y_dock_start": 15.0,
+      "y_dock_end": -18.0,
+      "x_positions": [-136.0, -68.0, 0.0, 68.0, 136.0]
+    },
+    "atc_tower": {
+      "center": [210.0, 10.0, 0.0],
+      "base_footprint": [22.0, 18.0, 6.5],
+      "shaft_height": 34.0,
+      "cab_height": 5.5,
+      "total_height": 46.0
+    },
+    "hangar_cargo": {
+      "hangar_center": [-245.0, -10.0, 0.0],
+      "hangar_size": [68.0, 52.0, 18.0],
+      "cargo_center": [-245.0, 60.0, 0.0],
+      "cargo_size": [60.0, 28.0, 10.5]
+    },
+    "landside": {
+      "viaduct_center": [0.0, 82.0, 0.0],
+      "viaduct_length_x": 280.0,
+      "viaduct_width_y": 14.0,
+      "viaduct_elevation_z": 5.2,
+      "parking_center": [0.0, 148.0, 0.0],
+      "parking_length_x": 260.0,
+      "parking_depth_y": 82.0
+    }
+  },
+  "lighting": {
+    "preset": "clear_daylight_with_soft_haze",
+    "sun_elevation_deg": 34.0,
+    "sun_azimuth_deg": 128.0,
+    "view_transform": "AgX",
+    "look": "AgX - Medium High Contrast"
+  }
+}

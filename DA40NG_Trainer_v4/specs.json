@@ -1,0 +1,45 @@
+{
+  "asset_name": "DA40NG_Trainer_v4",
+  "version": "4.0-production-photoreal",
+  "inspiration": "Diamond DA40 NG (Austro AE300, 4-seat composite low-wing trainer, G1000 NXi)",
+  "target_runtime": "Blender 5.2+ LTS / Three.js r160+ / JSBSim / WebXR VR Cockpit",
+  "coordinate_system": {
+    "blender_native": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z",
+      "origin": "CG at wing quarter-chord, fuselage centerline"
+    },
+    "gltf_threejs_exported": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "-Z",
+      "up": "+Y",
+      "origin": "CG at wing quarter-chord, fuselage centerline",
+      "export_yup": true
+    },
+    "ground_plane_z_blender": -1.02,
+    "ground_plane_y_gltf": -1.02
+  },
+  "verified_dimensions_m": {
+    "overall_length": 8.06,
+    "wingspan": 11.94,
+    "overall_height": 1.97,
+    "main_gear_track": 2.97,
+    "wing_dihedral_deg": 5.0
+  },
+  "v4_forensic_fixes_from_34view_pack": [
+    "Eliminated stair-stepped rear teardrop windows & windshield corner sawteeth: fuselage & interior liner now use boundary-conformal theta remapping so mesh loops trace exact smooth curved window silhouettes",
+    "Eliminated white wing-root & fillet intrusion inside VR cockpit (Views 32-34): Wing_Main and Wing_Root_Fillet start strictly outboard of Cockpit_Interior_Liner wall",
+    "Eliminated nose gear strut piercing lower chin cooling intake (View 14): strut fairing attaches cleanly at y=1.88 m, strictly aft of chin radiator intake (y=2.01-2.18 m)",
+    "Eliminated nose gear fork arm poking through nose wheel pant sidewall (View 16): fork yoke strictly inboard of pant wall; wheel pants upgraded to 24-station CNC-smooth Catmull-Rom lofts",
+    "Fixed inverted normals on 3 standby gauges (ASI/AI/ALT) so backlit dials face -Y toward VR pilot (View 32)",
+    "Added true starboard asymmetric cooling cheek intake + port turbo cheek intake + wide lower chin radiator intake (Views 12-14)",
+    "Eliminated rear baggage deck corner poking out belly behind wing (View 21) via analytical OML containment",
+    "Separated Wing_Walk_GripPads into dedicated ultra-matte high-roughness (0.92, coat 0.0) grip pads so they no longer reflect like mirrors (Views 07, 22)",
+    "Rebuilt flush aerodynamic wingtip nav/strobe light pods w/ dark reflector housings & clear curved covers (Views 26-27)",
+    "Terminated tail cone cleanly inside vertical fin spar (zero exposed grey tube end in View 28), refined dorsal & T-tail junction fairings (Views 28-30)",
+    "Upgraded all 4 aviation seats to 18-station smooth ergonomic bolster lofts (View 34) + added dark anodized bezel around leading-edge LED landing light bay (View 24)"
+  ]
+}

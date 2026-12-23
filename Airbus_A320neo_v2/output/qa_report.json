@@ -1,0 +1,108 @@
+{
+  "asset": "Airbus_A320neo_v2",
+  "total_triangles": 69463,
+  "budget_ok": true,
+  "envelope_ok": true,
+  "wheel_ground_ok": true,
+  "wheel_probes": {
+    "wheel_nose": {
+      "world_z_range": [
+        -4.05,
+        -3.29
+      ],
+      "world_y_center": 11.29
+    },
+    "wheel_main_L": {
+      "world_z_range": [
+        -4.05,
+        -2.88
+      ],
+      "world_y_center": -1.35
+    },
+    "wheel_main_R": {
+      "world_z_range": [
+        -4.05,
+        -2.88
+      ],
+      "world_y_center": -1.35
+    }
+  },
+  "mesh_count": 93,
+  "bounding_box_blender": {
+    "min_xyz": [
+      -17.9223,
+      -19.7075,
+      -4.05
+    ],
+    "max_xyz": [
+      17.9223,
+      18.0,
+      7.9192
+    ],
+    "span_x_m": 35.8445,
+    "length_y_m": 37.7075,
+    "height_z_m": 11.9692
+  },
+  "top_15_meshes_by_tris": [
+    [
+      "Fuselage_Monocoque",
+      5336
+    ],
+    [
+      "fan_L",
+      4312
+    ],
+    [
+      "fan_R",
+      4312
+    ],
+    [
+      "wheel_main_L",
+      3872
+    ],
+    [
+      "wheel_main_R",
+      3872
+    ],
+    [
+      "wheel_nose",
+      3872
+    ],
+    [
+      "Wing_Main_L",
+      3120
+    ],
+    [
+      "Wing_Main_R",
+      3120
+    ],
+    [
+      "Cockpit_Windshield_Frames_Wipers",
+      2272
+    ],
+    [
+      "Cockpit_Overhead_Buttons",
+      2112
+    ],
+    [
+      "Cabin_Window_Door_Trim",
+      1864
+    ],
+    [
+      "Wing_FlapTrack_Canoes",
+      1600
+    ],
+    [
+      "reverser_L",
+      1344
+    ],
+    [
+      "reverser_R",
+      1344
+    ],
+    [
+      "Cockpit_DU_Bezels",
+      1196
+    ]
+  ]
+}

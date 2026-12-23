@@ -1,0 +1,79 @@
+{
+  "asset_name": "Airbus_A320neo_v1",
+  "version": "1.0-production-photoreal",
+  "reference_aircraft": "Airbus A320-251N / A320neo (CFM LEAP-1A high-bypass turbofans, Sharklets, 6-screen glass cockpit)",
+  "target_runtime": "Blender 5.2+ LTS / Three.js r160+ / JSBSim / WebXR VR Cockpit",
+  "coordinate_system": {
+    "blender_native": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z",
+      "origin": "CG near 25% wing MAC, fuselage centerline"
+    },
+    "gltf_threejs_exported": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "-Z",
+      "up": "+Y",
+      "origin": "CG near 25% wing MAC, fuselage centerline",
+      "export_yup": true
+    },
+    "ground_plane_z_blender": -4.05,
+    "ground_plane_y_gltf": -4.05
+  },
+  "verified_dimensions_m": {
+    "overall_length": 37.57,
+    "wingspan_with_sharklets": 35.8,
+    "overall_height": 11.76,
+    "fuselage_outer_width": 3.95,
+    "fuselage_outer_height": 4.14,
+    "main_gear_track": 7.59,
+    "wheelbase": 12.64,
+    "wing_sweep_qc_deg": 25.0,
+    "wing_dihedral_deg": 5.0,
+    "nacelle_ground_clearance_min": 0.45
+  },
+  "named_movable_objects": [
+    "fan_L",
+    "fan_R",
+    "reverser_L",
+    "reverser_R",
+    "aileron_L",
+    "aileron_R",
+    "flap_L",
+    "flap_R",
+    "slat_L",
+    "slat_R",
+    "spoiler_L",
+    "spoiler_R",
+    "elevator",
+    "rudder",
+    "gear_nose",
+    "gear_main_L",
+    "gear_main_R",
+    "gear_door_nose_L",
+    "gear_door_nose_R",
+    "gear_door_main_L",
+    "gear_door_main_R",
+    "wheel_nose",
+    "wheel_main_L",
+    "wheel_main_R",
+    "sidestick_capt",
+    "sidestick_fo",
+    "thrust_lever_1",
+    "thrust_lever_2"
+  ],
+  "vr_cockpit_screens": [
+    "screen_pfd_capt",
+    "screen_nd_capt",
+    "screen_ecam_upper",
+    "screen_ecam_lower",
+    "screen_nd_fo",
+    "screen_pfd_fo"
+  ],
+  "triangle_budget": {
+    "min": 65000,
+    "max": 95000
+  }
+}

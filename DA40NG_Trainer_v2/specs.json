@@ -1,0 +1,59 @@
+{
+  "asset_name": "DA40NG_Trainer_v2",
+  "version": "2.0-photoreal",
+  "inspiration": "Diamond DA40 NG (modern single-engine composite low-wing trainer)",
+  "target_runtime": "Blender 5.2+ LTS / Three.js r160+ / JSBSim / WebXR VR Cockpit",
+  "coordinate_system": {
+    "blender_native": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z",
+      "origin": "CG at wing quarter-chord, fuselage centerline"
+    },
+    "gltf_threejs_exported": {
+      "units": "meters",
+      "right": "+X",
+      "forward": "-Z",
+      "up": "+Y",
+      "origin": "CG at wing quarter-chord, fuselage centerline",
+      "export_yup": true
+    },
+    "ground_plane_z_blender": -1.02,
+    "ground_plane_y_gltf": -1.02
+  },
+  "verified_dimensions_m": {
+    "overall_length": 8.06,
+    "wingspan": 11.94,
+    "overall_height": 1.97,
+    "main_gear_track": 2.97,
+    "wing_dihedral_deg": 5.0
+  },
+  "engineering_estimates_m": {
+    "propeller_diameter": 1.8,
+    "propeller_ground_clearance": 0.22,
+    "wheelbase": 2.14,
+    "wing_root_chord": 1.38,
+    "wing_tip_chord": 0.62,
+    "winglet_height": 0.34,
+    "fuselage_max_width": 1.18,
+    "nose_tire_radius": 0.185,
+    "main_tire_radius": 0.205,
+    "target_triangle_budget": [
+      60000,
+      95000
+    ]
+  },
+  "v2_photoreal_fixes": [
+    "Fixed Blender 5.2 black packed textures via pure-Python PNG write -> bpy.data.images.load() -> pack() + np.meshgrid broadcasting",
+    "Eliminated tire-through-wheel-pant clipping (pant roof clears tire by >= 32 mm, sculpted wheel-well lip)",
+    "Eliminated cockpit floorpan & circuit-breaker bleed-through (all interior components analytically bounded inside fuselage OML)",
+    "Rebuilt fuselage cockpit sill & aft canopy dorsal blend (zero sharp crease at y=-1.25 m)",
+    "Rebuilt smooth proud Karman wing-root fillets (zero coplanar z-fighting)",
+    "Rebuilt sculpted DA40 NG nose cowling with prominent recessed asymmetric twin cooling intakes + radiator core fins + recessed exhaust heat shield",
+    "Upgraded propeller with smooth spinner cutouts, blade root cuffs, and safety tip bands",
+    "Rebuilt VR cockpit to photoreal hero quality: sculpted ergonomic pistol-grip control sticks, slotted anodized throttle quadrant with friction nut, curved multi-segment leather glare shield sealed to windshield, contoured instrument panel matching fuselage curvature, backlit standby dials, sculpted seats with stitching bolsters",
+    "Rebuilt trailing-link nose gear + organically curved composite main gear struts with smooth belly & ankle fairings",
+    "Upgraded mesh subdivision density to hit 68k-88k tris real-time sweet spot + fixed uncropped proof camera framing & AgX hangar lighting"
+  ]
+}
