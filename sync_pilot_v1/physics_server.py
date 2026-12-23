@@ -13,10 +13,13 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import time
 
 import jsbsim
 import websockets
+
+LOCAL_AIRCRAFT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aircraft")
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -40,11 +43,12 @@ AIRCRAFT_MAP = {
     },
     "a320": {
         "model": "A320",
+        "local": True,
         "gear_h": 4.05,
         "rest_agl": 2.573,
         "num_engines": 2,
         "rpm_scale": 32.0,
-        "approach_mps": 82.31,  # 160 kt (trims cleanly at -3 deg, flap 0.75)
+        "approach_mps": 72.02,  # 140 kt (with local THS trim + Cmalpha=-1.5 override)
         "approach_flap_deg": 30.0,
     },
 }
@@ -83,8 +87,9 @@ class JSBSimRunner:
         self.ground_y = 0.105
         self.epoch = 0
         self.sas_enabled = True
-        self.a320_hold_pitch_rad = 0.0
-        self.a320_pitch_trim = 0.0
+        self.hold_pitch_rad = 0.0
+        self.pitch_trim = 0.0
+        self.roll_trim = 0.0
         self.ctrl = {
             "throttle01": 0.0,
             "pitchCmd": 0.0,
@@ -115,6 +120,8 @@ class JSBSimRunner:
 
         fdm = jsbsim.FGFDMExec(jsbsim.get_default_root_dir())
         fdm.set_debug_level(0)
+        if self.cfg.get("local"):
+            fdm.set_aircraft_path(LOCAL_AIRCRAFT_DIR)
         fdm.load_model(self.cfg["model"])
         fdm.set_dt(1.0 / SIM_HZ)
         self.fdm = fdm
@@ -178,17 +185,23 @@ class JSBSimRunner:
         fdm["gear/gear-cmd-norm"] = 1.0
         fdm["gear/gear-pos-norm"] = 1.0
         fdm["fcs/flap-cmd-norm"] = init_flap / 40.0
+        fdm["fcs/flap-pos-deg"] = init_flap
         fdm["fcs/flap-pos-norm"] = init_flap / 40.0
 
         if airborne:
             # Trim along the 3-degree glide path and preserve JSBSim's trimmed throttle & pitch trim
-            fdm.do_trim(1)
-            init_thr = clamp(fdm["fcs/throttle-cmd-norm[0]"], 0.0, 1.0)
-            self.a320_hold_pitch_rad = fdm["attitude/theta-rad"]
-            self.a320_pitch_trim = 0.0
+            try:
+                fdm.do_trim(1)
+                init_thr = clamp(fdm["fcs/throttle-cmd-norm[0]"], 0.0, 1.0)
+            except Exception as exc:
+                print(f"[JSBSim] Trim warning ({self.aircraft_id}): {exc}")
+            self.hold_pitch_rad = fdm["attitude/theta-rad"]
+            self.pitch_trim = 0.0
+            self.roll_trim = 0.0
         else:
-            self.a320_hold_pitch_rad = 0.0
-            self.a320_pitch_trim = 0.0
+            self.hold_pitch_rad = 0.0
+            self.pitch_trim = 0.0
+            self.roll_trim = 0.0
             # Let landing-gear springs settle before first frame on ground spawns
             for _ in range(30):
                 fdm.run()
@@ -259,31 +272,39 @@ class JSBSimRunner:
                 # Keep ground roll smooth without sudden nose-pitch bobbing
                 if abs(c["pitchCmd"]) < 0.05:
                     elev += clamp(q_rate * 0.6, -0.25, 0.25)
+                # Track pitch attitude smoothly so transition to airborne holds pilot's angle
+                self.hold_pitch_rad = clamp(fdm["attitude/theta-rad"], 0.0, 12.0 * DEG)
             else:
-                # Airborne pitch/roll/yaw dampers prevent keyboard oscillation & spiral dive
-                if self.aircraft_id == "a320":
-                    # Airbus-style C* pitch attitude hold + auto-trim when sidestick is released
-                    theta = fdm["attitude/theta-rad"]
-                    if abs(c["pitchCmd"]) < 0.05:
-                        pitch_err = self.a320_hold_pitch_rad - theta
-                        self.a320_pitch_trim = clamp(
-                            self.a320_pitch_trim - pitch_err * (0.45 / SIM_HZ),
-                            -0.85,
-                            0.85,
-                        )
-                        elev += clamp(self.a320_pitch_trim - pitch_err * 2.2 + q_rate * 1.1, -0.85, 0.85)
-                    else:
-                        elev += clamp(self.a320_pitch_trim + q_rate * 0.35, -0.85, 0.85)
-                        self.a320_hold_pitch_rad = clamp(theta, -20.0 * DEG, 20.0 * DEG)
+                theta = fdm["attitude/theta-rad"]
+                # Pitch stability: rate damping always + attitude-hold/auto-trim when hands-off
+                if abs(c["pitchCmd"]) < 0.05:
+                    pitch_err = self.hold_pitch_rad - theta
+                    self.pitch_trim = clamp(
+                        self.pitch_trim - pitch_err * (0.40 / SIM_HZ),
+                        -0.65,
+                        0.65,
+                    )
+                    elev += clamp(self.pitch_trim - pitch_err * 2.0 + q_rate * 1.15, -0.75, 0.75)
                 else:
-                    elev += clamp(q_rate * 0.38, -0.35, 0.35)
+                    elev += clamp(self.pitch_trim + q_rate * 0.40, -0.75, 0.75)
+                    self.hold_pitch_rad = clamp(theta, -22.0 * DEG, 22.0 * DEG)
+
+                # Roll stability: rate damping + wings-level & integral torque trim when hands-off
                 if abs(c["rollCmd"]) < 0.05:
-                    # Gentle roll damper + subtle wings-leveling below 35 deg bank
-                    ail += clamp(-p_rate * 0.45 - (phi * 0.28 if abs(phi) < 0.6 else 0.0), -0.35, 0.35)
+                    if abs(phi) < 1.1:
+                        self.roll_trim = clamp(
+                            self.roll_trim - phi * (0.35 / SIM_HZ),
+                            -0.45,
+                            0.45,
+                        )
+                        ail += clamp(self.roll_trim - phi * 1.35 - p_rate * 0.85, -0.60, 0.60)
+                    else:
+                        ail += clamp(-p_rate * 0.65, -0.50, 0.50)
                 else:
-                    ail += clamp(-p_rate * 0.22, -0.2, 0.2)
-                # Yaw damper & coordinated turn sideslip suppression
-                rud += clamp(r_rate * 0.9 + beta * 1.4, -0.45, 0.45)
+                    ail += clamp(self.roll_trim - p_rate * 0.25, -0.45, 0.45)
+
+                # Yaw damper & sideslip suppression (verified negative-feedback sign: -beta)
+                rud += clamp(r_rate * 1.2 - beta * 1.8, -0.50, 0.50)
 
         fdm["fcs/elevator-cmd-norm"] = clamp(elev, -1.0, 1.0)
         fdm["fcs/aileron-cmd-norm"] = clamp(ail, -1.0, 1.0)
