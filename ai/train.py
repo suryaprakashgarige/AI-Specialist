@@ -31,14 +31,25 @@ from ai.envs import JSBSimFlightEnv
 POLICIES_DIR = ROOT / "ai" / "policies"
 
 
-def make_env(aircraft_id: str, task: str, max_steps: int, crosswind_mps: float, seed: int, rank: int):
+def make_env(
+    aircraft_id: str,
+    task: str,
+    max_steps: int,
+    crosswind_mps: float,
+    crosswind_range_mps: float,
+    slew_limited: bool,
+    seed: int,
+    rank: int,
+):
     def _init():
         env = JSBSimFlightEnv(
             aircraft_id=aircraft_id,
             task=task,
             max_steps=max_steps,
             crosswind_mps=crosswind_mps,
+            crosswind_range_mps=crosswind_range_mps,
             perturb_reset=True,
+            slew_limited=slew_limited,
         )
         env.reset(seed=seed + rank * 100)
         return Monitor(env)
@@ -54,8 +65,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--n-envs", type=int, default=4)
     p.add_argument("--max-steps", type=int, default=600)
     p.add_argument("--crosswind", type=float, default=0.0)
+    p.add_argument("--crosswind-range", type=float, default=0.0)
+    p.add_argument("--slew-limited", action="store_true")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--ent-coef", type=float, default=0.003)
     p.add_argument("--device", default="cpu", choices=["cpu", "cuda", "auto"])
     p.add_argument("--tag", default="")
     return p.parse_args()
@@ -82,12 +96,18 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     train_env = DummyVecEnv(
-        [make_env(args.aircraft, args.task, args.max_steps, args.crosswind, args.seed, i) for i in range(args.n_envs)]
+        [
+            make_env(
+                args.aircraft, args.task, args.max_steps, args.crosswind, args.crosswind_range,
+                args.slew_limited, args.seed, i,
+            )
+            for i in range(args.n_envs)
+        ]
     )
     train_env = VecNormalize(train_env, norm_obs=True, norm_reward=False, clip_obs=5.0)
 
     eval_env = DummyVecEnv(
-        [make_env(args.aircraft, args.task, args.max_steps, args.crosswind, args.seed + 5000, 0)]
+        [make_env(args.aircraft, args.task, args.max_steps, args.crosswind, 0.0, args.slew_limited, args.seed + 5000, 0)]
     )
     eval_env = VecNormalize(eval_env, norm_obs=True, norm_reward=False, clip_obs=5.0, training=False)
 
@@ -111,7 +131,7 @@ def main() -> int:
         gamma=0.99,
         gae_lambda=0.95,
         clip_range=0.2,
-        ent_coef=0.005,
+        ent_coef=args.ent_coef,
         policy_kwargs={"net_arch": [128, 128]},
         seed=args.seed,
         device=args.device,
@@ -134,6 +154,8 @@ def main() -> int:
         "n_envs": args.n_envs,
         "max_steps": args.max_steps,
         "crosswind_mps": args.crosswind,
+        "crosswind_range_mps": args.crosswind_range,
+        "slew_limited": bool(args.slew_limited),
         "seed": args.seed,
         "lr": args.lr,
         "device": args.device,

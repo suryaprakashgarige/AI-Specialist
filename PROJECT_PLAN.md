@@ -2,8 +2,8 @@
 
 > **Vision:** Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop (HITL) Learning and Cognitive Shared Autonomy.
 >
-> **Last Updated:** `2026-12-26` (Day 4d — **Phase B Physics Hardening, Toe Brakes, Input Calib, Scenario/Replay & Decal Fix Complete**)  
-> **Next Session Start Here:** Retrain `da40_ils_approach_ppo` / `a320_ils_approach_ppo` on custom `DA40NG.xml` + soft-landing reward, wire `ai/autonomy_server.py` live autopilot, source real CC0 audio recordings (replacing `AudioStreamGenerator` placeholders), then advance to **Phase 3 (OpenXR VR + Smart Glove / Webcam Fallback)** and **Phase 5 (Online HITL & Cognitive Shared Autonomy)**!
+> **Last Updated:** `2026-12-27` (Day 5 — **Slew-Limited PPO Autoland + Live `autonomy_server.py` Autopilot Integrated**)  
+> **Next Session Start Here:** Build **Phase 5 (`ai/cognitive_estimator.py`, `ai/shared_autonomy.py`, `ai/hitl_learner.py`)** + crosswind-randomized PPO (`--crosswind-range 3.5`), **Phase 3 (OpenXR VR + Smart Glove / Webcam Fallback)**, and source CC0 aviation audio recordings (replacing `AudioStreamGenerator` placeholders)!
 
 ---
 
@@ -17,7 +17,7 @@
 | `Modern_Airport_v2` | Ready | `9.4 MB` Draco GLB (`20.3 MB` uncompressed copy for Godot 4.8), `221,044` tris, `181` meshes (`qa_report.json` & `glb_audit.json` both **`pass: true`**) |
 | **`Intl_Hub_v1`** *(NEW Day 3)* | **Ready** | **`3,000 m × 45 m` runway**, `25.6 km` organic horizon skirt, ALSF-1 + PAPI + ILS LOC/GS + Fuel Farm + ARFF; `22.18 MB` uncompressed GLB (Godot & Three.js compatible), `249,988` tris, `189` meshes (`audit_pass1.py`, `qa_report.json`, `glb_audit.json`, Cycles OptiX visual inspection all **`pass: true`**); A320neo liftoff leaves **`1,815.5 m` runway remaining**! |
 | Physics & Frontends | **Upgraded (Day 4b)** | Custom **`DA40NG.xml` + `engAE300.xml` + `prop_MTV6_187.xml`** (verified: takeoff `331.5 m`, `60.3 kt`, climb `816 fpm`, `-3° / 70 kt` trim `PASS`), local `A320.xml` (`PASS`), Protocol v2 `physics_server.py` (`120 Hz`, airport-aware ILS, `PAVED`/`GRASS` friction, wind/gust/turbulence/shear, fault injection, landing grader, JSONL black-box recorder). Godot 4.8 (`sync_pilot_godot`): **live vector PFD + ILS diamonds + scorecard, procedural audio/GPWS/stall horn, Daylight/Golden/Night, Airport switcher, Orbit cam** (`CHECK_EXIT=0`, `LAUNCH_EXIT=0`). |
-| Headless RL Core & Policies | **Trained & Fixed (Day 4)** | `ai/train.py` + `ai/eval.py` verified. `da40_attitude_hold_ppo`: **`-31.44 → +410.18`** (`φ: 12.91° → 0.88°`, `0%` unsafe). `a320_ils_approach_ppo` (old weights, new reward): **`+187.67 → +242.17`** (`GS: 27.20° → 0.145°`, `LOC: 11.19° → 1.148°`, **`100%` landed, `0%` unsafe**). `da40_ils_approach_ppo` (retrained, Day 4): **`+251.65 → +410.98`** (`GS: 0.786° → 0.12°`, **`0%` unsafe** down from `85%`, `65%` landed; LOC/flare tuning queued). |
+| Headless RL Core & Policies | **Live & Verified (Day 5)** | Slew-limited `ACTUATOR_SLEW_PER_STEP` + matched `best_vecnorm.pkl` + `ai/autonomy_server.py` (`0.70–0.75 ms` CPU) wired at `20 Hz` into `physics_server.py` & Godot (`AP: OFF` / hotkey `U`). **`da40_ils_approach_ppo`** (`DA40NG.xml`, `30` eps): **`212.86 → 834.16`** (`GS 0.927°`, `LOC 2.592°`, `0%` unsafe, `242.2 fpm` mean / `390.3 max`; `100%` landed / `80%` on-rwy / `202.3 fpm` @ `900` steps). **`a320_ils_approach_ppo`** (`A320.xml`, `30` eps): **`274.73 → 591.79`** (`GS 0.572°`, `LOC 3.61°`, `0%` unsafe, **`100%` landed, `96.7%` on-rwy, `319.9 fpm` mean / `367.2 max`**, `CL 6.74 m`). Honest baseline: calm-trained `da40` drifts under real `2–3 m/s` crosswind (fixed `do_trim()` wind wipe bug!). |
 
 ### Day 1 Final Status (as of `2026-12-23`, Clean Checkpoint)
 - `sync_pilot_v1/physics_server.py`, `sync_pilot_v1/test_flight_checks.py`, and `sync_pilot_v1/aircraft/A320/A320.xml` are **fixed and passing (`EXIT=0`)**:
@@ -188,9 +188,9 @@ flowchart LR
   2. **S2 — Heading / Waypoint Tracking & Coordinated Turns**.
   3. **S3 — Stabilized ILS Final Approach & Flare/Touchdown** (calm → `15 kt` crosswind → wind shear).
   4. **S4 — Upset / Stall / Engine-Out Recovery**.
-- [x] **Training Pipeline (`ai/train.py`, `ai/eval.py`):** First PPO runs completed & benchmarked (`da40_attitude_hold_ppo`, `a320_ils_approach_ppo`, and Day-4 retrained `da40_ils_approach_ppo` all beat baseline with `0%` unsafe; LOC/flare polish + A320 flare retraining queued).
-  - Algorithms: `PPO` and `SAC` (optionally warm-started via Behavioral Cloning from recorded human flights).
-  - Export clean checkpoints + TorchScript/ONNX policy for low-latency (`< 2 ms`) real-time inference inside `ai/autonomy_server.py`.
+- [x] **Training Pipeline (`ai/train.py`, `ai/eval.py`, `ai/autonomy_server.py`):** Day 5 slew-limited PPO retrained on custom `DA40NG.xml` (`202–242 fpm`, `0%` unsafe) and `A320.xml` (`319.9 fpm`, `96.7%` on-rwy, `0%` unsafe) with matched `best_vecnorm.pkl`, `< 1 ms` CPU inference wired into `physics_server.py` (`20 Hz`, pilot override + touchdown/reset/ground interlocks) and Godot (`AP: OFF` / hotkey `U` / `AP` pill).
+  - Algorithms: `PPO` (and optional `SAC` / Behavioral Cloning later).
+  - Remaining AI polish: train crosswind-robust variants (`--crosswind-range 3.5`, after fixing JSBSim `do_trim()` wind-wipe bug) + `heading_hold` (S2) & `attitude_hold` refresh.
 
 **Exit Gate:** Policies beat baseline autopilot across 50 seeded episodes on S1–S3 with documented success rate, glideslope RMSE, touchdown FPM, and control smoothness.
 

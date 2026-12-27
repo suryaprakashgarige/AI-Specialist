@@ -109,6 +109,7 @@ const WEATHER_KEYS := ["calm", "crosswind15", "gusty", "windshear"]
 @onready var spawn_select: OptionButton = $HUD/TopBar/HBox/SpawnSelect
 @onready var camera_select: OptionButton = $HUD/TopBar/HBox/CameraSelect
 @onready var lighting_btn: Button = $HUD/TopBar/HBox/LightingBtn
+@onready var autopilot_btn: Button = $HUD/TopBar/HBox/AutopilotBtn
 @onready var sim_panel_btn: Button = $HUD/TopBar/HBox/SimPanelBtn
 @onready var reset_btn: Button = $HUD/TopBar/HBox/ResetBtn
 @onready var physics_status: Label = $HUD/TopBar/HBox/PhysicsStatus
@@ -148,6 +149,8 @@ var lighting_idx := 0 # 0=Daylight, 1=Golden, 2=Night
 var weather_id := "calm"
 var fault_id := "none"
 var recording := false
+var autopilot_requested := false
+var autopilot_pending_t := 0.0
 var seat_height_m := 0.0
 var seat_tilt_deg := 0.0
 var input_deadzone := 0.04
@@ -210,6 +213,7 @@ var state := {
 	"aoaDeg": 0.0, "betaDeg": 0.0, "stallWarning": false, "onGround": true,
 	"ilsLocErrDeg": 0.0, "ilsGsErrDeg": 0.0, "windNorthMps": 0.0, "windEastMps": 0.0,
 	"surfaceType": "PAVED", "activeFault": "none", "engineStatus": [650.0],
+	"autonomyMode": "MANUAL", "autonomyAlpha": 0.0, "autonomyPolicy": "",
 	"aileronLeftRad": 0.0, "aileronRightRad": 0.0, "elevatorRad": 0.0, "rudderRad": 0.0,
 	"flapDeg": 0.0, "flapRad": 0.0, "gear01": 1.0, "propRpm": 650.0,
 	"recorderActive": false, "lastLanding": null,
@@ -294,7 +298,7 @@ func _apply_hud_theme() -> void:
 	var btn_press := _make_glass_style(Color(0.24, 0.16, 0.08, 0.96), amber, 5, 8, 4)
 	var controls: Array[BaseButton] = [
 		aircraft_select, airport_select, spawn_select, camera_select,
-		lighting_btn, sim_panel_btn, reset_btn,
+		lighting_btn, autopilot_btn, sim_panel_btn, reset_btn,
 		weather_select, fault_select, scenario_select,
 		record_btn, pfd_btn, audio_btn, input_vis_btn, replay_btn, close_panel_btn,
 		fly_again_btn, setup_btn,
@@ -327,6 +331,7 @@ func _setup_threat_pills() -> void:
 		["ENG1", Color(0.88, 0.14, 0.12, 0.94)],
 		["ENG2", Color(0.88, 0.14, 0.12, 0.94)],
 		["CRASH", Color(0.92, 0.08, 0.10, 0.96)],
+		["AP", Color(0.08, 0.56, 0.84, 0.94)],
 	]
 	for s in specs:
 		var key: String = s[0]
@@ -498,6 +503,7 @@ func _setup_ui() -> void:
 	)
 
 	lighting_btn.pressed.connect(func(): _apply_lighting((lighting_idx + 1) % 3))
+	autopilot_btn.pressed.connect(_toggle_autopilot)
 	sim_panel_btn.pressed.connect(func(): sim_panel.visible = not sim_panel.visible)
 	close_panel_btn.pressed.connect(func(): sim_panel.visible = false)
 	reset_btn.pressed.connect(func(): _reset_aircraft(false))
@@ -590,6 +596,12 @@ func _reset_aircraft(reload_model := false, send_weather_now := true) -> void:
 	latest_jsbsim.clear()
 	fault_id = "none"
 	fault_select.select(0)
+	autopilot_requested = false
+	autopilot_pending_t = 0.0
+	autopilot_btn.text = "AP: OFF"
+	state["autonomyMode"] = "MANUAL"
+	state["autonomyAlpha"] = 0.0
+	state["autonomyPolicy"] = ""
 	var sp := _build_spawn_payload()
 	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
 
@@ -1019,6 +1031,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_M:
 				sim_audio.muted = not sim_audio.muted
 				audio_btn.text = "Audio: OFF" if sim_audio.muted else "Audio: ON"
+			KEY_U:
+				_toggle_autopilot()
+
+
+func _toggle_autopilot() -> void:
+	if replay_active or not ws_connected:
+		return
+	var ap_active := str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
+	if ap_active or autopilot_requested:
+		autopilot_requested = false
+		autopilot_pending_t = 0.0
+		_ws_send({"type": "autonomy", "mode": "MANUAL"})
+		autopilot_btn.text = "AP: OFF"
+	elif not bool(state.get("onGround", true)):
+		autopilot_requested = true
+		autopilot_pending_t = 0.6
+		_ws_send({"type": "autonomy", "mode": "AUTOPILOT", "task": "ils_approach"})
+		autopilot_btn.text = "AP: ILS"
+	else:
+		autopilot_btn.text = "AP: AIR!"
 
 
 func _process(delta: float) -> void:
@@ -1102,22 +1134,52 @@ func _step_local_or_controls(dt: float) -> void:
 			if sync_ctrl_from_jsbsim and latest_jsbsim.has("throttle01"):
 				cmd["throttle01"] = clampf(float(latest_jsbsim["throttle01"]), 0.0, 1.0)
 				sync_ctrl_from_jsbsim = false
-		if not sync_ctrl_from_jsbsim:
-			ctrl_send_timer += dt
-			if ctrl_send_timer >= 0.016:
-				ctrl_send_timer = 0.0
+		var ap_active := str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
+		if ap_active:
+			autopilot_requested = true
+			autopilot_pending_t = 0.0
+			autopilot_btn.text = "AP: ILS"
+			cmd["throttle01"] = clampf(float(state.get("throttle01", cmd["throttle01"])), 0.0, 1.0)
+			if absf(raw_pitch_in) > 0.01 or absf(raw_roll_in) > 0.01:
+				autopilot_requested = false
+				autopilot_pending_t = 0.0
 				_ws_send({
 					"type": "controls",
+					"pitchCmd": sp_pitch,
+					"rollCmd": sp_roll,
+					"yawCmd": sp_yaw,
 					"throttle01": cmd["throttle01"],
-					"pitchCmd": cmd["pitchCmd"],
-					"rollCmd": cmd["rollCmd"],
-					"yawCmd": cmd["yawCmd"],
 					"brake": cmd["brake"],
 					"leftBrake": cmd["leftBrake"],
 					"rightBrake": cmd["rightBrake"],
 					"flapDeg": cmd["flapDeg"],
 					"gearTarget": cmd["gearTarget"],
+					"override_flag": true,
 				})
+		else:
+			if autopilot_pending_t > 0.0:
+				autopilot_pending_t = maxf(0.0, autopilot_pending_t - dt)
+			elif autopilot_requested:
+				autopilot_requested = false
+				autopilot_btn.text = "AP: OFF"
+			elif not bool(state.get("onGround", true)) and autopilot_btn.text == "AP: AIR!":
+				autopilot_btn.text = "AP: OFF"
+			if not autopilot_requested and not sync_ctrl_from_jsbsim:
+				ctrl_send_timer += dt
+				if ctrl_send_timer >= 0.016:
+					ctrl_send_timer = 0.0
+					_ws_send({
+						"type": "controls",
+						"throttle01": cmd["throttle01"],
+						"pitchCmd": cmd["pitchCmd"],
+						"rollCmd": cmd["rollCmd"],
+						"yawCmd": cmd["yawCmd"],
+						"brake": cmd["brake"],
+						"leftBrake": cmd["leftBrake"],
+						"rightBrake": cmd["rightBrake"],
+						"flapDeg": cmd["flapDeg"],
+						"gearTarget": cmd["gearTarget"],
+					})
 		return
 
 	# Offline fallback when JSBSim server is not running
@@ -1364,9 +1426,10 @@ func _update_hud_and_audio(dt: float) -> void:
 			pfd_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 			mfd_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		if input_vis != null and input_vis.visible:
+			var ap_on := str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
 			input_vis.update_inputs({
-				"source": "REPLAY" if replay_active else "KEYBOARD",
-				"clutch": not replay_active,
+				"source": "REPLAY" if replay_active else ("AI: PPO" if ap_on else "KEYBOARD"),
+				"clutch": (not replay_active) and (not ap_on),
 				"raw_pitch": raw_pitch_in,
 				"raw_roll": raw_roll_in,
 				"pitch": float(cmd["pitchCmd"]),
@@ -1388,6 +1451,7 @@ func _update_hud_and_audio(dt: float) -> void:
 	threat_pills["ENG1"].visible = active_fault == "engine_fail_1"
 	threat_pills["ENG2"].visible = active_fault == "engine_fail_2"
 	threat_pills["CRASH"].visible = is_crash
+	threat_pills["AP"].visible = str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
 
 	# Post-flight Landing Scorecard modal (shown after touchdown on ground)
 	if on_ground and last_lnd is Dictionary and not last_lnd.is_empty():

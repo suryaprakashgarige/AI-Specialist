@@ -151,6 +151,14 @@ class JSBSimRunner:
         self.last_landing: dict[str, Any] | None = None
         self.recorder = FlightRecorder()
 
+        # Lazy-loaded RL autopilot manager (zero startup cost when unused)
+        self.autonomy_mgr: Any = None
+        self.autonomy_tick = 0
+        self.autonomy_mode = AutonomyMode.MANUAL.value
+        self.autonomy_alpha = 0.0
+        self.autonomy_policy = ""
+        self.autonomy_latency_ms = 0.0
+
         self.ctrl = {
             "throttle01": 0.0,
             "pitchCmd": 0.0,
@@ -221,6 +229,7 @@ class JSBSimRunner:
         self.active_fault = "none"
         self.last_landing = None
         self.last_touchdown_t = -10.0
+        self._disable_autonomy("reset")
 
         rwy_z = float(self.airport["runway_center_xz"][1])
         rwy_start = float(self.airport["runway09_start_x"])
@@ -331,7 +340,56 @@ class JSBSimRunner:
         }
         self.recorder.write_event("reset", {"aircraft": self.aircraft_id, "airport": self.airport_id, "spawn": safe_spawn})
 
+    def _disable_autonomy(self, reason: str = "") -> None:
+        if self.autonomy_mgr is not None and self.autonomy_mgr.enabled:
+            self.autonomy_mgr.disable(reason)
+            fdm = self.fdm
+            if fdm is not None:
+                self.hold_pitch_rad = clamp(_finite(fdm["attitude/theta-rad"], 0.0), -22.0 * DEG, 22.0 * DEG)
+            self.pitch_trim = 0.0
+            self.roll_trim = 0.0
+        self.autonomy_mode = AutonomyMode.MANUAL.value
+        self.autonomy_alpha = 0.0
+        self.autonomy_policy = ""
+        self.autonomy_latency_ms = 0.0
+        self.autonomy_tick = 0
+
+    def apply_autonomy(self, msg: dict) -> None:
+        mode_req = str(msg.get("mode", "MANUAL")).upper()
+        task_req = str(msg.get("task", "ils_approach"))
+        if mode_req in ("MANUAL", "OFF", "NONE"):
+            self._disable_autonomy("client_toggle")
+            self.recorder.write_event("autonomy", {"mode": "MANUAL"})
+            return
+        if self.crashed or self._is_on_ground():
+            print("[AI][WARN] Ignoring autopilot enable while on ground or crashed")
+            self._disable_autonomy("on_ground")
+            return
+        if self.autonomy_mgr is None:
+            from ai.autonomy_server import AutonomyManager  # noqa: E402
+
+            self.autonomy_mgr = AutonomyManager()
+        ok = self.autonomy_mgr.enable(
+            self.aircraft_id,
+            task=task_req,
+            init_throttle01=float(self.ctrl.get("throttle01", 0.45)),
+        )
+        if ok:
+            self.autonomy_mode = self.autonomy_mgr.mode.value
+            self.autonomy_alpha = self.autonomy_mgr.alpha
+            self.autonomy_policy = self.autonomy_mgr.active_policy_name
+            self.autonomy_tick = 0
+            self.recorder.write_event("autonomy", {"mode": self.autonomy_mode, "policy": self.autonomy_policy})
+        else:
+            self._disable_autonomy("load_failed")
+
     def apply_controls(self, msg: dict) -> None:
+        if self.autonomy_mgr is not None and self.autonomy_mgr.enabled:
+            if self.autonomy_mgr.should_override(msg):
+                self._disable_autonomy("pilot_override")
+                self.recorder.write_event("autonomy_override", {"source": str(msg.get("source", "pilot"))})
+            else:
+                return
         self.ctrl["throttle01"] = clamp(float(msg.get("throttle01", self.ctrl["throttle01"])), 0.0, 1.0)
         self.ctrl["pitchCmd"] = clamp(float(msg.get("pitchCmd", 0.0)), -1.0, 1.0)
         self.ctrl["rollCmd"] = clamp(float(msg.get("rollCmd", 0.0)), -1.0, 1.0)
@@ -508,7 +566,7 @@ class JSBSimRunner:
         ail = c["rollCmd"]
         rud = -c["yawCmd"]
 
-        if self.sas_enabled:
+        if self.sas_enabled and self.autonomy_alpha < 0.99:
             p_rate = fdm["velocities/p-rad_sec"]
             q_rate = fdm["velocities/q-rad_sec"]
             r_rate = fdm["velocities/r-rad_sec"]
@@ -619,6 +677,29 @@ class JSBSimRunner:
         agl_m = max(0.0, fdm["position/h-agl-ft"] * FT_TO_M - self.cfg["rest_agl"])
         self._update_surface_friction(x, z)
         self._apply_wind_vector(agl_m)
+        if self.autonomy_mgr is not None and self.autonomy_mgr.enabled:
+            if self.autonomy_tick % 6 == 0:  # 20 Hz policy rate matching DEFAULT_SUBSTEPS=6
+                live_state = self.get_state(record=False)
+                cf = self.autonomy_mgr.compute(live_state, self.aircraft_id, self.epoch)
+                if cf is not None:
+                    self.ctrl["throttle01"] = cf.throttle
+                    self.ctrl["pitchCmd"] = cf.pitch
+                    self.ctrl["rollCmd"] = cf.roll
+                    self.ctrl["yawCmd"] = cf.yaw
+                    self.ctrl["brake"] = False
+                    self.ctrl["leftBrake"] = 0.0
+                    self.ctrl["rightBrake"] = 0.0
+                    if self.active_fault != "flap_jam":
+                        self.ctrl["flapDeg"] = cf.flap_cmd
+                    if self.active_fault != "gear_jam":
+                        self.ctrl["gearTarget"] = cf.gear_cmd
+                    self.autonomy_mode = self.autonomy_mgr.mode.value
+                    self.autonomy_alpha = self.autonomy_mgr.alpha
+                    self.autonomy_policy = self.autonomy_mgr.active_policy_name
+                    self.autonomy_latency_ms = self.autonomy_mgr.last_latency_ms
+                else:
+                    self._disable_autonomy("compute_none")
+            self.autonomy_tick += 1
         self._write_fcs_with_sas()
         fdm.run()
 
@@ -639,6 +720,7 @@ class JSBSimRunner:
             or vc_kts > 650.0
         )
         if bad_num or severe_impact:
+            self._disable_autonomy("crash")
             self.crashed = True
             self.last_landing = {
                 "rating": "CRASH",
@@ -684,12 +766,14 @@ class JSBSimRunner:
             return
 
         self._check_landing_event(x, z, on_g, vs_fpm, theta_deg, phi_deg)
+        if on_g and self.autonomy_mgr is not None and self.autonomy_mgr.enabled:
+            self._disable_autonomy("touchdown")
 
     def step(self, steps: int = 2) -> None:
         for _ in range(steps):
             self.step_once()
 
-    def get_state(self) -> dict[str, Any]:
+    def get_state(self, record: bool = True) -> dict[str, Any]:
         if self.crashed and self.last_safe_state:
             self.last_safe_state["epoch"] = self.epoch
             self.last_safe_state["recorderActive"] = self.recorder.active
@@ -760,8 +844,8 @@ class JSBSimRunner:
             wind_north_mps=_finite(self.active_wind_n_mps, 0.0),
             wind_east_mps=_finite(self.active_wind_e_mps, 0.0),
             active_fault=self.active_fault,
-            autonomy_mode=AutonomyMode.MANUAL.value,
-            autonomy_alpha=0.0,
+            autonomy_mode=self.autonomy_mode,
+            autonomy_alpha=self.autonomy_alpha,
             workload_score=0.0,
         )
         out = tf.to_legacy_dict()
@@ -770,6 +854,11 @@ class JSBSimRunner:
                 "airportId": self.airport_id,
                 "groundY": self.ground_y,
                 "aglM": _finite(agl_m, 0.0),
+                "pRadSec": _finite(fdm["velocities/p-rad_sec"], 0.0),
+                "qRadSec": _finite(fdm["velocities/q-rad_sec"], 0.0),
+                "rRadSec": _finite(fdm["velocities/r-rad_sec"], 0.0),
+                "autonomyPolicy": self.autonomy_policy,
+                "autonomyLatencyMs": round(_finite(self.autonomy_latency_ms, 0.0), 3),
                 "surfaceType": self.surface_type,
                 "stallWarning": stall_warning,
                 "engineStatus": eng_status,
@@ -779,8 +868,9 @@ class JSBSimRunner:
                 "lastLanding": self.last_landing,
             }
         )
-        self.last_safe_state = {k: (v.copy() if isinstance(v, (dict, list)) else v) for k, v in out.items()}
-        self.recorder.write_sample(out, ctrl=self.ctrl, sim_time=self.sim_time)
+        if record:
+            self.last_safe_state = {k: (v.copy() if isinstance(v, (dict, list)) else v) for k, v in out.items()}
+            self.recorder.write_sample(out, ctrl=self.ctrl, sim_time=self.sim_time)
         return out
 
 
@@ -823,6 +913,8 @@ async def handle_client(ws) -> None:
                     runner.apply_weather(msg)
                 elif mtype == "fault":
                     runner.apply_fault(str(msg.get("fault", "none")))
+                elif mtype == "autonomy":
+                    runner.apply_autonomy(msg)
                 elif mtype == "record":
                     if bool(msg.get("enabled", not runner.recorder.active)):
                         path = runner.recorder.start(runner.aircraft_id, runner.airport_id)

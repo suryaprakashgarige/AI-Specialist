@@ -2,13 +2,15 @@
   "run_name": "a320_ils_approach_ppo",
   "aircraft": "a320",
   "task": "ils_approach",
-  "timesteps": 160000,
-  "n_envs": 4,
+  "timesteps": 360000,
+  "n_envs": 8,
   "max_steps": 600,
   "crosswind_mps": 0.0,
+  "crosswind_range_mps": 0.0,
+  "slew_limited": true,
   "seed": 42,
   "lr": 0.0003,
   "device": "cpu",
-  "elapsed_sec": 147.03,
-  "steps_per_sec": 1088.2
+  "elapsed_sec": 215.71,
+  "steps_per_sec": 1668.9
 }

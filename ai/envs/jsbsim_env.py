@@ -19,6 +19,7 @@ import numpy as np
 from gymnasium import spaces
 
 from shared.protocol import (
+    ACTUATOR_SLEW_PER_STEP,
     AIRCRAFT_SPECS,
     AIRPORTS,
     DEG,
@@ -55,7 +56,9 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         max_steps: int = 600,
         substeps: int = DEFAULT_SUBSTEPS,
         crosswind_mps: float = 0.0,
+        crosswind_range_mps: float = 0.0,
         perturb_reset: bool = True,
+        slew_limited: bool = False,
     ) -> None:
         super().__init__()
         if aircraft_id not in AIRCRAFT_SPECS:
@@ -77,7 +80,11 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.max_steps = int(max_steps)
         self.substeps = int(substeps)
         self.crosswind_mps = float(crosswind_mps)
+        self.crosswind_range_mps = max(0.0, float(crosswind_range_mps))
+        self.active_crosswind_mps = self.crosswind_mps
         self.perturb_reset = bool(perturb_reset)
+        self.slew_limited = bool(slew_limited)
+        self._slew_vec = np.asarray(ACTUATOR_SLEW_PER_STEP, dtype=np.float32)
 
         # Action: [pitch, roll, yaw, throttle_norm] in [-1, 1] (throttle maps [-1, 1] -> [0, 1])
         self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(4,), dtype=np.float32)
@@ -98,6 +105,7 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self.step_count = 0
         self.prev_action = np.zeros(4, dtype=np.float32)
+        self.prev_dx = float(self.rwy_tdz_x - self.approach_x)
         self.target_alt_m = 300.0
         self.target_hdg_rad = math.radians(90.0)
         self.target_speed_mps = float(self.cfg["approach_mps"])
@@ -229,7 +237,11 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         f["fcs/yaw-trim-cmd-norm"] = 0.0
         for i in range(self.cfg["num_engines"]):
             f[f"fcs/throttle-cmd-norm[{i}]"] = 0.5
-        f["atmosphere/wind-north-fps"] = self.crosswind_mps * M_TO_FT
+        cw = self.crosswind_mps
+        if self.crosswind_range_mps > 0.0:
+            cw += float(rng.uniform(-self.crosswind_range_mps, self.crosswind_range_mps))
+        self.active_crosswind_mps = cw
+        f["atmosphere/wind-north-fps"] = cw * M_TO_FT
         f["atmosphere/wind-east-fps"] = 0.0
 
         try:
@@ -238,12 +250,27 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             for i in range(self.cfg["num_engines"]):
                 f[f"fcs/throttle-cmd-norm[{i}]"] = 0.45
 
+        # Re-apply wind AFTER do_trim() — JSBSim 1.3.3 clears wind-north-fps during trim
+        f["atmosphere/wind-north-fps"] = cw * M_TO_FT
+        f["atmosphere/wind-east-fps"] = 0.0
+
+        if self.slew_limited:
+            init_t = float(clamp(f["fcs/throttle-cmd-norm[0]"], 0.0, 1.0))
+            self.prev_action = np.array([0.0, 0.0, 0.0, 2.0 * init_t - 1.0], dtype=np.float32)
+
         obs = self._get_obs()
+        x_init, _ = latlon_to_xz(f["position/lat-geod-deg"], f["position/long-gc-deg"])
+        self.prev_dx = float(self.rwy_tdz_x - x_init)
         info = {"aircraft_id": self.aircraft_id, "task": self.task, "trimmed_thr": float(f["fcs/throttle-cmd-norm[0]"])}
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
-        act = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
+        raw_act = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
+        if self.slew_limited:
+            delta = np.clip(raw_act - self.prev_action, -self._slew_vec, self._slew_vec)
+            act = np.clip(self.prev_action + delta, -1.0, 1.0)
+        else:
+            act = raw_act
         pitch_cmd, roll_cmd, yaw_cmd = float(act[0]), float(act[1]), float(act[2])
         thr = float(0.5 * (act[3] + 1.0))
 
@@ -253,6 +280,8 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         f["fcs/elevator-cmd-norm"] = -pitch_cmd
         f["fcs/aileron-cmd-norm"] = roll_cmd
         f["fcs/rudder-cmd-norm"] = -yaw_cmd
+        f["atmosphere/wind-north-fps"] = self.active_crosswind_mps * M_TO_FT
+        f["atmosphere/wind-east-fps"] = 0.0
 
         for _ in range(self.substeps):
             f.run()
@@ -267,20 +296,54 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         hdg_err = abs(_wrap_angle_rad(self.target_hdg_rad - f["attitude/psi-rad"]))
         loc_deg, gs_deg = self._compute_ils_errors_deg(x, z, agl_m)
 
-        # Control smoothness penalty discourages bang-bang jerk
+        # Control smoothness (jerk) & effort penalties eliminate bang-bang oscillation
         jerk = float(np.mean(np.square(act - self.prev_action)))
+        effort = float(np.mean(np.square(act)))
         self.prev_action = act
 
         if self.task == "ils_approach":
-            # Corridor-gated non-negative shaping + strong landing bonus blocks both
-            # early bank-crash (suicide) and off-course timeout (loitering) reward hacks.
-            gs_r = math.exp(-0.55 * abs(gs_deg))
-            loc_r = math.exp(-0.25 * abs(loc_deg))
-            spd_r = math.exp(-0.15 * abs(speed_mps - self.target_speed_mps))
+            # Corridor-gated ILS tracking + forward progress-to-TDZ (kills 360-deg loitering),
+            # asymmetric below-GS guard (prevents short touchdowns over grass),
+            # class-specific flare taper, and pitch-limit envelope.
+            gs_eff = abs(gs_deg) * (1.8 if (gs_deg < 0.0 and agl_m > 12.0) else 1.0)
+            gs_r = math.exp(-0.55 * gs_eff)
+            loc_r = math.exp(-0.45 * abs(loc_deg))
+            hdg_r = math.exp(-4.0 * hdg_err)
+            spd_r = math.exp(-0.18 * abs(speed_mps - self.target_speed_mps))
             phi_r = math.exp(-0.08 * abs(phi_deg))
             corridor = 0.5 * (gs_r + loc_r)
-            track_r = 0.40 * gs_r + 0.35 * loc_r + (0.15 * spd_r + 0.10 * phi_r) * corridor
-            reward = max(0.0, track_r - 0.15 * jerk)
+            fwd_gate = 1.0 if hdg_err < math.radians(45.0) else 0.0
+
+            flare_h = 13.0 if self.aircraft_id == "a320" else 10.0
+            if agl_m < flare_h:
+                vs_fpm = -f["velocities/v-down-fps"] * 60.0
+                nom_sink_fpm = self.target_speed_mps * math.sin(math.radians(GLIDESLOPE_DEG)) * 196.85
+                vs_target_fpm = 110.0 + (agl_m / flare_h) * (nom_sink_fpm - 110.0)
+                flare_r = math.exp(-abs(vs_fpm + vs_target_fpm) / 180.0)
+                gs_weight = 0.12
+                flare_weight = 0.40 * (1.0 - agl_m / flare_h)
+                track_r = fwd_gate * (
+                    gs_weight * gs_r
+                    + 0.30 * loc_r
+                    + (0.08 * hdg_r + 0.22 * spd_r + 0.08 * phi_r) * corridor
+                    + flare_weight * flare_r * loc_r
+                )
+            else:
+                track_r = fwd_gate * (
+                    0.32 * gs_r
+                    + 0.32 * loc_r
+                    + (0.08 * hdg_r + 0.20 * spd_r + 0.08 * phi_r) * corridor
+                )
+
+            dx_raw = float(self.rwy_tdz_x - x)
+            nom_step_m = self.target_speed_mps * (self.substeps / SIM_HZ)
+            prog_r = 0.25 * clamp((self.prev_dx - dx_raw) / max(nom_step_m, 0.1), -1.5, 1.5) if dx_raw > 0.0 else 0.0
+            self.prev_dx = dx_raw
+
+            theta_lim = 9.0 if self.aircraft_id == "a320" else 12.0
+            pitch_pen = 0.20 * max(0.0, theta_deg - theta_lim)
+            jerk_w = 0.18 if self.slew_limited else 0.45
+            reward = track_r + prog_r - jerk_w * jerk - 0.04 * effort - pitch_pen
         elif self.task == "heading_hold":
             reward = (
                 1.0
@@ -299,22 +362,37 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
                 - 0.20 * jerk
             )
 
-        # Safety / terminal checks
+        # Safety / terminal checks (includes loiter/overshoot abort for ils_approach)
+        overshoot_x = min(self.rwy_half_len, self.rwy_tdz_x + 1000.0)
+        missed_or_loiter = (
+            self.task == "ils_approach"
+            and (hdg_err > math.radians(55.0) or x > overshoot_x)
+        )
         unsafe = (
             abs(phi_deg) > 65.0
             or abs(theta_deg) > 40.0
             or abs(aoa_deg) > 22.0
             or speed_mps < 0.55 * float(self.cfg["stall_mps"])
             or not math.isfinite(agl_m)
+            or missed_or_loiter
         )
-        landed = self.task == "ils_approach" and not unsafe and (self._on_ground() or agl_m <= 1.5)
+        landed = self.task == "ils_approach" and not unsafe and (self._on_ground() or agl_m <= 0.30)
         terminated = bool(unsafe or landed or (agl_m < 5.0 and self.task != "ils_approach"))
+        cl_err_m = float(z - self.rwy_z)
+        on_rwy = bool(abs(cl_err_m) < self.rwy_half_w and -self.rwy_half_len <= x <= self.rwy_half_len)
+        vs_fpm_abs = float(abs(-f["velocities/v-down-fps"] * 60.0))
         if unsafe:
             reward -= 150.0
         elif landed:
-            vs_fpm = abs(-f["velocities/v-down-fps"] * 60.0)
-            on_rwy = abs(z - self.rwy_z) < self.rwy_half_w and -self.rwy_half_len <= x <= self.rwy_half_len
-            reward += (150.0 if on_rwy and vs_fpm < 450.0 else -20.0)
+            if on_rwy:
+                cl_factor = max(0.0, 1.0 - abs(cl_err_m) / self.rwy_half_w)
+                flare_bonus = 250.0 * math.exp(-vs_fpm_abs / 220.0)
+                tdz_bonus = 60.0 * math.exp(-abs(x - self.rwy_tdz_x) / 250.0)
+                hard_pen = 0.12 * max(0.0, vs_fpm_abs - 350.0)
+                reward += 100.0 + flare_bonus + 100.0 * cl_factor + tdz_bonus - hard_pen
+            else:
+                short_m = max(0.0, -self.rwy_half_len - x)
+                reward -= 60.0 + min(120.0, 1.5 * short_m)
 
         truncated = self.step_count >= self.max_steps
         obs = self._get_obs()
@@ -327,6 +405,9 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             "theta_deg": round(float(theta_deg), 5),
             "gs_deg": round(float(gs_deg), 5),
             "loc_deg": round(float(loc_deg), 5),
+            "cl_err_m": round(cl_err_m, 4),
+            "td_fpm": round(vs_fpm_abs, 2) if landed else 0.0,
+            "on_rwy": on_rwy if landed else False,
             "unsafe": unsafe,
             "landed": landed,
         }

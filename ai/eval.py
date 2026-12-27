@@ -28,6 +28,7 @@ def _evaluate(
     seed_base: int,
     model_path: Path | None,
     vecnorm_path: Path | None,
+    slew_limited: bool = False,
 ) -> dict:
     def _make():
         return JSBSimFlightEnv(
@@ -36,6 +37,7 @@ def _evaluate(
             max_steps=max_steps,
             crosswind_mps=crosswind,
             perturb_reset=True,
+            slew_limited=slew_limited,
         )
 
     vec_env = DummyVecEnv([_make])
@@ -54,6 +56,9 @@ def _evaluate(
     phi_abs: list[float] = []
     unsafe_count = 0
     landed_count = 0
+    on_rwy_count = 0
+    td_fpms: list[float] = []
+    td_cls: list[float] = []
 
     for ep in range(episodes):
         vec_env.seed(seed_base + ep)
@@ -81,6 +86,10 @@ def _evaluate(
             unsafe_count += 1
         if last_info.get("landed"):
             landed_count += 1
+            td_fpms.append(float(last_info.get("td_fpm", 0.0)))
+            td_cls.append(abs(float(last_info.get("cl_err_m", 0.0))))
+            if last_info.get("on_rwy"):
+                on_rwy_count += 1
 
     vec_env.close()
     return {
@@ -97,6 +106,10 @@ def _evaluate(
         "mean_abs_phi_deg": round(float(np.mean(phi_abs)), 3),
         "unsafe_rate": round(unsafe_count / max(episodes, 1), 3),
         "landed_rate": round(landed_count / max(episodes, 1), 3),
+        "on_rwy_rate": round(on_rwy_count / max(episodes, 1), 3),
+        "mean_td_fpm": round(float(np.mean(td_fpms)), 1) if td_fpms else None,
+        "max_td_fpm": round(float(np.max(td_fpms)), 1) if td_fpms else None,
+        "mean_abs_td_cl_m": round(float(np.mean(td_cls)), 2) if td_cls else None,
     }
 
 
@@ -122,8 +135,9 @@ def main() -> int:
             f"(obs_rms may differ from best_model.zip)."
         )
 
-    base = _evaluate(meta["aircraft"], meta["task"], args.episodes, meta["max_steps"], args.crosswind, args.seed, None, None)
-    trained = _evaluate(meta["aircraft"], meta["task"], args.episodes, meta["max_steps"], args.crosswind, args.seed, model_path, vecnorm_path)
+    slew_limited = bool(meta.get("slew_limited", False))
+    base = _evaluate(meta["aircraft"], meta["task"], args.episodes, meta["max_steps"], args.crosswind, args.seed, None, None, slew_limited=slew_limited)
+    trained = _evaluate(meta["aircraft"], meta["task"], args.episodes, meta["max_steps"], args.crosswind, args.seed, model_path, vecnorm_path, slew_limited=slew_limited)
 
     report = {"baseline": base, "trained": trained}
     out_json = run_dir / "eval_report.json"

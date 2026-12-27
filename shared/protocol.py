@@ -17,6 +17,10 @@ from typing import Any
 
 PROTOCOL_VERSION = "2.0.0"
 
+# Canonical 20 Hz actuator slew limits [pitch, roll, yaw, throttle_norm] shared
+# by headless RL env (`jsbsim_env.py`) and live autopilot (`autonomy_server.py`).
+ACTUATOR_SLEW_PER_STEP = (0.15, 0.15, 0.15, 0.04)
+
 # Local flat-Earth tangent origin (sea-level reference airport)
 REF_LAT_DEG = 28.5562
 REF_LON_DEG = 77.1000
