@@ -43,17 +43,27 @@ def _build_370gal_drop_tank(
             for i in range(28)
         ])
     make_loft_object(name, rings, col, mats["lower"], cap_start=True, cap_end=True, smooth=True, uv_scale=1.0)
-    # 3 rear stabilizing tail fins on the drop tank
+    # 3 swept tapered stabilizing tail fins on the drop tank (no flat rectangular paddles!)
     for fi, ang_deg in enumerate((-35.0, 35.0, 180.0)):
         ar = math.radians(ang_deg)
-        make_box(
-            f"{name}_Fin_{fi+1}",
-            (x_pos + 0.16 * math.cos(ar), y_center - 2.02, z_center + 0.16 * math.sin(ar)),
-            (0.24, 0.42, 0.010),
-            col,
-            mats["dark_trim"],
-            rot_euler=(0.0, -ar, 0.0),
-        )
+        ca, sa = math.cos(ar), math.sin(ar)
+        tx, tz = -sa * 0.005, ca * 0.005
+        r_in, r_out = 0.075, 0.275
+        yf0, yr0 = y_center - 1.72, y_center - 2.34
+        yf1, yr1 = y_center - 2.04, y_center - 2.36
+        ring_in = [
+            (x_pos + r_in * ca + tx, yf0, z_center + r_in * sa + tz),
+            (x_pos + r_in * ca + tx, yr0, z_center + r_in * sa + tz),
+            (x_pos + r_in * ca - tx, yr0, z_center + r_in * sa - tz),
+            (x_pos + r_in * ca - tx, yf0, z_center + r_in * sa - tz),
+        ]
+        ring_out = [
+            (x_pos + r_out * ca + tx * 0.6, yf1, z_center + r_out * sa + tz * 0.6),
+            (x_pos + r_out * ca + tx * 0.6, yr1, z_center + r_out * sa + tz * 0.6),
+            (x_pos + r_out * ca - tx * 0.6, yr1, z_center + r_out * sa - tz * 0.6),
+            (x_pos + r_out * ca - tx * 0.6, yf1, z_center + r_out * sa - tz * 0.6),
+        ]
+        make_loft_object(f"{name}_Fin_{fi+1}", [ring_in, ring_out], col, mats["lower"], cap_start=True, cap_end=True, smooth=False)
 
 
 def build_stores_and_details(
@@ -91,7 +101,28 @@ def build_stores_and_details(
     z_in_mid = 0.5 * (zt_in + zb_in)
     for side, mat_key, tag in ((-1.0, "nav_red", "Port"), (1.0, "nav_green", "Stbd")):
         make_box(f"F16_Intake_NavLight_{tag}", (side * (w_in + 0.004), 2.25, z_in_mid + 0.04), (0.020, 0.15, 0.040), col, mats[mat_key])
-        make_box(f"F16_Wingtip_NavLight_{tag}", (side * P.PARAMS["rail_x_center"], P.PARAMS["rail_y_front"] - 0.14, P.wing_z_at_x(P.PARAMS["wing_tip_x"]) + 0.042), (0.030, 0.085, 0.022), col, mats[mat_key])
+        # Half-recessed teardrop wingtip nav light inside dark aerodynamic housing bracket
+        z_wt = P.wing_z_at_x(P.PARAMS["wing_tip_x"]) + 0.037
+        y_wt = P.PARAMS["rail_y_front"] - 0.16
+        make_box(
+            f"F16_Wingtip_NavHousing_{tag}",
+            (side * P.PARAMS["rail_x_center"], y_wt, z_wt - 0.004),
+            (0.030, 0.155, 0.018),
+            col,
+            mats["dark_trim"],
+            bevel=0.006,
+            smooth=True,
+        )
+        make_tube_segment(
+            f"F16_Wingtip_NavLight_{tag}",
+            (side * P.PARAMS["rail_x_center"], y_wt - 0.052, z_wt + 0.003),
+            (side * P.PARAMS["rail_x_center"], y_wt + 0.052, z_wt + 0.003),
+            0.011,
+            0.008,
+            col,
+            mats[mat_key],
+            segments=16,
+        )
 
     yle_top, _, ch_top = P.vtail_le_te_at_z(P.PARAMS["vtail_z_tip"] - 0.02)
     make_box("F16_Tail_AntiCollision_Beacon", (0.0, yle_top - 0.22 * ch_top, P.PARAMS["vtail_z_tip"] - 0.012), (0.034, 0.105, 0.024), col, mats["nav_red"])
@@ -130,26 +161,45 @@ def build_stores_and_details(
             make_tube_segment(f"F16_CATM120_Nose_{tag}", (side * px_out, y_p_out + 1.32, z_mis), (side * px_out, y_p_out + 1.82, z_mis), 0.086, 0.008, col, mats["gear_white"], segments=18)
             # Yellow/blue tactical band rings around missile body
             make_tube_segment(f"F16_CATM120_Band_{tag}", (side * px_out, y_p_out + 0.65, z_mis), (side * px_out, y_p_out + 0.72, z_mis), 0.0875, 0.0875, col, mats["hazard_yellow"], segments=18)
-            for fin_y, f_span, f_len in ((y_p_out + 0.15, 0.21, 0.32), (y_p_out - 1.30, 0.23, 0.28)):
+            for fin_y, f_span, f_len in ((y_p_out + 0.15, 0.21, 0.34), (y_p_out - 1.30, 0.22, 0.30)):
                 for ang_deg in (45.0, 135.0, 225.0, 315.0):
                     ar = math.radians(ang_deg)
-                    make_box(
+                    ca, sa = math.cos(ar), math.sin(ar)
+                    tx, tz = -sa * 0.0045, ca * 0.0045
+                    cx_m = side * px_out
+                    r_in, r_out = 0.080, f_span
+                    ring_in = [
+                        (cx_m + r_in * ca + tx, fin_y + 0.55 * f_len, z_mis + r_in * sa + tz),
+                        (cx_m + r_in * ca + tx, fin_y - 0.45 * f_len, z_mis + r_in * sa + tz),
+                        (cx_m + r_in * ca - tx, fin_y - 0.45 * f_len, z_mis + r_in * sa - tz),
+                        (cx_m + r_in * ca - tx, fin_y + 0.55 * f_len, z_mis + r_in * sa - tz),
+                    ]
+                    ring_out = [
+                        (cx_m + r_out * ca + tx * 0.5, fin_y - 0.05 * f_len, z_mis + r_out * sa + tz * 0.5),
+                        (cx_m + r_out * ca + tx * 0.5, fin_y - 0.45 * f_len, z_mis + r_out * sa + tz * 0.5),
+                        (cx_m + r_out * ca - tx * 0.5, fin_y - 0.45 * f_len, z_mis + r_out * sa - tz * 0.5),
+                        (cx_m + r_out * ca - tx * 0.5, fin_y - 0.05 * f_len, z_mis + r_out * sa - tz * 0.5),
+                    ]
+                    make_loft_object(
                         f"F16_CATM120_Fin_{tag}_{int(fin_y*10)}_{int(ang_deg)}",
-                        (side * px_out + 0.5 * f_span * math.cos(ar), fin_y, z_mis + 0.5 * f_span * math.sin(ar)),
-                        (f_span, f_len, 0.009),
+                        [ring_in, ring_out],
                         col,
                         mats["dark_trim"],
-                        rot_euler=(0.0, -ar, 0.0),
+                        cap_start=True,
+                        cap_end=True,
+                        smooth=False,
                     )
 
         # 4c. Chin Pods: Starboard AN/AAQ-33 Sniper ATP Targeting Pod + Port AN/ASQ-213 HTS Pod
         # Mounted neatly on intake flank pylons (well clear of ground & nose wheel!)
-        # Starboard Sniper ATP (X = +0.62, Y = 1.65, Z = 0.86)
-        make_box("F16_Sniper_ChinPylon", (0.56, 1.65, 0.90), (0.14, 0.92, 0.065), col, mats["dark_trim"], bevel=0.008)
-        make_tube_segment("F16_Sniper_ATP_Body", (0.64, 0.78, 0.85), (0.64, 2.38, 0.85), 0.105, 0.105, col, mats["dark_trim"], segments=20)
-        make_tube_segment("F16_Sniper_ATP_SapphireDome", (0.64, 2.38, 0.85), (0.64, 2.66, 0.85), 0.105, 0.032, col, mats["sapphire"], segments=12)
+        # Starboard Sniper ATP (smooth 32-seg faceted stealth shroud + crisp sapphire dome!)
+        make_box("F16_Sniper_ChinPylon", (0.59, 1.65, 0.90), (0.08, 0.92, 0.060), col, mats["dark_trim"], bevel=0.008)
+        make_tube_segment("F16_Sniper_ATP_Body", (0.64, 0.78, 0.85), (0.64, 2.38, 0.85), 0.105, 0.105, col, mats["dark_trim"], segments=32)
+        make_tube_segment("F16_Sniper_ATP_Shroud", (0.64, 2.34, 0.85), (0.64, 2.48, 0.85), 0.109, 0.100, col, mats["dark_trim"], segments=32)
+        make_tube_segment("F16_Sniper_ATP_SapphireDome", (0.64, 2.44, 0.85), (0.64, 2.66, 0.85), 0.096, 0.026, col, mats["sapphire"], segments=32, smooth=True)
+        make_tube_segment("F16_Sniper_ATP_TipCap", (0.64, 2.65, 0.85), (0.64, 2.69, 0.85), 0.028, 0.008, col, mats["dark_trim"], segments=24, smooth=True)
 
-        # Port AN/ASQ-213 HARM Targeting System (HTS) Pod (X = -0.60, Y = 1.68, Z = 0.86)
-        make_box("F16_HTS_ChinPylon", (-0.54, 1.68, 0.90), (0.12, 0.78, 0.060), col, mats["dark_trim"], bevel=0.008)
+        # Port AN/ASQ-213 HARM Targeting System (HTS) Pod (mounted cleanly on outer intake flank)
+        make_box("F16_HTS_ChinPylon", (-0.58, 1.68, 0.90), (0.075, 0.78, 0.056), col, mats["dark_trim"], bevel=0.008)
         make_tube_segment("F16_HTS_Pod_Body", (-0.61, 1.05, 0.85), (-0.61, 2.24, 0.85), 0.080, 0.080, col, mats["dark_trim"], segments=18)
         make_tube_segment("F16_HTS_Pod_Radome", (-0.61, 2.24, 0.85), (-0.61, 2.48, 0.85), 0.080, 0.012, col, mats["radome"], segments=18)

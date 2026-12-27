@@ -1,10 +1,10 @@
 {
-  "file_mb": 13.43,
-  "images": 10,
-  "textures": 16,
-  "materials": 30,
-  "meshes": 530,
-  "nodes": 552,
+  "file_mb": 5.41,
+  "images": 12,
+  "textures": 19,
+  "materials": 32,
+  "meshes": 604,
+  "nodes": 626,
   "issues": [],
   "pass": true
 }

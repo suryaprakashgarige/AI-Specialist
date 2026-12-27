@@ -19,7 +19,7 @@ var data: Dictionary = {
 	"roll_deg": 0.0,
 	"aoa_deg": 0.0,
 	"beta_deg": 0.0,
-	"stall_mps": 25.3,
+	"stall_mps": 30.4,
 	"stall_warning": false,
 	"on_ground": true,
 	"ils_loc_deg": 0.0,
@@ -35,6 +35,9 @@ var data: Dictionary = {
 	"rec_active": false,
 	"last_landing": null,
 	"jsbsim_online": false,
+	"autonomy_mode": "MANUAL",
+	"autonomy_alpha": 0.0,
+	"workload_score": 0.0,
 }
 
 var blink_t := 0.0
@@ -57,8 +60,8 @@ func _draw() -> void:
 	draw_rect(rect, Color(0.04, 0.06, 0.10, 0.84), true)
 	draw_rect(rect, Color(0.32, 0.56, 0.78, 0.85), false, 2.0)
 
-	var center := Vector2(size.x * 0.5, size.y * 0.46)
-	var adi_r := minf(size.x, size.y) * 0.30
+	var center := Vector2(size.x * 0.5, size.y * 0.43)
+	var adi_r := clampf(minf((size.x - 156.0) * 0.5, size.y * 0.275), 44.0, 96.0)
 
 	# --- Attitude Indicator (ADI) ---
 	var pitch_deg := float(data.get("pitch_deg", 0.0))
@@ -127,13 +130,13 @@ func _draw() -> void:
 	var mag := Color(0.96, 0.35, 0.88, 1.0)
 
 	# Localizer bar below ADI
-	var loc_y := adi_rect.end.y + 10.0
+	var loc_y := adi_rect.end.y + 8.0
 	draw_line(Vector2(center.x - adi_r * 0.72, loc_y), Vector2(center.x + adi_r * 0.72, loc_y), Color(0.55, 0.65, 0.75, 0.7), 1.5)
 	for i in [-2, -1, 0, 1, 2]:
 		var dx := float(i) * (adi_r * 0.34)
 		draw_circle(Vector2(center.x + dx, loc_y), 2.0, Color.WHITE)
 	var loc_px := Vector2(center.x - (loc_deg / 4.0) * (adi_r * 0.68), loc_y)
-	_draw_diamond(loc_px, 5.5, mag)
+	_draw_diamond(loc_px, 5.0, mag)
 
 	# Glideslope bar right of ADI
 	var gs_x := adi_rect.end.x + 10.0
@@ -142,12 +145,12 @@ func _draw() -> void:
 		var dy := float(i) * (adi_r * 0.34)
 		draw_circle(Vector2(gs_x, center.y + dy), 2.0, Color.WHITE)
 	var gs_px := Vector2(gs_x, center.y + (gs_deg / 2.0) * (adi_r * 0.68))
-	_draw_diamond(gs_px, 5.5, mag)
+	_draw_diamond(gs_px, 5.0, mag)
 
 	# --- Airspeed Tape (left) ---
 	var ias := float(data.get("ias_kt", 0.0))
-	var stall_kt := float(data.get("stall_mps", 25.3)) * 1.94384
-	var spd_box := Rect2(8.0, adi_rect.position.y, 44.0, adi_r * 2.0)
+	var stall_kt := float(data.get("stall_mps", 30.4)) * 1.94384
+	var spd_box := Rect2(6.0, adi_rect.position.y, 40.0, adi_r * 2.0)
 	draw_rect(spd_box, Color(0.06, 0.09, 0.14, 0.92), true)
 	draw_rect(spd_box, Color(0.5, 0.65, 0.8, 0.75), false, 1.0)
 	var spd_ppk := spd_box.size.y / 80.0
@@ -171,7 +174,7 @@ func _draw() -> void:
 	# --- Altitude Tape (right) ---
 	var alt := float(data.get("alt_ft", 0.0))
 	var vs_fpm := float(data.get("vs_fpm", 0.0))
-	var alt_box := Rect2(size.x - 62.0, adi_rect.position.y, 54.0, adi_r * 2.0)
+	var alt_box := Rect2(size.x - 54.0, adi_rect.position.y, 48.0, adi_r * 2.0)
 	draw_rect(alt_box, Color(0.06, 0.09, 0.14, 0.92), true)
 	draw_rect(alt_box, Color(0.5, 0.65, 0.8, 0.75), false, 1.0)
 	var alt_ppf := alt_box.size.y / 800.0
@@ -196,7 +199,7 @@ func _draw() -> void:
 	var wn := float(data.get("wind_n_mps", 0.0))
 	var we := float(data.get("wind_e_mps", 0.0))
 	var wspd_kt := sqrt(wn * wn + we * we) * 1.94384
-	draw_string(font, Vector2(size.x - 98, 15), "WND %d kt" % roundi(wspd_kt), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.95, 1.0))
+	draw_string(font, Vector2(size.x - 78, 15), "WND %d kt" % roundi(wspd_kt), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.95, 1.0))
 
 	# Recording dot
 	if bool(data.get("rec_active", false)):
@@ -208,8 +211,10 @@ func _draw() -> void:
 	var eng_raw = data.get("eng_status", [])
 	var eng_arr: Array = eng_raw if eng_raw is Array else []
 	var eng_txt := ""
-	if str(data.get("aircraft_id", "da40")) == "a320" and eng_arr.size() >= 2:
+	if str(data.get("aircraft_id", "da40")) in ["a320", "a320neo"] and eng_arr.size() >= 2:
 		eng_txt = "N1 %.0f/%.0f%%" % [float(eng_arr[0]), float(eng_arr[1])]
+	elif str(data.get("aircraft_id", "da40")) == "f16" and eng_arr.size() >= 1:
+		eng_txt = "N1 %.0f%%" % float(eng_arr[0])
 	elif eng_arr.size() >= 1:
 		eng_txt = "RPM %d" % roundi(float(eng_arr[0]))
 	draw_string(font, Vector2(8, by), "%s  THR %d%%  FLP %d°  %s" % [
@@ -218,7 +223,7 @@ func _draw() -> void:
 
 	var surf := str(data.get("surface", "PAVED"))
 	if surf != "PAVED":
-		draw_string(font, Vector2(size.x - 58, by), "GRASS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.76, 0.24))
+		draw_string(font, Vector2(size.x - 52, by), surf, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.76, 0.24))
 
 	# --- Warnings: Stall / Active Fault ---
 	if bool(data.get("stall_warning", false)):
@@ -226,10 +231,38 @@ func _draw() -> void:
 		draw_rect(Rect2(center.x - 42, adi_rect.position.y + 24, 84, 20), Color(0.92, 0.12, 0.12, 0.92 if flash else 0.45), true)
 		draw_string(font, Vector2(center.x - 24, adi_rect.position.y + 39), "STALL", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
+	# --- Shared Autonomy Authority (alpha) & Cognitive Workload (W) bars ---
+	var am := str(data.get("autonomy_mode", "MANUAL"))
+	var a_val := clampf(float(data.get("autonomy_alpha", 0.0)), 0.0, 1.0)
+	var w_val := clampf(float(data.get("workload_score", 0.0)), 0.0, 1.0)
+	var show_ai_w := am != "MANUAL" or w_val > 0.20
+	if show_ai_w:
+		var bw := adi_r * 0.96
+		var ay := size.y - 26.0
+		var acol := Color(0.08, 0.72, 0.92) if am == "AUTO_RECOVER" else (Color(0.10, 0.85, 0.76) if am == "SHARED" else Color(0.28, 0.88, 0.48))
+		draw_rect(Rect2(8, ay, bw, 5), Color(0.12, 0.18, 0.26, 0.88), true)
+		draw_rect(Rect2(8, ay, bw * a_val, 5), acol, true)
+		draw_string(font, Vector2(8, ay - 2), "AI %d%%" % roundi(a_val * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, acol)
+		var wcol := Color(0.32, 0.92, 0.56) if w_val < 0.40 else (Color(1.0, 0.78, 0.25) if w_val < 0.72 else Color(1.0, 0.28, 0.24))
+		var wx := size.x - 8.0 - bw
+		draw_rect(Rect2(wx, ay, bw, 5), Color(0.12, 0.18, 0.26, 0.88), true)
+		draw_rect(Rect2(wx, ay, bw * w_val, 5), wcol, true)
+		draw_string(font, Vector2(wx, ay - 2), "W %d%%" % roundi(w_val * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, wcol)
+
 	var fault := str(data.get("active_fault", "none"))
+	var ecam := str(data.get("ecam_alert", ""))
+	var fbw_law := str(data.get("fbw_law", ""))
+	if fbw_law != "":
+		var lcol := Color(0.32, 0.92, 0.56) if fbw_law in ["NORMAL", "FLARE"] else Color(1.0, 0.72, 0.18)
+		draw_string(font, Vector2(8, 28), "FBW: %s" % fbw_law, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, lcol)
+	var banner_y := size.y - (53.0 if show_ai_w else 36.0)
 	if fault != "" and fault != "none":
-		draw_rect(Rect2(8, size.y - 36, 130, 18), Color(0.85, 0.35, 0.05, 0.9), true)
-		draw_string(font, Vector2(13, size.y - 23), "FAULT: %s" % fault.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+		draw_rect(Rect2(6, banner_y, minf(size.x - 12, 165), 14), Color(0.85, 0.35, 0.05, 0.92), true)
+		draw_string(font, Vector2(10, banner_y + 11), "FAULT: %s" % fault.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+		banner_y -= 16.0
+	if ecam != "":
+		draw_rect(Rect2(6, banner_y, minf(size.x - 12, 220), 14), Color(0.75, 0.18, 0.08, 0.92), true)
+		draw_string(font, Vector2(10, banner_y + 11), ecam, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 
 	# --- Landing Quality Scorecard (optional; disabled on 2D overlay when ScorecardModal is shown) ---
 	var lnd = data.get("last_landing", null)

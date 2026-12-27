@@ -61,23 +61,24 @@ func clear_skids() -> void:
 
 
 func update_fx(aircraft_id: String, pos: Vector3, heading_rad: float, speed_mps: float, on_ground: bool, last_landing: Variant, ground_y := 0.105) -> void:
-	var track_half := 3.67 if aircraft_id == "a320" else 1.486
+	var is_airliner := (aircraft_id == "a320" or aircraft_id == "a320neo")
+	var track_half := 3.67 if is_airliner else (1.185 if aircraft_id == "f16" else 1.486)
 	var is_new_touchdown := on_ground and not prev_on_ground and speed_mps > 12.0
 	prev_on_ground = on_ground
 
 	if is_new_touchdown:
 		var rgt := Basis(Vector3.UP, heading_rad) * Vector3(1.0, 0.0, 0.0)
 		var g_pos := Vector3(pos.x, ground_y + 0.025, pos.z)
-		_spawn_smoke(g_pos + rgt * track_half, 1.3 if aircraft_id == "a320" else 0.7)
-		_spawn_smoke(g_pos - rgt * track_half, 1.3 if aircraft_id == "a320" else 0.7)
-		_spawn_skid(g_pos + rgt * track_half, heading_rad, aircraft_id == "a320")
-		_spawn_skid(g_pos - rgt * track_half, heading_rad, aircraft_id == "a320")
+		_spawn_smoke(g_pos + rgt * track_half, 1.3 if is_airliner else 0.7)
+		_spawn_smoke(g_pos - rgt * track_half, 1.3 if is_airliner else 0.7)
+		_spawn_skid(g_pos + rgt * track_half, heading_rad, is_airliner)
+		_spawn_skid(g_pos - rgt * track_half, heading_rad, is_airliner)
 
 	if last_landing is Dictionary and bool(last_landing.get("tailstrike", false)):
 		var lt := float(last_landing.get("t", -1.0))
 		if lt != last_landing_t:
 			last_landing_t = lt
-			var aft := Basis(Vector3.UP, heading_rad) * Vector3(0.0, 0.0, 14.0 if aircraft_id == "a320" else 3.6)
+			var aft := Basis(Vector3.UP, heading_rad) * Vector3(0.0, 0.0, 14.0 if is_airliner else 3.6)
 			_spawn_sparks(Vector3(pos.x, ground_y + 0.14, pos.z) + aft)
 
 

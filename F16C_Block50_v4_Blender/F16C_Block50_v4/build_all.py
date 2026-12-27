@@ -176,7 +176,7 @@ def export_pure_asset_glb(out_glb: Path) -> dict:
         export_yup=True,
         export_apply=False,
         export_materials="EXPORT",
-        export_draco_mesh_compression_enable=True,
+        export_draco_mesh_compression_enable=False,
         export_draco_mesh_compression_level=6,
     )
     return audit_glb_json(out_glb)

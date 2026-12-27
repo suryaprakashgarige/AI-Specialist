@@ -46,6 +46,46 @@ const AERO_PROFILES = {
     rollingMu: 0.02,
     groundPitchLimit: 10 * DEG,
   },
+  a320neo: {
+    mass: 64000,         // kg (typical landing/takeoff weight)
+    wingArea: 122.6,     // m^2
+    aspectRatio: 10.3,
+    maxThrust: 241000,   // N (2x LEAP-1A26)
+    cd0: 0.021,
+    cdFlap: 0.065,
+    cdGear: 0.018,
+    cl0: 0.22,
+    clAlpha: 5.0,
+    clFlap: 0.95,
+    clMax: 1.75,
+    stallAoaRad: 16 * DEG,
+    pitchAuthority: 1.15,
+    rollAuthority: 1.75,
+    yawSteerRate: 0.55,
+    brakeDecel: 6.2,
+    rollingMu: 0.02,
+    groundPitchLimit: 10 * DEG,
+  },
+  f16: {
+    mass: 11800,         // kg (combat clean F-16C Block 50)
+    wingArea: 27.88,     // m^2 (NASA TP-1538)
+    aspectRatio: 3.2,
+    maxThrust: 129400,   // N (GE F110-GE-129 full afterburner)
+    cd0: 0.020,
+    cdFlap: 0.045,
+    cdGear: 0.022,
+    cl0: 0.08,
+    clAlpha: 3.9,
+    clFlap: 0.55,
+    clMax: 1.65,
+    stallAoaRad: 25 * DEG,
+    pitchAuthority: 2.6,
+    rollAuthority: 4.5,
+    yawSteerRate: 1.15,
+    brakeDecel: 9.5,
+    rollingMu: 0.02,
+    groundPitchLimit: 12 * DEG,
+  },
 };
 
 function clamp(v, min, max) {
@@ -101,7 +141,10 @@ export class FlightModel {
   reset(spec, spawn) {
     this.spec = spec;
     this.aero = AERO_PROFILES[spec.id] || AERO_PROFILES.da40;
-    this.flapStep = spawn.airborne ? 1 : 0;
+    const flapSteps = [0, 15, 30, 40];
+    const initFlap = spawn.airborne ? (spec.approachFlapDeg ?? 15) : 0;
+    const stepIdx = flapSteps.indexOf(initFlap);
+    this.flapStep = stepIdx >= 0 ? stepIdx : 0;
     this.gearTarget = 1;
     const headingRad = -(spawn.headingDeg * DEG);
     const speed = spawn.speedMps || 0;
@@ -124,8 +167,8 @@ export class FlightModel {
       groundSpeedMps: spawn.airborne ? 0 : speed,
       onGround: !spawn.airborne,
       throttle01: spawn.airborne ? 0.58 : 0.0,
-      flapDeg: spawn.airborne ? 15 : 0,
-      flapRad: (spawn.airborne ? 15 : 0) * DEG,
+      flapDeg: initFlap,
+      flapRad: initFlap * DEG,
       gear01: 1,
       propRpm: spawn.airborne ? spec.idleRpm + 0.58 * (spec.maxRpm - spec.idleRpm) : spec.idleRpm,
     };
@@ -245,7 +288,7 @@ export class FlightModel {
     const liftVert = lift * cosBank * Math.cos(gamma);
     const netVertForce = liftVert - weight - drag * Math.sin(gamma) + thrust * Math.sin(s.pitchRad);
 
-    let netFwdForce = thrust * Math.cos(s.pitchRad) - drag * Math.cos(gamma);
+    let netFwdForce = thrust * Math.cos(s.pitchRad) - drag * Math.cos(gamma) - lift * cosBank * Math.sin(gamma);
     if (s.onGround) {
       const normalForce = Math.max(0, weight - liftVert);
       const rollRes = normalForce * a.rollingMu;

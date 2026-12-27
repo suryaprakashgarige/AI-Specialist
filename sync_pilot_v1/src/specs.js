@@ -120,8 +120,8 @@ export const AIRCRAFT_SPECS = {
     approachMps: 36.01,
     approachFlapDeg: 15,
     cruiseSpeedMps: 68, // ~132 kt
-    stallSpeedMps: 25.3, // ~49 kt (matches shared/protocol.py)
-    maxSpeedMps: 91.5,   // ~178 kt (matches shared/protocol.py)
+    stallSpeedMps: 30.4, // ~59.1 KIAS @ 1310 kg MTOM (matches shared/protocol.py)
+    maxSpeedMps: 88.5,   // 172 KIAS (matches shared/protocol.py)
     accelMps2: 5.5,
     climbRateGain: 0.35,
     hasRetractableGear: false,
@@ -130,7 +130,7 @@ export const AIRCRAFT_SPECS = {
   },
   a320: {
     id: 'a320',
-    name: 'Airbus A320neo',
+    name: 'Airbus A320-200 (Legacy)',
     url: '/assets/Airbus_A320neo_v2.glb',
     defaultAirport: 'intl_hub_v1',
     gearHeightM: 4.05,
@@ -148,6 +148,48 @@ export const AIRCRAFT_SPECS = {
     hasRetractableGear: true,
     maxRpm: 3200,
     idleRpm: 500,
+  },
+  a320neo: {
+    id: 'a320neo',
+    name: 'Airbus A320neo (LEAP-1A26 + FBW)',
+    url: '/assets/Airbus_A320neo_v2.glb',
+    defaultAirport: 'intl_hub_v1',
+    gearHeightM: 4.05,
+    restAglM: 2.573,
+    cockpitOffset: [ -0.52, 0.98, -16.1 ],
+    chaseDist: 52,
+    chaseHeight: 14,
+    approachMps: 72.02,
+    approachFlapDeg: 30,
+    cruiseSpeedMps: 132,
+    stallSpeedMps: 56,
+    maxSpeedMps: 180,
+    accelMps2: 6.5,
+    climbRateGain: 0.45,
+    hasRetractableGear: true,
+    maxRpm: 3200,
+    idleRpm: 500,
+  },
+  f16: {
+    id: 'f16',
+    name: 'F-16C Block 50 (JSBSim F110)',
+    url: '/assets/F16C_Block50_v4.glb',
+    defaultAirport: 'intl_hub_v1',
+    gearHeightM: 0.0,
+    restAglM: 1.6606,
+    cockpitOffset: [ 0.0, 2.32, -3.28 ],
+    chaseDist: 20,
+    chaseHeight: 5.2,
+    approachMps: 79.74,
+    approachFlapDeg: 0,
+    cruiseSpeedMps: 215,
+    stallSpeedMps: 62,
+    maxSpeedMps: 340,
+    accelMps2: 14.5,
+    climbRateGain: 0.72,
+    hasRetractableGear: true,
+    maxRpm: 3200,
+    idleRpm: 1920,
   },
 };
 

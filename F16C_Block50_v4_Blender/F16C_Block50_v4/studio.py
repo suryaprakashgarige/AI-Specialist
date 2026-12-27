@@ -59,7 +59,7 @@ def configure_cycles_agx(samples: int = 96, res_x: int = 1920, res_y: int = 1080
             scene.view_settings.look = "None"
     except Exception:
         scene.view_settings.view_transform = "Filmic"
-    scene.view_settings.exposure = -0.35
+    scene.view_settings.exposure = -0.15
     return active_backend
 
 
@@ -74,9 +74,9 @@ def _build_cyclorama_material() -> bpy.types.Material:
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = (0.009, 0.010, 0.013, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.36
-    bsdf.inputs["Specular IOR Level"].default_value = 0.30
+    bsdf.inputs["Base Color"].default_value = (0.018, 0.022, 0.028, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.72
+    bsdf.inputs["Specular IOR Level"].default_value = 0.16
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 
@@ -144,8 +144,8 @@ def build_studio_and_cameras() -> dict[str, bpy.types.Object]:
     wnt = world.node_tree
     bg = next((n for n in wnt.nodes if n.type == "BACKGROUND"), None)
     if bg is not None:
-        bg.inputs["Color"].default_value = (0.040, 0.048, 0.062, 1.0)
-        bg.inputs["Strength"].default_value = 0.16
+        bg.inputs["Color"].default_value = (0.075, 0.090, 0.118, 1.0)
+        bg.inputs["Strength"].default_value = 0.34
 
     # 2. Seamless 360-Degree Swept Cyclorama Bowl (radius = 48 m > 3x length)
     r_floor = 26.0
@@ -176,11 +176,14 @@ def build_studio_and_cameras() -> dict[str, bpy.types.Object]:
         single_sided=True,
     )
 
-    # 3. Physically Calibrated Low-Key Hangar Strip Lighting (~5.5 kW total)
+    # 3. Physically Calibrated Low-Key Hangar Strip Lighting (wide soft falloff, zero rectangular bar on floor!)
     center = (0.0, 0.0, 1.80)
-    _add_area_light("Studio_Key_OverheadStrip", (4.5, 5.5, 12.0), center, 3000.0, 14.0, 3.0, (1.0, 0.98, 0.95), col, 58.0)
-    _add_area_light("Studio_Fill_LeftGrazing", (-14.0, 4.0, 5.0), center, 950.0, 12.0, 4.0, (0.80, 0.88, 1.0), col, 68.0)
-    _add_area_light("Studio_Rim_RearKicker", (10.0, -13.0, 6.2), (0.0, -3.5, 2.0), 1600.0, 9.0, 2.8, (0.96, 0.93, 0.88), col, 55.0)
+    _add_area_light("Studio_Key_OverheadStrip", (4.5, 5.5, 13.5), center, 2400.0, 18.0, 5.0, (1.0, 0.98, 0.96), col, 95.0)
+    _add_area_light("Studio_Fill_LeftGrazing", (-17.0, 6.5, 8.5), center, 1350.0, 22.0, 9.0, (0.82, 0.90, 1.0), col, 115.0)
+    _add_area_light("Studio_Rim_RearKicker", (11.5, -14.5, 9.0), (0.0, -3.5, 2.0), 1150.0, 14.0, 5.0, (0.96, 0.93, 0.88), col, 98.0)
+    # Soft front-low bounce into MCID chin intake, wheel wells & fan face + subtle aft nozzle interior fill
+    _add_area_light("Studio_Intake_Fill", (1.8, 8.2, 0.95), (0.0, 1.5, 0.90), 260.0, 3.6, 1.4, (0.90, 0.94, 1.0), col, 72.0)
+    _add_area_light("Studio_Nozzle_Fill", (0.4, -9.8, 1.68), (0.0, -6.0, 1.62), 65.0, 1.6, 1.2, (0.92, 0.88, 0.82), col, 60.0)
 
     # 4. Seven Uncropped Proof & Macro Cameras
     cams = {
@@ -190,8 +193,10 @@ def build_studio_and_cameras() -> dict[str, bpy.types.Object]:
         # Rotate top planform camera 90 deg so the 15.03 m fuselage spans horizontally across 16:9 widescreen!
         "Cam_Top_Planform": _add_camera("Cam_Top_Planform", (0.0, 0.0, 26.5), (0.0, 0.0, 1.60), 46.0, col, roll_z_deg=90.0),
         "Cam_Front_Intake_Macro": _add_camera("Cam_Front_Intake_Macro", (2.6, 6.8, 0.88), (0.0, 2.2, 0.72), 58.0, col),
-        "Cam_Nozzle_Tail_Macro": _add_camera("Cam_Nozzle_Tail_Macro", (3.5, -10.5, 2.0), (0.0, -6.6, 1.75), 62.0, col),
-        "Cam_Cockpit_Interior": _add_camera("Cam_Cockpit_Interior", (0.0, 3.15, 2.26), (0.0, 4.28, 1.98), 28.0, col),
+        "Cam_Nozzle_Tail_Macro": _add_camera("Cam_Nozzle_Tail_Macro", (3.85, -10.85, 2.10), (0.0, -6.50, 1.82), 58.0, col),
+        "Cam_Cockpit_Interior": _add_camera("Cam_Cockpit_Interior", (0.0, 3.04, 2.30), (0.0, 4.30, 2.10), 23.5, col),
+        "Cam_Canopy_CloseUp": _add_camera("Cam_Canopy_CloseUp", (-2.9, 3.7, 3.05), (0.0, 3.55, 2.15), 52.0, col),
+        "Cam_Canopy_TopFront": _add_camera("Cam_Canopy_TopFront", (-1.55, 5.85, 3.30), (0.0, 4.45, 2.10), 54.0, col),
     }
     bpy.context.scene.camera = cams["Cam_Hero_Front34"]
     return cams

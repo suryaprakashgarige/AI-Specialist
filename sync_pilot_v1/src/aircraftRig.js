@@ -70,23 +70,111 @@ export async function loadAircraftRig(spec, onProgress) {
         if (this.elevator) this.elevator.rotation.x = s.elevatorRad;
         if (this.rudder) this.rudder.rotation.y = -s.rudderRad;
         if (this.stick) {
-          this.stick.rotation.x = -s.pitchCmd * 0.32;
+          this.stick.rotation.x = s.pitchCmd * 0.32;
           this.stick.rotation.z = -s.rollCmd * 0.32;
         }
         if (this.stickCopilot && this.stick) {
           this.stickCopilot.rotation.copy(this.stick.rotation);
         }
         if (this.throttle) {
-          this.throttle.rotation.x = (s.throttle01 - 0.5) * 1.05;
+          this.throttle.rotation.x = -(s.throttle01 - 0.5) * 1.05;
         }
         if (s.onGround) {
-          if (this.wheelNose) this.wheelNose.rotation.x += (s.groundSpeedMps / 0.185) * dt;
-          if (this.wheelMainL) this.wheelMainL.rotation.x += (s.groundSpeedMps / 0.205) * dt;
-          if (this.wheelMainR) this.wheelMainR.rotation.x += (s.groundSpeedMps / 0.205) * dt;
+          if (this.wheelNose) this.wheelNose.rotation.x -= (s.groundSpeedMps / 0.185) * dt;
+          if (this.wheelMainL) this.wheelMainL.rotation.x -= (s.groundSpeedMps / 0.205) * dt;
+          if (this.wheelMainR) this.wheelMainR.rotation.x -= (s.groundSpeedMps / 0.205) * dt;
         }
       },
     };
     return rig;
+  }
+
+  if (spec.id === 'f16') {
+    const canopy = get('F16_Canopy_Bubble_Gold');
+    if (canopy && canopy.material) {
+      canopy.material.side = THREE.DoubleSide;
+      canopy.material.depthWrite = false;
+    }
+    const restQuats = new Map();
+    const bind = (nm) => {
+      const o = get(nm);
+      if (o) restQuats.set(nm, o.quaternion.clone());
+      return o;
+    };
+    const flaperonL = bind('Flaperon_L');
+    const flaperonR = bind('Flaperon_R');
+    const lefL = bind('LEF_L');
+    const lefR = bind('LEF_R');
+    const stabL = bind('Stabilator_L');
+    const stabR = bind('Stabilator_R');
+    const rudder = bind('Rudder');
+    const sbUL = bind('Speedbrake_UL');
+    const sbLL = bind('Speedbrake_LL');
+    const sbUR = bind('Speedbrake_UR');
+    const sbLR = bind('Speedbrake_LR');
+    const gearNose = bind('Gear_Nose_Pivot');
+    const gearNoseSteer = bind('Gear_Nose_Steer');
+    const gearMainL = bind('Gear_Main_L_Pivot');
+    const gearMainR = bind('Gear_Main_R_Pivot');
+    const wheelNose = get('Wheel_Nose');
+    const wheelMainL = get('Wheel_Main_L');
+    const wheelMainR = get('Wheel_Main_R');
+    const abPlume = get('Afterburner_Plume');
+    const axX = new THREE.Vector3(1, 0, 0);
+    const axY = new THREE.Vector3(0, 1, 0);
+    const axZ = new THREE.Vector3(0, 0, 1);
+    const qDelta = new THREE.Quaternion();
+    const applyRot = (obj, nm, axis, rad) => {
+      if (!obj) return;
+      const rq = restQuats.get(nm);
+      if (!rq) return;
+      qDelta.setFromAxisAngle(axis, rad);
+      obj.quaternion.copy(rq).multiply(qDelta);
+    };
+    return {
+      id: 'f16',
+      root: ac,
+      update(s, dt) {
+        const ailL = s.aileronLeftRad || 0;
+        const ailR = s.aileronRightRad || 0;
+        const flap = s.flapRad || 0;
+        const elev = s.elevatorRad || 0;
+        const rud = s.rudderRad || 0;
+        const lef = s.lefRad ?? flap * 0.45;
+        const sb = s.speedbrakeRad || 0;
+        const steer = s.steerRad ?? -(s.yawCmd || 0) * ((32 * Math.PI) / 180);
+        const ret = 1.0 - (s.gear01 ?? 1.0);
+        applyRot(flaperonL, 'Flaperon_L', axX, -(ailL + flap * 0.65));
+        applyRot(flaperonR, 'Flaperon_R', axX, ailR + flap * 0.65);
+        applyRot(lefL, 'LEF_L', axX, lef);
+        applyRot(lefR, 'LEF_R', axX, -lef);
+        applyRot(stabL, 'Stabilator_L', axX, -elev);
+        applyRot(stabR, 'Stabilator_R', axX, elev);
+        applyRot(rudder, 'Rudder', axY, -rud);
+        applyRot(sbUL, 'Speedbrake_UL', axX, -sb);
+        applyRot(sbLL, 'Speedbrake_LL', axX, sb);
+        applyRot(sbUR, 'Speedbrake_UR', axX, sb);
+        applyRot(sbLR, 'Speedbrake_LR', axX, -sb);
+        applyRot(gearNose, 'Gear_Nose_Pivot', axX, ret * 1.56);
+        applyRot(gearMainL, 'Gear_Main_L_Pivot', axZ, -ret * 1.50);
+        applyRot(gearMainR, 'Gear_Main_R_Pivot', axZ, ret * 1.50);
+        applyRot(gearNoseSteer, 'Gear_Nose_Steer', axY, s.onGround ? -steer : 0.0);
+        if (s.onGround) {
+          const gs = s.groundSpeedMps || 0;
+          if (wheelNose) wheelNose.rotation.x -= (gs / 0.2285) * dt;
+          if (wheelMainL) wheelMainL.rotation.x -= (gs / 0.3525) * dt;
+          if (wheelMainR) wheelMainR.rotation.x -= (gs / 0.3525) * dt;
+        }
+        if (abPlume) {
+          const abAmt = Math.max(0, Math.min(1, ((s.throttle01 || 0) - 0.80) / 0.20));
+          if (abAmt > 0.02) {
+            abPlume.scale.set(0.85 + 0.2 * abAmt, 0.85 + 0.2 * abAmt, 0.9 + 1.45 * abAmt);
+          } else {
+            abPlume.scale.set(0.001, 0.001, 0.001);
+          }
+        }
+      },
+    };
   }
 
   // Airbus A320neo
@@ -97,7 +185,7 @@ export async function loadAircraftRig(spec, onProgress) {
   }
 
   return {
-    id: 'a320',
+    id: spec.id,
     root: ac,
     fanL: get('fan_L'),
     fanR: get('fan_R'),
@@ -148,20 +236,20 @@ export async function loadAircraftRig(spec, onProgress) {
       if (this.doorMainR) this.doorMainR.rotation.z = doorAng;
 
       if (s.onGround) {
-        if (this.wheelNose) this.wheelNose.rotation.x += (s.groundSpeedMps / 0.38) * dt;
-        if (this.wheelMainL) this.wheelMainL.rotation.x += (s.groundSpeedMps / 0.585) * dt;
-        if (this.wheelMainR) this.wheelMainR.rotation.x += (s.groundSpeedMps / 0.585) * dt;
+        if (this.wheelNose) this.wheelNose.rotation.x -= (s.groundSpeedMps / 0.38) * dt;
+        if (this.wheelMainL) this.wheelMainL.rotation.x -= (s.groundSpeedMps / 0.585) * dt;
+        if (this.wheelMainR) this.wheelMainR.rotation.x -= (s.groundSpeedMps / 0.585) * dt;
       }
 
       if (this.sidestickCapt) {
-        this.sidestickCapt.rotation.x = -s.pitchCmd * 0.28;
+        this.sidestickCapt.rotation.x = s.pitchCmd * 0.28;
         this.sidestickCapt.rotation.z = -s.rollCmd * 0.28;
       }
       if (this.sidestickFO && this.sidestickCapt) {
         this.sidestickFO.rotation.copy(this.sidestickCapt.rotation);
       }
-      if (this.thrustLever1) this.thrustLever1.rotation.x = (s.throttle01 - 0.35) * 0.95;
-      if (this.thrustLever2) this.thrustLever2.rotation.x = (s.throttle01 - 0.35) * 0.95;
+      if (this.thrustLever1) this.thrustLever1.rotation.x = -(s.throttle01 - 0.35) * 0.95;
+      if (this.thrustLever2) this.thrustLever2.rotation.x = -(s.throttle01 - 0.35) * 0.95;
     },
   };
 }

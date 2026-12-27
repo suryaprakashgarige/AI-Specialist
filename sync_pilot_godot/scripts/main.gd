@@ -45,14 +45,14 @@ const AIRCRAFT_SPECS := {
 		"retractable": false,
 		"idle_rpm": 650.0,
 		"max_rpm": 2300.0,
-		"stall_mps": 25.3,
+		"stall_mps": 30.4,
 		"approach_mps": 36.01,
 		"approach_flap_deg": 15.0,
-		"max_mps": 91.5,
+		"max_mps": 88.5,
 		"accel": 5.5,
 	},
 	"a320": {
-		"name": "Airbus A320neo",
+		"name": "Airbus A320-200 (Legacy)",
 		"path": "res://assets/Airbus_A320neo_v2.glb",
 		"default_airport": "intl_hub_v1",
 		"gear_h": 4.05,
@@ -70,13 +70,53 @@ const AIRCRAFT_SPECS := {
 		"max_mps": 160.0,
 		"accel": 6.2,
 	},
+	"a320neo": {
+		"name": "Airbus A320neo (LEAP-1A26 + FBW)",
+		"path": "res://assets/Airbus_A320neo_v2.glb",
+		"default_airport": "intl_hub_v1",
+		"gear_h": 4.05,
+		"rest_agl": 2.573,
+		"cockpit_offset": Vector3(-0.52, 0.98, -16.1),
+		"chase_dist": 52.0,
+		"chase_height": 14.0,
+		"orbit_dist": 56.0,
+		"retractable": true,
+		"idle_rpm": 500.0,
+		"max_rpm": 3200.0,
+		"stall_mps": 56.0,
+		"approach_mps": 72.02,
+		"approach_flap_deg": 30.0,
+		"max_mps": 180.0,
+		"accel": 6.5,
+	},
+	"f16": {
+		"name": "Lockheed Martin F-16C Block 50",
+		"path": "res://assets/F16C_Block50_v4.glb",
+		"default_airport": "intl_hub_v1",
+		"gear_h": 0.0,
+		"rest_agl": 1.6606,
+		"cockpit_offset": Vector3(0.0, 2.32, -3.28),
+		"chase_dist": 20.0,
+		"chase_height": 5.2,
+		"orbit_dist": 22.0,
+		"retractable": true,
+		"idle_rpm": 1920.0,
+		"max_rpm": 3200.0,
+		"stall_mps": 62.0,
+		"approach_mps": 79.74,
+		"approach_flap_deg": 0.0,
+		"max_mps": 340.0,
+		"accel": 14.5,
+	},
 }
 
+const AIRCRAFT_KEYS := ["da40", "a320", "a320neo", "f16"]
+
 const WEATHER_PRESETS := {
-	"calm": {"label": "Calm", "windSpeedMps": 0.0, "windDirDeg": 0.0, "gustMps": 0.0, "turbulence01": 0.0, "windShear01": 0.0},
-	"crosswind15": {"label": "X-Wind 15kt", "windSpeedMps": 7.72, "windDirDeg": 360.0, "gustMps": 1.5, "turbulence01": 0.15, "windShear01": 0.0},
-	"gusty": {"label": "Gusty + Turb", "windSpeedMps": 6.0, "windDirDeg": 35.0, "gustMps": 5.5, "turbulence01": 0.65, "windShear01": 0.0},
-	"windshear": {"label": "Wind Shear", "windSpeedMps": 8.0, "windDirDeg": 15.0, "gustMps": 4.0, "turbulence01": 0.55, "windShear01": 0.9},
+	"calm": {"label": "Calm", "windSpeedMps": 0.0, "windDirDeg": 0.0, "gustMps": 0.0, "turbulence01": 0.0, "windShear01": 0.0, "surfacePreset": "PAVED"},
+	"crosswind15": {"label": "X-Wind 15kt", "windSpeedMps": 7.72, "windDirDeg": 360.0, "gustMps": 1.5, "turbulence01": 0.15, "windShear01": 0.0, "surfacePreset": "PAVED"},
+	"gusty": {"label": "Gusty + Turb", "windSpeedMps": 6.0, "windDirDeg": 35.0, "gustMps": 5.5, "turbulence01": 0.65, "windShear01": 0.0, "surfacePreset": "PAVED"},
+	"windshear": {"label": "Wind Shear", "windSpeedMps": 8.0, "windDirDeg": 15.0, "gustMps": 4.0, "turbulence01": 0.55, "windShear01": 0.9, "surfacePreset": "PAVED"},
 }
 
 const FAULTS := [
@@ -85,6 +125,11 @@ const FAULTS := [
 	{"id": "engine_fail_2", "label": "Eng 2 Fail"},
 	{"id": "flap_jam", "label": "Flap Jam"},
 	{"id": "gear_jam", "label": "Gear Jam"},
+	{"id": "adiru_fail_1", "label": "ADIRU 1 Fail"},
+	{"id": "adiru_fail_2", "label": "ADIRU 2 Fail"},
+	{"id": "pitot_block", "label": "Pitot Block"},
+	{"id": "hyd_loss", "label": "Hyd Loss"},
+	{"id": "dual_hyd_loss", "label": "Dual Hyd Loss"},
 ]
 
 const ATC_POS := Vector3(255.0, 43.0, -35.0)
@@ -150,6 +195,13 @@ var weather_id := "calm"
 var fault_id := "none"
 var recording := false
 var autopilot_requested := false
+var autopilot_mode_idx := 0 # 0=MANUAL, 1=SHARED, 2=ASSIST, 3=AUTOPILOT
+const AUTOPILOT_CYCLE := [
+	{"id": "MANUAL", "label": "AP: OFF"},
+	{"id": "SHARED", "label": "AP: SHARE"},
+	{"id": "ASSIST", "label": "AP: ASST"},
+	{"id": "AUTOPILOT", "label": "AP: ILS"},
+]
 var autopilot_pending_t := 0.0
 var seat_height_m := 0.0
 var seat_tilt_deg := 0.0
@@ -172,6 +224,7 @@ var flight_fx: FlightFX = null
 var active_airport: Node3D = null
 var active_model: Node3D = null
 var rig_nodes: Dictionary = {}
+var rig_rest_quats: Dictionary = {}
 var threat_pills: Dictionary = {}
 
 # Live 3D cockpit SubViewport displays
@@ -213,7 +266,7 @@ var state := {
 	"aoaDeg": 0.0, "betaDeg": 0.0, "stallWarning": false, "onGround": true,
 	"ilsLocErrDeg": 0.0, "ilsGsErrDeg": 0.0, "windNorthMps": 0.0, "windEastMps": 0.0,
 	"surfaceType": "PAVED", "activeFault": "none", "engineStatus": [650.0],
-	"autonomyMode": "MANUAL", "autonomyAlpha": 0.0, "autonomyPolicy": "",
+	"autonomyMode": "MANUAL", "autonomyAlpha": 0.0, "autonomyPolicy": "", "workloadScore": 0.0, "overrideActive": false,
 	"aileronLeftRad": 0.0, "aileronRightRad": 0.0, "elevatorRad": 0.0, "rudderRad": 0.0,
 	"flapDeg": 0.0, "flapRad": 0.0, "gear01": 1.0, "propRpm": 650.0,
 	"recorderActive": false, "lastLanding": null,
@@ -266,7 +319,7 @@ func _ready() -> void:
 		camera_select.select(cam_idx)
 	_apply_lighting(init_lt)
 	_select_aircraft(init_ac)
-	aircraft_select.select(1 if init_ac == "a320" else 0)
+	aircraft_select.select(maxi(0, AIRCRAFT_KEYS.find(init_ac)))
 	_connect_ws()
 
 
@@ -332,6 +385,9 @@ func _setup_threat_pills() -> void:
 		["ENG2", Color(0.88, 0.14, 0.12, 0.94)],
 		["CRASH", Color(0.92, 0.08, 0.10, 0.96)],
 		["AP", Color(0.08, 0.56, 0.84, 0.94)],
+		["SHARE", Color(0.06, 0.64, 0.62, 0.94)],
+		["ASST", Color(0.14, 0.62, 0.34, 0.94)],
+		["RECOV", Color(0.88, 0.16, 0.18, 0.96)],
 	]
 	for s in specs:
 		var key: String = s[0]
@@ -423,8 +479,22 @@ func _set_screen_viewport_mat(node_name: String, vp: SubViewport) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+func _is_a320(aid: String) -> bool:
+	return aid == "a320" or aid == "a320neo"
+
+
+func _is_f16(aid: String) -> bool:
+	return aid == "f16"
+
+
 func _bind_cockpit_screens() -> void:
-	if aircraft_id == "a320":
+	if _is_f16(aircraft_id):
+		ecam_u_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		ecam_l_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		pfd_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		mfd_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if _is_a320(aircraft_id):
 		pfd_vp.size = Vector2i(288, 288)
 		pfd_3d.size = Vector2(288, 288)
 		mfd_vp.size = Vector2i(288, 288)
@@ -454,8 +524,10 @@ func _bind_cockpit_screens() -> void:
 
 func _setup_ui() -> void:
 	aircraft_select.add_item("Diamond DA40 NG", 0)
-	aircraft_select.add_item("Airbus A320neo", 1)
-	aircraft_select.item_selected.connect(func(idx: int): _select_aircraft("da40" if idx == 0 else "a320"))
+	aircraft_select.add_item("Airbus A320-200 (Legacy)", 1)
+	aircraft_select.add_item("Airbus A320neo (LEAP + FBW)", 2)
+	aircraft_select.add_item("F-16C Block 50 (JSBSim F110)", 3)
+	aircraft_select.item_selected.connect(func(idx: int): _select_aircraft(AIRCRAFT_KEYS[clampi(idx, 0, AIRCRAFT_KEYS.size() - 1)]))
 
 	for i in AIRPORT_KEYS.size():
 		airport_select.add_item(AIRPORTS[AIRPORT_KEYS[i]]["name"], i)
@@ -578,6 +650,7 @@ func _select_aircraft(id: String) -> void:
 		active_model.queue_free()
 		active_model = null
 	rig_nodes.clear()
+	rig_rest_quats.clear()
 	active_model = _load_glb_into(AIRCRAFT_SPECS[id]["path"], aircraft_root)
 	if active_model:
 		_index_nodes(active_model)
@@ -587,6 +660,8 @@ func _select_aircraft(id: String) -> void:
 
 func _index_nodes(node: Node) -> void:
 	rig_nodes[node.name] = node
+	if node is Node3D:
+		rig_rest_quats[node.name] = (node as Node3D).quaternion
 	for child in node.get_children():
 		_index_nodes(child)
 
@@ -597,15 +672,20 @@ func _reset_aircraft(reload_model := false, send_weather_now := true) -> void:
 	fault_id = "none"
 	fault_select.select(0)
 	autopilot_requested = false
+	autopilot_mode_idx = 0
 	autopilot_pending_t = 0.0
 	autopilot_btn.text = "AP: OFF"
 	state["autonomyMode"] = "MANUAL"
 	state["autonomyAlpha"] = 0.0
 	state["autonomyPolicy"] = ""
+	state["workloadScore"] = 0.0
+	state["fbwLaw"] = ""
+	state["ecamAlert"] = ""
+	state["overrideActive"] = false
 	var sp := _build_spawn_payload()
 	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
 
-	flap_step = (2 if aircraft_id == "a320" else 1) if sp["airborne"] else 0
+	flap_step = (2 if _is_a320(aircraft_id) else 1) if sp["airborne"] else 0
 	cmd["throttle01"] = 0.45 if sp["airborne"] else 0.0
 	cmd["pitchCmd"] = 0.0
 	cmd["rollCmd"] = 0.0
@@ -662,6 +742,8 @@ func _reset_aircraft(reload_model := false, send_weather_now := true) -> void:
 
 func _send_weather() -> void:
 	var w: Dictionary = custom_weather.duplicate() if not custom_weather.is_empty() else WEATHER_PRESETS[weather_id].duplicate()
+	if not w.has("surfacePreset"):
+		w["surfacePreset"] = "PAVED"
 	w["type"] = "weather"
 	_ws_send(w)
 
@@ -730,7 +812,7 @@ func _load_scenario_file(full_path: String) -> void:
 		_select_airport(ap)
 	if ac != aircraft_id:
 		aircraft_id = ac
-		aircraft_select.select(1 if ac == "a320" else 0)
+		aircraft_select.select(max(0, AIRCRAFT_KEYS.find(ac)))
 		orbit_dist = float(AIRCRAFT_SPECS[ac]["orbit_dist"])
 		if active_model:
 			active_model.queue_free()
@@ -749,7 +831,9 @@ func _load_scenario_file(full_path: String) -> void:
 		if WEATHER_KEYS.has(w_preset):
 			weather_id = w_preset
 			weather_select.select(WEATHER_KEYS.find(w_preset))
-		custom_weather = w.duplicate()
+		custom_weather = WEATHER_PRESETS[weather_id].duplicate()
+		for k in w.keys():
+			custom_weather[k] = w[k]
 		_send_weather()
 	else:
 		custom_weather.clear()
@@ -782,8 +866,14 @@ func _toggle_replay() -> void:
 	if files.is_empty():
 		replay_btn.text = "No Logs Found"
 		return
-	files.sort()
-	var latest := logs_dir.path_join(str(files[-1]))
+	var latest := ""
+	var latest_mtime := -1
+	for f in files:
+		var fp_s := logs_dir.path_join(str(f))
+		var mt := FileAccess.get_modified_time(fp_s)
+		if mt > latest_mtime or (mt == latest_mtime and str(f) > latest.get_file()):
+			latest_mtime = mt
+			latest = fp_s
 	replay_frames.clear()
 	replay_ctrls.clear()
 	replay_times.clear()
@@ -816,7 +906,7 @@ func _toggle_replay() -> void:
 	var first_ac := str(replay_frames[0].get("aircraftId", aircraft_id))
 	if first_ac != aircraft_id and AIRCRAFT_SPECS.has(first_ac):
 		aircraft_id = first_ac
-		aircraft_select.select(1 if aircraft_id == "a320" else 0)
+		aircraft_select.select(max(0, AIRCRAFT_KEYS.find(aircraft_id)))
 		orbit_dist = float(AIRCRAFT_SPECS[first_ac]["orbit_dist"])
 		if active_model:
 			active_model.queue_free()
@@ -861,19 +951,27 @@ func _step_replay(dt: float) -> void:
 	var alpha := clampf((replay_time - t0) / maxf(0.001, t1 - t0), 0.0, 1.0)
 	var f0: Dictionary = replay_frames[i0]
 	var f1: Dictionary = replay_frames[i0 + 1]
+	state["activeFault"] = "none"
+	state["fbwLaw"] = ""
+	state["ecamAlert"] = ""
+	state["surfaceType"] = "PAVED"
+	state["stallWarning"] = false
 	for k in f0.keys():
-		state[k] = f0[k]
+		if f0[k] != null:
+			state[k] = f0[k]
 	for k in ["x", "y", "z", "speedMps", "groundSpeedMps", "verticalSpeedFpm", "aglM", "aoaDeg", "betaDeg", "pitchRad", "rollRad", "rollDeg", "propRpm", "flapDeg", "flapRad", "gear01", "ilsLocErrDeg", "ilsGsErrDeg", "windNorthMps", "windEastMps", "throttle01"]:
-		if f0.has(k) and f1.has(k):
+		if f0.get(k, null) != null and f1.get(k, null) != null:
 			state[k] = lerpf(float(f0[k]), float(f1[k]), alpha)
-	if f0.has("headingRad") and f1.has("headingRad"):
+	if f0.get("headingRad", null) != null and f1.get("headingRad", null) != null:
 		state["headingRad"] = lerp_angle(float(f0["headingRad"]), float(f1["headingRad"]), alpha)
 		state["headingDeg"] = fposmod(rad_to_deg(-float(state["headingRad"])), 360.0)
 	var c0: Dictionary = replay_ctrls[i0]
 	if not c0.is_empty():
-		for ck in ["throttle01", "pitchCmd", "rollCmd", "yawCmd", "leftBrake", "rightBrake"]:
-			if c0.has(ck):
+		for ck in ["throttle01", "pitchCmd", "rollCmd", "yawCmd", "leftBrake", "rightBrake", "flapDeg", "gearTarget"]:
+			if c0.get(ck, null) != null:
 				cmd[ck] = float(c0[ck])
+		if c0.has("brake"):
+			cmd["brake"] = bool(c0["brake"])
 	else:
 		cmd["throttle01"] = float(state.get("throttle01", 0.0))
 
@@ -1017,7 +1115,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					state["flapDeg"] = cmd["flapDeg"]
 					state["flapRad"] = deg_to_rad(cmd["flapDeg"])
 			KEY_G:
-				if not replay_active and str(state.get("activeFault", "none")) != "crash_press_R" and AIRCRAFT_SPECS[aircraft_id]["retractable"] and fault_id != "gear_jam":
+				if not replay_active and str(state.get("activeFault", "none")) != "crash_press_R" and AIRCRAFT_SPECS[aircraft_id]["retractable"] and fault_id != "gear_jam" and (not bool(state.get("onGround", true)) or float(cmd["gearTarget"]) < 0.5):
 					cmd["gearTarget"] = 0.0 if cmd["gearTarget"] > 0.5 else 1.0
 			KEY_R:
 				_reset_aircraft(false)
@@ -1038,19 +1136,22 @@ func _unhandled_input(event: InputEvent) -> void:
 func _toggle_autopilot() -> void:
 	if replay_active or not ws_connected:
 		return
-	var ap_active := str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
-	if ap_active or autopilot_requested:
+	var next_idx := (autopilot_mode_idx + 1) % AUTOPILOT_CYCLE.size()
+	if next_idx != 0 and bool(state.get("onGround", true)):
+		autopilot_btn.text = "AP: AIR!"
+		return
+	autopilot_mode_idx = next_idx
+	var item: Dictionary = AUTOPILOT_CYCLE[autopilot_mode_idx]
+	var mode_id := str(item["id"])
+	autopilot_btn.text = str(item["label"])
+	if mode_id == "MANUAL":
 		autopilot_requested = false
 		autopilot_pending_t = 0.0
 		_ws_send({"type": "autonomy", "mode": "MANUAL"})
-		autopilot_btn.text = "AP: OFF"
-	elif not bool(state.get("onGround", true)):
+	else:
 		autopilot_requested = true
 		autopilot_pending_t = 0.6
-		_ws_send({"type": "autonomy", "mode": "AUTOPILOT", "task": "ils_approach"})
-		autopilot_btn.text = "AP: ILS"
-	else:
-		autopilot_btn.text = "AP: AIR!"
+		_ws_send({"type": "autonomy", "mode": mode_id, "task": "ils_approach"})
 
 
 func _process(delta: float) -> void:
@@ -1088,6 +1189,15 @@ func _poll_ws(dt: float) -> void:
 		if ws_connected:
 			ws_connected = false
 			latest_jsbsim.clear()
+			autopilot_requested = false
+			autopilot_mode_idx = 0
+			autopilot_pending_t = 0.0
+			autopilot_btn.text = "AP: OFF"
+			state["autonomyMode"] = "MANUAL"
+			state["autonomyAlpha"] = 0.0
+			state["fbwLaw"] = ""
+			state["ecamAlert"] = ""
+			state["overrideActive"] = false
 			_update_physics_status_label()
 		ws_reconnect_timer += dt
 		if ws_reconnect_timer >= 3.0 and st == WebSocketPeer.STATE_CLOSED:
@@ -1134,33 +1244,54 @@ func _step_local_or_controls(dt: float) -> void:
 			if sync_ctrl_from_jsbsim and latest_jsbsim.has("throttle01"):
 				cmd["throttle01"] = clampf(float(latest_jsbsim["throttle01"]), 0.0, 1.0)
 				sync_ctrl_from_jsbsim = false
-		var ap_active := str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
+		var ap_mode := str(state.get("autonomyMode", "MANUAL"))
+		var ap_active := ap_mode != "MANUAL"
+		var full_ap := autopilot_mode_idx == 3 and ap_active
 		if ap_active:
 			autopilot_requested = true
 			autopilot_pending_t = 0.0
-			autopilot_btn.text = "AP: ILS"
-			cmd["throttle01"] = clampf(float(state.get("throttle01", cmd["throttle01"])), 0.0, 1.0)
-			if absf(raw_pitch_in) > 0.01 or absf(raw_roll_in) > 0.01:
-				autopilot_requested = false
-				autopilot_pending_t = 0.0
-				_ws_send({
-					"type": "controls",
-					"pitchCmd": sp_pitch,
-					"rollCmd": sp_roll,
-					"yawCmd": sp_yaw,
-					"throttle01": cmd["throttle01"],
-					"brake": cmd["brake"],
-					"leftBrake": cmd["leftBrake"],
-					"rightBrake": cmd["rightBrake"],
-					"flapDeg": cmd["flapDeg"],
-					"gearTarget": cmd["gearTarget"],
-					"override_flag": true,
-				})
+			if full_ap:
+				autopilot_btn.text = "AP: ILS"
+				cmd["throttle01"] = clampf(float(state.get("throttle01", cmd["throttle01"])), 0.0, 1.0)
+				if absf(raw_pitch_in) > 0.01 or absf(raw_roll_in) > 0.01:
+					autopilot_requested = false
+					autopilot_mode_idx = 0
+					autopilot_btn.text = "AP: OFF"
+					_ws_send({
+						"type": "controls",
+						"pitchCmd": sp_pitch,
+						"rollCmd": sp_roll,
+						"yawCmd": sp_yaw,
+						"throttle01": cmd["throttle01"],
+						"brake": cmd["brake"],
+						"leftBrake": cmd["leftBrake"],
+						"rightBrake": cmd["rightBrake"],
+						"flapDeg": cmd["flapDeg"],
+						"gearTarget": cmd["gearTarget"],
+						"override_flag": true,
+					})
+			else:
+				ctrl_send_timer += dt
+				if ctrl_send_timer >= 0.016:
+					ctrl_send_timer = 0.0
+					_ws_send({
+						"type": "controls",
+						"throttle01": cmd["throttle01"],
+						"pitchCmd": cmd["pitchCmd"],
+						"rollCmd": cmd["rollCmd"],
+						"yawCmd": cmd["yawCmd"],
+						"brake": cmd["brake"],
+						"leftBrake": cmd["leftBrake"],
+						"rightBrake": cmd["rightBrake"],
+						"flapDeg": cmd["flapDeg"],
+						"gearTarget": cmd["gearTarget"],
+					})
 		else:
 			if autopilot_pending_t > 0.0:
 				autopilot_pending_t = maxf(0.0, autopilot_pending_t - dt)
 			elif autopilot_requested:
 				autopilot_requested = false
+				autopilot_mode_idx = 0
 				autopilot_btn.text = "AP: OFF"
 			elif not bool(state.get("onGround", true)) and autopilot_btn.text == "AP: AIR!":
 				autopilot_btn.text = "AP: OFF"
@@ -1215,13 +1346,14 @@ func _step_local_or_controls(dt: float) -> void:
 		if float(state["y"]) <= floor_y:
 			state["y"] = floor_y
 			state["onGround"] = true
+			state["verticalSpeedFpm"] = 0.0
 			state["pitchRad"] = 0.0
 			state["rollRad"] = 0.0
 			state["rollDeg"] = 0.0
 	state["aglM"] = maxf(0.0, float(state["y"]) - floor_y)
 	state["groundSpeedMps"] = state["speedMps"] if state["onGround"] else 0.0
 	state["propRpm"] = lerpf(float(state["propRpm"]), float(spec["idle_rpm"]) + float(cmd["throttle01"]) * (float(spec["max_rpm"]) - float(spec["idle_rpm"])), minf(1.0, dt * 3.0))
-	state["engineStatus"] = [state["propRpm"] / 32.0, state["propRpm"] / 32.0] if aircraft_id == "a320" else [state["propRpm"]]
+	state["engineStatus"] = [state["propRpm"] / 32.0, state["propRpm"] / 32.0] if _is_a320(aircraft_id) else ([state["propRpm"] / 32.0] if _is_f16(aircraft_id) else [state["propRpm"]])
 	state["gear01"] = move_toward(float(state["gear01"]), float(cmd["gearTarget"]), dt * 0.45)
 	state["aileronLeftRad"] = float(cmd["rollCmd"]) * 0.35
 	state["aileronRightRad"] = -float(cmd["rollCmd"]) * 0.35
@@ -1235,6 +1367,14 @@ func _step_local_or_controls(dt: float) -> void:
 	var lat_err := (rwy_z - float(state["z"])) if rwy27 else (float(state["z"]) - rwy_z)
 	state["ilsLocErrDeg"] = rad_to_deg(atan2(lat_err, dx))
 	state["ilsGsErrDeg"] = rad_to_deg(atan2(maxf(0.0, float(state["aglM"])), dx)) - 3.0
+
+
+func _apply_local_rot(node_name: String, axis: Vector3, angle_rad: float) -> void:
+	if not rig_nodes.has(node_name):
+		return
+	var n := rig_nodes[node_name] as Node3D
+	var rest: Quaternion = rig_rest_quats.get(node_name, Quaternion.IDENTITY)
+	n.quaternion = rest * Quaternion(axis, angle_rad)
 
 
 func _apply_transform_and_rig(dt: float) -> void:
@@ -1255,6 +1395,46 @@ func _apply_transform_and_rig(dt: float) -> void:
 	aircraft_root.position = render_pos
 	aircraft_root.quaternion = render_quat
 
+	var gs: float = float(state["groundSpeedMps"]) if bool(state["onGround"]) else 0.0
+	if _is_f16(aircraft_id):
+		var ail_l := float(state["aileronLeftRad"])
+		var ail_r := float(state["aileronRightRad"])
+		var flap := float(state["flapRad"])
+		var elev := float(state["elevatorRad"])
+		var rud := float(state["rudderRad"])
+		var lef := float(state.get("lefRad", flap * 0.45))
+		var sb := float(state.get("speedbrakeRad", 0.0))
+		var steer := float(state.get("steerRad", -float(cmd["yawCmd"]) * deg_to_rad(32.0)))
+		var ret := 1.0 - float(state["gear01"])
+		var thr_now := float(state.get("throttle01", cmd["throttle01"]))
+		_apply_local_rot("Flaperon_L", Vector3.RIGHT, -(ail_l + flap * 0.65))
+		_apply_local_rot("Flaperon_R", Vector3.RIGHT, ail_r + flap * 0.65)
+		_apply_local_rot("LEF_L", Vector3.RIGHT, lef)
+		_apply_local_rot("LEF_R", Vector3.RIGHT, -lef)
+		_apply_local_rot("Stabilator_L", Vector3.RIGHT, -elev)
+		_apply_local_rot("Stabilator_R", Vector3.RIGHT, elev)
+		_apply_local_rot("Rudder", Vector3.UP, -rud)
+		_apply_local_rot("Speedbrake_UL", Vector3.RIGHT, -sb)
+		_apply_local_rot("Speedbrake_LL", Vector3.RIGHT, sb)
+		_apply_local_rot("Speedbrake_UR", Vector3.RIGHT, sb)
+		_apply_local_rot("Speedbrake_LR", Vector3.RIGHT, -sb)
+		_apply_local_rot("Gear_Nose_Pivot", Vector3.RIGHT, ret * 1.56)
+		_apply_local_rot("Gear_Main_L_Pivot", Vector3.BACK, -ret * 1.50)
+		_apply_local_rot("Gear_Main_R_Pivot", Vector3.BACK, ret * 1.50)
+		_apply_local_rot("Gear_Nose_Steer", Vector3.UP, -steer if bool(state["onGround"]) else 0.0)
+		if gs > 0.0:
+			if rig_nodes.has("Wheel_Nose"): (rig_nodes["Wheel_Nose"] as Node3D).rotation.x += (gs / 0.2285) * dt
+			if rig_nodes.has("Wheel_Main_L"): (rig_nodes["Wheel_Main_L"] as Node3D).rotation.x += (gs / 0.3525) * dt
+			if rig_nodes.has("Wheel_Main_R"): (rig_nodes["Wheel_Main_R"] as Node3D).rotation.x += (gs / 0.3525) * dt
+		if rig_nodes.has("Afterburner_Plume"):
+			var ab_node := rig_nodes["Afterburner_Plume"] as Node3D
+			var ab_amt := clampf((thr_now - 0.80) / 0.20, 0.0, 1.0)
+			if ab_amt > 0.02:
+				ab_node.scale = Vector3(0.85 + 0.20 * ab_amt, 0.85 + 0.20 * ab_amt, 0.90 + 1.45 * ab_amt)
+			else:
+				ab_node.scale = Vector3(0.001, 0.001, 0.001)
+		return
+
 	var spin: float = (float(state["propRpm"]) * TAU / 60.0) * dt
 	for n in ["propeller_hub", "fan_L", "fan_R"]:
 		if rig_nodes.has(n):
@@ -1269,8 +1449,7 @@ func _apply_transform_and_rig(dt: float) -> void:
 	if rig_nodes.has("elevator"): (rig_nodes["elevator"] as Node3D).rotation.x = float(state["elevatorRad"])
 	if rig_nodes.has("rudder"): (rig_nodes["rudder"] as Node3D).rotation.y = -float(state["rudderRad"])
 
-	var gs: float = float(state["groundSpeedMps"]) if bool(state["onGround"]) else 0.0
-	if aircraft_id == "a320":
+	if _is_a320(aircraft_id):
 		var ret: float = 1.0 - float(state["gear01"])
 		if rig_nodes.has("gear_nose"): (rig_nodes["gear_nose"] as Node3D).rotation.x = -ret * 1.62
 		if rig_nodes.has("gear_main_L"): (rig_nodes["gear_main_L"] as Node3D).rotation.z = ret * 1.48
@@ -1352,7 +1531,7 @@ func _update_hud_and_audio(dt: float) -> void:
 	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
 	var ground_y := float(state.get("groundY", 0.105))
 	var kt := float(state["speedMps"]) * 1.94384
-	var alt_ft := maxf(0.0, (float(state["y"]) - (ground_y + float(spec.get("rest_agl", spec["gear_h"])))) * 3.28084)
+	var alt_ft := maxf(0.0, (float(state["y"]) - (ground_y + float(spec["gear_h"]))) * 3.28084)
 	var agl_ft := maxf(0.0, float(state.get("aglM", 0.0)) * 3.28084)
 	var hdg := fposmod(rad_to_deg(-float(state["headingRad"])), 360.0)
 	var gear_txt := ("DN" if float(state["gear01"]) > 0.9 else ("UP" if float(state["gear01"]) < 0.1 else "TR")) if spec["retractable"] else "FIX"
@@ -1397,13 +1576,20 @@ func _update_hud_and_audio(dt: float) -> void:
 		"rec_active": bool(state.get("recorderActive", recording)),
 		"last_landing": last_lnd,
 		"jsbsim_online": ws_connected,
+		"autonomy_mode": str(state.get("autonomyMode", "MANUAL")),
+		"autonomy_alpha": float(state.get("autonomyAlpha", 0.0)),
+		"workload_score": float(state.get("workloadScore", 0.0)),
+		"fbw_law": str(state.get("fbwLaw", "")),
+		"ecam_alert": str(state.get("ecamAlert", "")),
 	}
 	var ap_cfg: Dictionary = AIRPORTS[airport_id]
+	var rwy27_map := absf(fposmod(hdg - 270.0 + 180.0, 360.0) - 180.0) < 90.0
+	var active_tdz_x := -float(ap_cfg["tdz_x"]) if rwy27_map else float(ap_cfg["tdz_x"])
 	var map_data := {
 		"airport_id": airport_id,
 		"rwy_len_m": float(ap_cfg["rwy_len_m"]),
 		"rwy_z": float(ap_cfg["rwy_z"]),
-		"tdz_x": float(ap_cfg["tdz_x"]),
+		"tdz_x": active_tdz_x,
 		"x": float(state["x"]),
 		"z": float(state["z"]),
 		"hdg_deg": hdg,
@@ -1413,6 +1599,12 @@ func _update_hud_and_audio(dt: float) -> void:
 		"ils_gs_deg": float(state.get("ilsGsErrDeg", 0.0)),
 		"agl_ft": agl_ft,
 	}
+
+	if ws_connected and state.has("recorderActive"):
+		var rec_on := bool(state.get("recorderActive", recording))
+		if rec_on != recording:
+			recording = rec_on
+			record_btn.text = "REC: ON" if recording else "REC: OFF"
 
 	# Throttle 2D vector displays to 30 Hz and 3D cockpit SubViewports to on-demand / 20 Hz
 	hud_draw_timer += dt
@@ -1451,7 +1643,11 @@ func _update_hud_and_audio(dt: float) -> void:
 	threat_pills["ENG1"].visible = active_fault == "engine_fail_1"
 	threat_pills["ENG2"].visible = active_fault == "engine_fail_2"
 	threat_pills["CRASH"].visible = is_crash
-	threat_pills["AP"].visible = str(state.get("autonomyMode", "MANUAL")) != "MANUAL"
+	var am := str(state.get("autonomyMode", "MANUAL"))
+	threat_pills["AP"].visible = (am == "AUTO_RECOVER" and autopilot_mode_idx == 3)
+	threat_pills["SHARE"].visible = (am == "SHARED")
+	threat_pills["ASST"].visible = (am == "ASSIST")
+	threat_pills["RECOV"].visible = (am == "AUTO_RECOVER" and autopilot_mode_idx != 3)
 
 	# Post-flight Landing Scorecard modal (shown after touchdown on ground)
 	if on_ground and last_lnd is Dictionary and not last_lnd.is_empty():
@@ -1468,8 +1664,8 @@ func _update_hud_and_audio(dt: float) -> void:
 	else:
 		scorecard_modal.visible = false
 
-	# Throttled A320 ECAM 3D screens (only re-rendered while in cockpit or once on load)
-	if aircraft_id == "a320":
+	# Throttled A320/A320neo ECAM 3D screens (only re-rendered while in cockpit or once on load)
+	if _is_a320(aircraft_id):
 		ecam_timer += dt
 		if ecam_timer >= 0.1 and (camera_mode == "cockpit" or ecam_u_vp.render_target_update_mode == SubViewport.UPDATE_ONCE):
 			ecam_timer = 0.0
@@ -1477,9 +1673,14 @@ func _update_hud_and_audio(dt: float) -> void:
 			var eng_arr: Array = raw_eng if raw_eng is Array else [0.0, 0.0]
 			var n1_1 := float(eng_arr[0]) if eng_arr.size() >= 1 else 0.0
 			var n1_2 := float(eng_arr[1]) if eng_arr.size() >= 2 else n1_1
-			ecam_u_lbl.text = "ENG 1 N1: %5.1f%%\nENG 2 N1: %5.1f%%\nTHR CMD : %5.1f%%\nFLAPS   : %5.0f°\nGEAR    : %s\n\nFAULT: %s\n%s" % [
+			var law_txt := str(state.get("fbwLaw", ""))
+			if law_txt == "":
+				law_txt = "NORM LAW"
+			var ecam_msg := str(state.get("ecamAlert", ""))
+			ecam_u_lbl.text = "ENG 1 N1: %5.1f%%\nENG 2 N1: %5.1f%%\nTHR CMD : %5.1f%%\nFLAPS   : %5.0f°\nGEAR    : %s\n\nFAULT: %s\n%s%s" % [
 				n1_1, n1_2, thr_pct, float(state["flapDeg"]), gear_txt, active_fault.to_upper(),
-				"STALL WARNING" if stall_warn else "NORM LAW"
+				"STALL WARNING" if stall_warn else law_txt,
+				("\n" + ecam_msg) if ecam_msg != "" else ""
 			]
 			ecam_l_lbl.text = "IAS  : %3d kt\nALT  : %4d ft\nAGL  : %4d ft\nVS   : %+5d fpm\nLOC  : %+5.1f°\nGS   : %+5.1f°\nSURF : %s\nREC  : %s" % [
 				roundi(kt), roundi(alt_ft), roundi(agl_ft), roundi(vs_fpm),

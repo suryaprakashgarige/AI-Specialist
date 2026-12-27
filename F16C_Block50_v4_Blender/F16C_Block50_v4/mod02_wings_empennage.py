@@ -179,18 +179,30 @@ def build_wings_empennage(mats: dict[str, bpy.types.Material]) -> dict[str, bpy.
             (2.0 * P.PARAMS["rail_half_width"], r_len, P.PARAMS["rail_height"]),
             col,
             mats["dark_trim"],
-            bevel=0.008,
+            bevel=0.013,
+            smooth=True,
         )
-        # Tapered front nose fairing on LAU-129 rail
+        # Flush beveled adapter collar + tapered nose cone on LAU-129 rail
+        z_rail_t = P.wing_z_at_x(x_tip)
+        y_rf = P.PARAMS["rail_y_front"]
+        make_box(
+            f"F16_LAU129_Collar_{tag}",
+            (rx, y_rf + 0.015, z_rail_t),
+            (2.0 * P.PARAMS["rail_half_width"] * 0.92, 0.035, P.PARAMS["rail_height"] * 0.80),
+            col,
+            mats["dark_trim"],
+            bevel=0.010,
+            smooth=True,
+        )
         make_tube_segment(
             f"F16_LAU129_NoseCap_{tag}",
-            (rx, P.PARAMS["rail_y_front"], P.wing_z_at_x(x_tip)),
-            (rx, P.PARAMS["rail_y_front"] + 0.16, P.wing_z_at_x(x_tip)),
-            0.022,
+            (rx, y_rf + 0.025, z_rail_t),
+            (rx, y_rf + 0.18, z_rail_t),
+            0.024,
             0.005,
             col,
             mats["dark_trim"],
-            segments=10,
+            segments=16,
         )
 
     # =========================================================================
@@ -225,15 +237,32 @@ def build_wings_empennage(mats: dict[str, bpy.types.Material]) -> dict[str, bpy.
     z_rt = P.PARAMS["rudder_z_top"]
     rud_f = P.PARAMS["rudder_chord_frac"]
 
-    vz_stations = [z_vr - 0.08, z_vr, z_rb, 3.15, 3.85, 4.40, z_rt, z_vt]
-    vt_rings = []
-    for z in vz_stations:
+    vz_fixed_stations = [z_vr - 0.16, z_vr, z_rb - 0.01]
+    vt_base_rings = []
+    for z in vz_fixed_stations:
         zc = max(z, z_vr)
         yle, _, ch = P.vtail_le_te_at_z(zc)
-        s1 = (1.0 - rud_f - 0.008) if (z_rb <= z <= z_rt) else 1.0
+        vt_base_rings.append(_vtail_section_ring(z, yle, ch, s_start=0.0, s_end=1.0, tc=P.PARAMS["vtail_tc_ratio"], n_pts=18))
+    make_loft_object(
+        "F16_Vertical_Stabilizer_Root", vt_base_rings, col, mats["tail_livery"], cap_start=False, cap_end=False, smooth=True, uv_mode="side"
+    )
+
+    vz_stations = [z_rb - 0.01, 3.15, 3.85, 4.40, z_rt]
+    vt_rings = []
+    for z in vz_stations:
+        yle, _, ch = P.vtail_le_te_at_z(z)
+        s1 = 1.0 - rud_f - 0.008
         vt_rings.append(_vtail_section_ring(z, yle, ch, s_start=0.0, s_end=s1, tc=P.PARAMS["vtail_tc_ratio"], n_pts=18))
     make_loft_object(
-        "F16_Vertical_Stabilizer", vt_rings, col, mats["tail_livery"], cap_start=True, cap_end=True, smooth=True, uv_mode="side"
+        "F16_Vertical_Stabilizer", vt_rings, col, mats["tail_livery"], cap_start=False, cap_end=False, smooth=True, uv_mode="side"
+    )
+
+    vz_tip_rings = []
+    for z in (z_rt, z_vt):
+        yle, _, ch = P.vtail_le_te_at_z(z)
+        vz_tip_rings.append(_vtail_section_ring(z, yle, ch, s_start=0.0, s_end=1.0, tc=P.PARAMS["vtail_tc_ratio"], n_pts=18))
+    make_loft_object(
+        "F16_Vertical_Stabilizer_Tip", vz_tip_rings, col, mats["tail_livery"], cap_start=False, cap_end=True, smooth=True, uv_mode="side"
     )
 
     # Hinged Rudder on true swept rudder hinge line
@@ -248,7 +277,7 @@ def build_wings_empennage(mats: dict[str, bpy.types.Material]) -> dict[str, bpy.
         local_axis="Z",
     )
     rud_rings = []
-    for z in (z_rb, 0.5 * (z_rb + z_rt), z_rt):
+    for z in (z_rb - 0.02, 0.5 * (z_rb + z_rt), z_rt):
         yle, _, ch = P.vtail_le_te_at_z(z)
         rud_rings.append(_vtail_section_ring(z, yle, ch, s_start=1.0 - rud_f, s_end=1.0, tc=P.PARAMS["vtail_tc_ratio"], n_pts=14))
     rud_mesh = make_loft_object(
@@ -263,10 +292,10 @@ def build_wings_empennage(mats: dict[str, bpy.types.Material]) -> dict[str, bpy.
     hw_e = P.PARAMS["ecm_fairing_half_w"]
     hh_e = P.PARAMS["ecm_fairing_height"]
     for idx_e, y in enumerate(ef_ys):
-        zb = P.fuselage_surface_z_top(max(y, P.PARAMS["y_fuselage_end"]), 0.0) - 0.04
-        # Smooth aerodynamic teardrop taper at front & rear
-        sw = [0.22, 0.78, 1.00, 0.96, 0.84, 0.55][idx_e]
-        sh = [0.18, 0.82, 1.00, 0.98, 0.90, 0.68][idx_e]
+        zb = P.fuselage_surface_z_top(max(y, P.PARAMS["y_fuselage_end"]), 0.0) - 0.05
+        # Smooth aerodynamic teardrop taper sealing seamlessly into fin root
+        sw = [0.22, 0.78, 1.00, 0.98, 0.86, 0.58][idx_e]
+        sh = [0.22, 0.86, 1.04, 1.04, 0.98, 0.78][idx_e]
         ef_rings.append([
             (-hw_e * sw, y, zb),
             (-hw_e * 0.92 * sw, y, zb + hh_e * 0.62 * sh),
@@ -294,16 +323,16 @@ def build_wings_empennage(mats: dict[str, bpy.types.Material]) -> dict[str, bpy.
     # =========================================================================
     # 4. Four Split Clamshell Speedbrakes (Beveled Aft Shelf Fairings)
     # =========================================================================
-    sb_x = P.PARAMS["speedbrake_x"]
+    sb_x = 0.685
     sb_yh = P.PARAMS["speedbrake_y_hinge"]
-    sb_len = P.PARAMS["speedbrake_len"]
-    sb_w = P.PARAMS["speedbrake_width"]
+    sb_len = 0.640
+    sb_w = 0.210
     sb_zm = P.PARAMS["speedbrake_z_mid"]
 
     for side, stag in ((-1.0, "L"), (1.0, "R")):
         for v_sgn, vtag in ((1.0, "U"), (-1.0, "L")):
             nm = f"Speedbrake_{vtag}{stag}"
-            z_off = sb_zm + v_sgn * 0.055
+            z_off = sb_zm + v_sgn * 0.036
             piv = create_hinged_pivot(
                 nm,
                 (side * (sb_x - 0.5 * sb_w), sb_yh, z_off),
@@ -313,11 +342,13 @@ def build_wings_empennage(mats: dict[str, bpy.types.Material]) -> dict[str, bpy.
             )
             plate = make_box(
                 f"F16_{nm}_Mesh",
-                (side * sb_x, sb_yh - 0.5 * sb_len, z_off + v_sgn * 0.014),
-                (sb_w, sb_len, 0.024),
+                (side * sb_x, sb_yh - 0.5 * sb_len, z_off + v_sgn * 0.012),
+                (sb_w, sb_len, 0.022),
                 col,
                 mats["dark_trim"],
-                bevel=0.005,
+                rot_euler=(v_sgn * math.radians(-2.5), side * v_sgn * math.radians(10.0), 0.0),
+                bevel=0.008,
+                smooth=True,
             )
             group_with_origin(piv, [plate])
             pivots[nm] = piv

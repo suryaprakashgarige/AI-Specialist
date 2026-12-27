@@ -37,15 +37,38 @@ def build_propulsion_nozzle(mats: dict[str, bpy.types.Material]) -> dict[str, bp
 
     pivots: dict[str, bpy.types.Object] = {}
 
-    # 1. Fixed Aft Engine Shroud Collar + Mechanical Hinge Flange Ring (48-seg)
+    # 1. Smooth Oval-to-Round Aft Transition Collar (exact aft fuselage ellipse -> circular shroud, zero step!)
+    wc_a, wl_a, zt_a, zb_a = P.fuselage_envelope_at(y0)
+    z_mid_a = 0.5 * (zt_a + zb_a)
+    lerx_a = max(0.0, wl_a - wc_a)
+    # 1. Smooth Oval-to-Round Aft Transition Collar starting CLEANLY at y0=-6.34 (zero z-fighting overlap!)
+    trans_rings = []
+    for k_t, (yt, blend) in enumerate(((y0 + 0.002, 0.0), (y0 - 0.025, 0.28), (y0 - 0.055, 0.65), (y0 - 0.085, 0.92), (y0 - 0.11, 1.0))):
+        wc_t, wl_t, zt_t, zb_t = P.fuselage_envelope_at(y0)
+        zm_t = 0.5 * (zt_t + zb_t)
+        lx_t = max(0.0, wl_t - wc_t)
+        ring_t = []
+        for i in range(64):
+            theta = 2.0 * math.pi * i / 64
+            st, ct = math.sin(theta), math.cos(theta)
+            xf = wc_t * st + (math.copysign(lx_t * (abs(st) ** 4.8) * (1.0 - 0.25 * max(0.0, -ct)), st) if abs(st) > 1e-6 else 0.0)
+            zf = zm_t + ((zt_t - zm_t) * (ct ** 0.92) if ct >= 0.0 else -(zm_t - zb_t) * ((-ct) ** 0.96))
+            xc = (r0 + 0.006) * st
+            zc_c = zc + (r0 + 0.006) * ct
+            bs = blend * blend * (3.0 - 2.0 * blend)
+            ring_t.append((xf * (1.0 - bs) + xc * bs, yt, zf * (1.0 - bs) + zc_c * bs))
+        trans_rings.append(ring_t)
+    make_loft_object(
+        "F16_Nozzle_Transition_Collar", trans_rings, col, mats["nozzle_outer"], cap_start=False, cap_end=False, smooth=True
+    )
     shroud_rings = []
-    for y, r in [(y0 + 0.06, r0 + 0.015), (y0, r0), (ym + 0.04, rm + 0.046), (ym, rm + 0.038)]:
+    for y, r in [(y0 - 0.11, r0 + 0.006), (ym + 0.04, rm + 0.046), (ym, rm + 0.038)]:
         shroud_rings.append([
-            (r * math.cos(2.0 * math.pi * i / 48), y, zc + r * math.sin(2.0 * math.pi * i / 48))
-            for i in range(48)
+            (r * math.cos(2.0 * math.pi * i / 64), y, zc + r * math.sin(2.0 * math.pi * i / 64))
+            for i in range(64)
         ])
     make_loft_object(
-        "F16_Nozzle_Fixed_Shroud", shroud_rings, col, mats["nozzle_outer"], cap_start=True, cap_end=False, smooth=True
+        "F16_Nozzle_Fixed_Shroud", shroud_rings, col, mats["nozzle_outer"], cap_start=False, cap_end=False, smooth=True
     )
 
     # 2. Deep Soot-Stained Afterburner Tunnel + 30 Corrugated Ceramic Liner Staves
@@ -119,8 +142,8 @@ def build_propulsion_nozzle(mats: dict[str, bpy.types.Material]) -> dict[str, bp
 
     for k in range(n_petals):
         ang = k * dtheta
-        r_out_0, r_in_0 = rm + 0.036, rm + 0.014
-        r_out_1, r_in_1 = r1 + 0.018, r1 - 0.003
+        r_out_0, r_in_0 = rm + 0.036, rm + 0.018
+        r_out_1, r_in_1 = r1 + 0.016, r1 + 0.005
         a0, a1 = ang - half_ang, ang + half_ang
         a0_m, a1_m = ang - 0.72 * half_ang, ang + 0.72 * half_ang
         a0_t, a1_t = ang - 0.80 * half_ang, ang + 0.80 * half_ang
@@ -148,17 +171,43 @@ def build_propulsion_nozzle(mats: dict[str, bpy.types.Material]) -> dict[str, bp
                 f"F16_Nozzle_Petal_{k+1:02d}", [ring_front, ring_rear], col, mats["nozzle_outer"], cap_start=True, cap_end=True, smooth=False, uv_scale=1.6
             )
         )
-        # External center stiffening spine + clevis actuator pushrod on each petal
+        # Sleek tapered aerodynamic actuator fairing pods anchored cleanly onto shroud & petal
+        r_act0 = r_out_0 + 0.016
+        r_act1 = r_out_0 + 0.004
+        petal_objs.append(
+            make_tube_segment(
+                f"F16_Nozzle_Clevis_{k+1:02d}",
+                ((r_act0 - 0.005) * math.cos(ang), ym + 0.18, zc + (r_act0 - 0.005) * math.sin(ang)),
+                ((r_act0 - 0.005) * math.cos(ang), ym + 0.09, zc + (r_act0 - 0.005) * math.sin(ang)),
+                0.010,
+                0.017,
+                col,
+                mats["nozzle_outer"],
+                segments=12,
+            )
+        )
+        petal_objs.append(
+            make_tube_segment(
+                f"F16_Nozzle_HingeLug_{k+1:02d}",
+                ((r_act1 - 0.003) * math.cos(ang), ym - 0.21, zc + (r_act1 - 0.003) * math.sin(ang)),
+                ((r_act1 - 0.003) * math.cos(ang), ym - 0.30, zc + (r_act1 - 0.003) * math.sin(ang)),
+                0.013,
+                0.006,
+                col,
+                mats["nozzle_outer"],
+                segments=12,
+            )
+        )
         petal_objs.append(
             make_tube_segment(
                 f"F16_Nozzle_Actuator_{k+1:02d}",
-                ((r_out_0 + 0.016) * math.cos(ang), ym + 0.14, zc + (r_out_0 + 0.016) * math.sin(ang)),
-                ((r_out_0 + 0.006) * math.cos(ang), ym - 0.26, zc + (r_out_0 + 0.006) * math.sin(ang)),
+                (r_act0 * math.cos(ang), ym + 0.13, zc + r_act0 * math.sin(ang)),
+                (r_act1 * math.cos(ang), ym - 0.24, zc + r_act1 * math.sin(ang)),
                 0.011,
                 0.008,
                 col,
                 mats["metal_alu"],
-                segments=8,
+                segments=10,
             )
         )
 
@@ -181,7 +230,7 @@ def build_propulsion_nozzle(mats: dict[str, bpy.types.Material]) -> dict[str, bp
         ]
         petal_objs.append(
             make_loft_object(
-                f"F16_Nozzle_Seal_{k+1:02d}", [s_front, s_rear], col, mats["nozzle_seal"], cap_start=True, cap_end=True, smooth=False, uv_scale=1.6
+                f"F16_Nozzle_Seal_{k+1:02d}", [s_front, s_rear], col, mats["nozzle_seal"], cap_start=True, cap_end=True, smooth=True, uv_scale=1.6
             )
         )
 

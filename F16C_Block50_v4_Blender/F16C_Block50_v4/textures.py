@@ -77,33 +77,51 @@ def _draw_text(
 
 
 def _draw_usaf_star_bar(img: np.ndarray, cx: int, cy: int, radius: int, color: tuple[float, float, float]) -> None:
-    """Stamp a crisp low-vis USAF Star-and-Bar national insignia at (cx, cy)."""
+    """Stamp a crisp low-vis USAF Star-and-Bar national insignia at (cx, cy).
+    Top-wing orientation: bars run spanwise (V / axis0), single star point aims nose (+U / axis1).
+    """
     h, w, _ = img.shape
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    dx = xx - cx
-    dy = yy - cy
+    dx = xx - cx  # along +U (nose direction = right)
+    dy = yy - cy  # along +V (spanwise direction = vertical)
     rr = np.sqrt(dx * dx + dy * dy)
 
     # Outer ring
     ring = (rr <= radius * 1.05) & (rr >= radius * 0.84)
     img[ring, :3] = color
 
-    # Side bars (left & right of circle)
-    bar_x = (np.abs(dx) >= radius * 0.92) & (np.abs(dx) <= radius * 2.15)
-    bar_outer = bar_x & (np.abs(dy) <= radius * 0.34)
-    bar_inner = bar_x & (np.abs(dy) <= radius * 0.14)
+    # Side bars extending spanwise (along dy / V, perpendicular to fuselage axis)
+    bar_y = (np.abs(dy) >= radius * 0.90) & (np.abs(dy) <= radius * 2.20)
+    bar_outer = bar_y & (np.abs(dx) <= radius * 0.34)
+    bar_inner = bar_y & (np.abs(dx) <= radius * 0.13)
     img[bar_outer, :3] = color
-    # Slight tonal inset inside horizontal bar
-    img[bar_inner, :3] = np.array(color) * 1.45
+    img[bar_inner, :3] = np.clip(np.array(color) * 1.65, 0.0, 1.0)
 
-    # 5-pointed star inside circle
-    ang = np.arctan2(dy, dx) - 0.5 * np.pi
-    star_r = radius * (0.44 + 0.38 * np.cos(5.0 * ang) ** 2)
-    # Approximate crisp star mask
-    sector = ((ang + np.pi) % (2.0 * np.pi / 5.0)) - (np.pi / 5.0)
-    r_edge = radius * 0.32 / np.maximum(np.cos(sector * 2.1), 0.25)
-    star_mask = rr <= np.minimum(r_edge, radius * 0.80)
-    img[star_mask, :3] = color
+    # Exact 5-pointed star whose apex points forward toward +dx (+U / nose)
+    ang = np.arctan2(dy, dx)
+    sector = ((ang + np.pi / 5.0) % (2.0 * np.pi / 5.0)) - (np.pi / 5.0)
+    r_inner = radius * 0.31
+    r_outer = radius * 0.80
+    # Segment between outer vertex (0, r_outer) and inner valley (pi/5, r_inner)
+    alpha_seg = np.abs(sector)
+    x_v, y_v = r_outer, 0.0
+    x_i, y_i = r_inner * np.cos(np.pi / 5.0), r_inner * np.sin(np.pi / 5.0)
+    denom = (y_i - y_v) * np.cos(alpha_seg) - (x_i - x_v) * np.sin(alpha_seg)
+    r_edge = (x_v * y_i - y_v * x_i) / np.maximum(np.abs(denom), 1e-4)
+    img[rr <= np.minimum(r_edge, r_outer), :3] = color
+
+
+def _smooth_noise_2d(rng: np.random.Generator, size: int, grid: int = 32) -> np.ndarray:
+    """Generate smooth isotropic bilinear-upsampled paint mottling (compresses cleanly!)."""
+    low = rng.normal(0.0, 1.0, size=(grid, grid)).astype(np.float32)
+    # Bilinear upsample via np.interp in 2 passes (pure NumPy, zero striped repeats)
+    xs = np.linspace(0, grid - 1, size, dtype=np.float32)
+    i0 = np.floor(xs).astype(np.int32)
+    i1 = np.minimum(i0 + 1, grid - 1)
+    fx = xs - i0
+    tmp = low[:, i0] * (1.0 - fx)[None, :] + low[:, i1] * fx[None, :]
+    out = tmp[i0, :] * (1.0 - fx)[:, None] + tmp[i1, :] * fx[:, None]
+    return out
 
 
 def _build_airframe_top_maps(
@@ -112,47 +130,43 @@ def _build_airframe_top_maps(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Generate synchronized 2048x2048 planar top-view PBR maps:
-      - Albedo (2-tone USAF Compass Ghost / Gunship Grey camo, per-panel tonal
-        modulation, airflow oil streaks, Vulcan gun soot, UARRSI chevrons, wing
-        walkway borders, and low-vis USAF Star-and-Bar insignia).
-      - Roughness (0.34-0.68 satin lacquer with matte panel grime & oil streaks).
-      - Tangent-space Normal (crisp skin panel lines, access hatches, flush rivets).
+      - Albedo: authentic matte/satin 2-tone USAF FS 36118 Gunship Grey + FS 36270
+        Neutral Grey with smooth spray demarcation, staggered real-world F-16C
+        panel hatches, subtle isotropic weathering, Vulcan soot, UARRSI guides,
+        wing walkway borders, and properly oriented USAF Star-and-Bar insignia.
+      - Roughness: 0.48-0.76 matte-satin radar-absorbent paint (zero stainless sheen!).
+      - Tangent-space Normal: clean crisp panel lines + selective hatches (low noise -> compact GLB).
     UV convention: U = (Y + 7.515) / 15.030 (0=tail, 1=nose), V = (X + 4.725) / 9.450 (0=port, 1=stbd).
     """
     rng = np.random.default_rng(1604)
     u = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)
     v = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)
-    uu, vv = np.meshgrid(u, v)  # shape (size, size): axis0 = V (X), axis1 = U (Y)
+    uu, vv = np.meshgrid(u, v)
 
-    # Palette selection (calibrated for Blender 5.2+ AgX medium-high contrast)
     v_up = variant.upper()
     if v_up == "HAVE_GLASS_V":
-        c_dark = np.array([0.056, 0.060, 0.066], dtype=np.float32)
-        c_mid = np.array([0.082, 0.088, 0.096], dtype=np.float32)
-        c_mark = np.array([0.030, 0.032, 0.036], dtype=np.float32)
+        c_dark = np.array([0.088, 0.094, 0.102], dtype=np.float32)
+        c_mid = np.array([0.125, 0.132, 0.142], dtype=np.float32)
+        c_mark = np.array([0.036, 0.039, 0.044], dtype=np.float32)
     elif v_up == "AGGRESSOR":
-        c_dark = np.array([0.065, 0.115, 0.175], dtype=np.float32)
-        c_mid = np.array([0.215, 0.238, 0.265], dtype=np.float32)
-        c_mark = np.array([0.025, 0.032, 0.042], dtype=np.float32)
-    else:  # USAF_BLOCK50 authentic 2-tone FS 36118 Gunship Grey + FS 36270 Neutral Grey
-        c_dark = np.array([0.095, 0.106, 0.120], dtype=np.float32)   # FS 36118 upper dorsal/wing
-        c_mid = np.array([0.178, 0.192, 0.208], dtype=np.float32)    # FS 36270 forebody/flanks
-        c_mark = np.array([0.048, 0.054, 0.062], dtype=np.float32)   # Low-vis dark stencil grey
+        c_dark = np.array([0.085, 0.140, 0.215], dtype=np.float32)
+        c_mid = np.array([0.245, 0.270, 0.300], dtype=np.float32)
+        c_mark = np.array([0.030, 0.038, 0.050], dtype=np.float32)
+    else:  # USAF_BLOCK50 realistic FS 36118 Gunship Grey + FS 36270 Neutral Grey (matched to linear lower/radome)
+        c_dark = np.array([0.195, 0.210, 0.228], dtype=np.float32)   # FS 36118 (~0.031 lin)
+        c_mid = np.array([0.285, 0.302, 0.324], dtype=np.float32)    # FS 36270 (~0.066 lin)
+        c_mark = np.array([0.068, 0.075, 0.088], dtype=np.float32)   # Crisp low-vis charcoal stencil
 
     # 1. Authentic F-16C Two-Tone Camouflage Mask (softly feathered spray edge)
-    # Dark FS 36118 covers dorsal spine, upper wings, upper stabilators, and aft turtledeck;
-    # Lighter FS 36270 wraps around the forebody LERX sides & nose shoulder.
-    dist_cl = np.abs(vv - 0.5)  # 0 at centerline, 0.5 at wingtip
-    camo_wave = 0.025 * np.sin(uu * 18.0) + 0.015 * np.cos(vv * 24.0)
-    # Darker across upper fuselage back of cockpit (U < 0.72) and across wings (|X| > 1.25 -> dist_cl > 0.13)
-    in_dark_spine = (uu < 0.74 + camo_wave) & (dist_cl < 0.095 + 0.015 * np.sin(uu * 14.0))
-    in_dark_wing = (uu < 0.58 - 0.55 * np.maximum(dist_cl - 0.12, 0.0) + camo_wave) & (dist_cl > 0.125)
-    in_dark_tail = (uu < 0.19 + camo_wave)
+    dist_cl = np.abs(vv - 0.5)
+    camo_wave = 0.018 * np.sin(uu * 16.0) + 0.012 * np.cos(vv * 22.0)
+    in_dark_spine = (uu < 0.77 + camo_wave) & (dist_cl < 0.095 + 0.012 * np.sin(uu * 12.0))
+    in_dark_wing = (uu < 0.60 - 0.45 * np.maximum(dist_cl - 0.12, 0.0) + camo_wave) & (dist_cl > 0.115)
+    in_dark_tail = (uu < 0.22 + camo_wave)
     mask_raw = (in_dark_spine | in_dark_wing | in_dark_tail).astype(np.float32)
-    # Softly feather spray demarcation (8-pixel smooth pass)
-    for _ in range(6):
+    for _ in range(10):
         mask_raw = 0.25 * (
-            np.roll(mask_raw, 2, 0) + np.roll(mask_raw, -2, 0) + np.roll(mask_raw, 2, 1) + np.roll(mask_raw, -2, 1)
+            np.roll(mask_raw, 3, 0) + np.roll(mask_raw, -3, 0) + np.roll(mask_raw, 3, 1) + np.roll(mask_raw, -3, 1)
         )
 
     albedo = np.zeros((size, size, 4), dtype=np.float32)
@@ -160,148 +174,191 @@ def _build_airframe_top_maps(
     for c in range(3):
         albedo[..., c] = c_mid[c] * (1.0 - mask_raw) + c_dark[c] * mask_raw
 
-    # 2. Per-Panel Tonal Modulation & Crisp Aircraft Panel-Seam / Rivet Heightfield
+    # 2. Smooth Isotropic Paint Mottling & Touch-Up Variation (NO horizontal streaks!)
+    mottle_macro = _smooth_noise_2d(rng, size, grid=14)
+    mottle_med = _smooth_noise_2d(rng, size, grid=40)
+    paint_var = np.clip(0.055 * mottle_macro + 0.030 * mottle_med, -0.09, 0.09)
+    albedo[..., :3] *= (1.0 + paint_var[..., None])
+
     h_field = np.zeros((size, size), dtype=np.float32)
-    rough = np.full((size, size), 0.44, dtype=np.float32)
+    rough = np.full((size, size), 0.60, dtype=np.float32) - 0.055 * mottle_macro + 0.035 * mottle_med
 
-    # Irregular real-world aerospace skin panel grid (longitudinal frames + spanwise ribs)
-    u_lines = [int(size * p) for p in np.linspace(0.06, 0.92, 24)]
-    v_lines = [int(size * p) for p in np.linspace(0.04, 0.96, 20)]
+    # 3. Authentic Staggered F-16C Structural Panel Layout (non-uniform stations, NOT checkerboard!)
+    def _seam_u(u_pos: float, v0: float, v1: float, depth: float = 0.20, shade: float = 0.90) -> None:
+        ix = max(0, min(size - 2, int(u_pos * size)))
+        y0, y1 = max(0, int(v0 * size)), min(size, int(v1 * size))
+        h_field[y0:y1, ix : ix + 2] -= depth
+        albedo[y0:y1, max(0, ix - 1) : min(size, ix + 3), :3] *= shade
+        rough[y0:y1, max(0, ix - 1) : min(size, ix + 3)] += 0.07
 
-    # Shift each individual panel's albedo slightly (+/- 6%) and roughness (+/- 0.07)
-    for i in range(len(v_lines) - 1):
-        for j in range(len(u_lines) - 1):
-            tone_shift = float(rng.uniform(-0.055, 0.055))
-            r_shift = float(rng.uniform(-0.065, 0.075))
-            vs, ve = v_lines[i], v_lines[i + 1]
-            us, ue = u_lines[j], u_lines[j + 1]
-            albedo[vs:ve, us:ue, :3] *= (1.0 + tone_shift)
-            rough[vs:ve, us:ue] += r_shift
+    def _seam_v(v_pos: float, u0: float, u1: float, depth: float = 0.18, shade: float = 0.91) -> None:
+        iy = max(0, min(size - 2, int(v_pos * size)))
+        x0, x1 = max(0, int(u0 * size)), min(size, int(u1 * size))
+        h_field[iy : iy + 2, x0:x1] -= depth
+        albedo[max(0, iy - 1) : min(size, iy + 3), x0:x1, :3] *= shade
+        rough[max(0, iy - 1) : min(size, iy + 3), x0:x1] += 0.06
 
-    # Subtle airflow weathering & grime streaks trailing aft (-U direction)
-    streak_seed = rng.normal(0.0, 1.0, size=(size, 64)).astype(np.float32)
-    streak_map = np.repeat(streak_seed, size // 64, axis=1)
-    # Blur heavily along U (airflow axis) and lightly across V
-    for _ in range(5):
-        streak_map = 0.4 * streak_map + 0.3 * np.roll(streak_map, 8, 1) + 0.3 * np.roll(streak_map, -8, 1)
-    streak_dark = np.clip(streak_map * 0.06, -0.04, 0.06)
-    albedo[..., :3] *= (1.0 - streak_dark[..., None])
-    rough += streak_dark * 1.4
+    def _hatch(u0: float, u1: float, v0: float, v1: float, tone: float = 1.04) -> None:
+        x0, x1 = max(0, int(u0 * size)), min(size, int(u1 * size))
+        y0, y1 = max(0, int(v0 * size)), min(size, int(v1 * size))
+        albedo[y0:y1, x0:x1, :3] *= tone
+        _seam_u(u0, v0, v1, 0.19, 0.87)
+        _seam_u(u1, v0, v1, 0.19, 0.87)
+        _seam_v(v0, u0, u1, 0.19, 0.87)
+        _seam_v(v1, u0, u1, 0.19, 0.87)
 
-    # Engraved panel seam lines + subtle dark grime wash inside seams + flush rivets
-    for ul in u_lines:
-        h_field[:, ul : ul + 2] -= 0.42
-        albedo[:, max(0, ul - 1) : min(size, ul + 3), :3] *= 0.78
-        rough[:, max(0, ul - 1) : min(size, ul + 3)] += 0.14
-        # Rivet dots adjacent to panel line
-        for rv in range(8, size - 8, 12):
-            h_field[rv : rv + 2, max(0, ul - 5) : max(0, ul - 3)] -= 0.18
-            h_field[rv : rv + 2, min(size - 2, ul + 4) : min(size, ul + 6)] -= 0.18
-    for vl in v_lines:
-        h_field[vl : vl + 2, :] -= 0.38
-        albedo[max(0, vl - 1) : min(size, vl + 3), :, :3] *= 0.80
-        rough[max(0, vl - 1) : min(size, vl + 3), :] += 0.12
-        for ru in range(8, size - 8, 12):
-            h_field[max(0, vl - 5) : max(0, vl - 3), ru : ru + 2] -= 0.18
-            h_field[min(size - 2, vl + 4) : min(size, vl + 6), ru : ru + 2] -= 0.18
+    # Fuselage frame bulkheads (authentic irregular spacing, centerline only!)
+    for uf in (0.09, 0.145, 0.215, 0.295, 0.365, 0.445, 0.515, 0.580, 0.640, 0.710, 0.785, 0.845):
+        _seam_u(uf, 0.36, 0.64, depth=0.17, shade=0.91)
+    # Fuselage shoulder / LERX longitudinal chine seams
+    for vs in (0.375, 0.425, 0.575, 0.625):
+        _seam_v(vs, 0.11, 0.74, depth=0.15, shade=0.92)
+    # Subtle dorsal avionics access panels & fuel cell hatches (slightly staggered tonal patches)
+    for hatch_args in [
+        (0.530, 0.575, 0.470, 0.530, 0.94),  # UARRSI refueling surround
+        (0.455, 0.505, 0.440, 0.495, 1.05),
+        (0.390, 0.440, 0.505, 0.560, 0.95),
+        (0.305, 0.355, 0.450, 0.550, 1.04),
+        (0.225, 0.285, 0.460, 0.540, 0.96),
+        (0.650, 0.695, 0.395, 0.435, 0.93),  # Gun bay door port LERX
+        (0.650, 0.695, 0.565, 0.605, 1.04),
+    ]:
+        _hatch(*hatch_args)
 
-    # 3. Authentic Tactical Markings & Service Weathering
-    # 3a. M61A1 20mm Vulcan Cannon Gun-Gas Soot Plume on Port LERX (Y ~ 2.90 -> U=0.693, X ~ -0.85 -> V=0.41)
+    # Wing spar & rib panel seams (symmetric Port & Starboard, angled along 40-deg sweep!)
+    for sgn in (-1.0, 1.0):
+        for v_rib in (0.145, 0.215, 0.295, 0.365):
+            vv_r = 0.5 + sgn * v_rib
+            _seam_v(vv_r, 0.25, 0.52, depth=0.14, shade=0.92)
+        # Flaperon & LEF spanwise hinge seams drawn following real wing sweep
+        for s_frac in (0.20, 0.54, 0.75):
+            for k in range(0, 620, 2):
+                ax = 1.28 + (k / 620.0) * 3.35
+                y_le = 1.750 - ax * np.tan(np.radians(40.0))
+                chord = 3.751 + ((ax - 1.250) / (4.675 - 1.250)) * (1.120 - 3.751)
+                y_pt = y_le - s_frac * chord
+                uu_p = (y_pt + 7.515) / 15.030
+                vv_p = (sgn * ax + 4.725) / 9.450
+                ix, iy = int(uu_p * size), int(vv_p * size)
+                if 1 <= ix < size - 2 and 1 <= iy < size - 2:
+                    h_field[iy - 1 : iy + 1, ix : ix + 2] -= 0.20
+                    albedo[iy - 1 : iy + 1, ix : ix + 2, :3] *= 0.87
+
+    # 4. Authentic Tactical Markings & Service Weathering
+    # 4a. M61A1 20mm Vulcan Cannon Gun-Gas Soot Plume on Port LERX
     u_gun, v_gun = 0.695, 0.412
     du_g = u_gun - uu
     dv_g = vv - v_gun
-    gun_soot = np.exp(-((du_g - 0.035) ** 2) / 0.0018 - (dv_g ** 2) / 0.00018) * (du_g > -0.005)
-    albedo[..., :3] *= (1.0 - 0.55 * gun_soot[..., None])
-    rough += 0.25 * gun_soot
+    gun_soot = np.exp(-((du_g - 0.032) ** 2) / 0.0016 - (dv_g ** 2) / 0.00018) * (du_g > -0.004)
+    albedo[..., :3] *= (1.0 - 0.58 * gun_soot[..., None])
+    rough += 0.20 * gun_soot
 
-    # 3b. UARRSI Aerial Refueling Slipway Guide Lines behind cockpit (Y ~ 0.90 -> U=0.56, V=0.50)
-    u_ref = int(size * 0.555)
+    # 4b. UARRSI Aerial Refueling Slipway Guide Lines behind cockpit
+    u_ref = int(size * 0.556)
     v_cl = size // 2
     albedo[v_cl - 22 : v_cl + 22, u_ref - 4 : u_ref + 4, :3] = c_mark
     albedo[v_cl - 22 : v_cl - 16, u_ref - 85 : u_ref + 25, :3] = c_mark
     albedo[v_cl + 16 : v_cl + 22, u_ref - 85 : u_ref + 25, :3] = c_mark
 
-    # 3c. Wing Root Tactical Walkway / "NO STEP" Stencil Lines (Port & Starboard)
+    # 4c. Wing Root Tactical Walkway / "NO STEP" Borders (Port & Starboard)
     for sgn in (-1, 1):
         v_in = int(size * (0.50 + sgn * 0.145))
-        v_out = int(size * (0.50 + sgn * 0.245))
+        v_out = int(size * (0.50 + sgn * 0.235))
         vs, ve = min(v_in, v_out), max(v_in, v_out)
-        u_s, u_e = int(size * 0.34), int(size * 0.51)
-        # Perimeter dashed box
+        u_s, u_e = int(size * 0.35), int(size * 0.50)
         albedo[vs : vs + 4, u_s:u_e, :3] = c_mark
         albedo[ve - 4 : ve, u_s:u_e, :3] = c_mark
         albedo[vs:ve, u_s : u_s + 4, :3] = c_mark
         albedo[vs:ve, u_e - 4 : u_e, :3] = c_mark
 
-    # 3d. Low-Vis USAF Star-and-Bar National Insignia on Port Upper Wing (X=-2.85 -> V=0.198, Y=-1.35 -> U=0.410)
-    _draw_usaf_star_bar(albedo, cx=int(size * 0.410), cy=int(size * 0.205), radius=int(size * 0.026), color=tuple(c_mark))
+    # 4d. Low-Vis USAF Star-and-Bar on Port Upper Wing (bars spanwise, star points forward!)
+    _draw_usaf_star_bar(albedo, cx=int(size * 0.408), cy=int(size * 0.218), radius=int(size * 0.025), color=tuple(c_mark))
 
-    # Fine satin lacquer micro-grain
-    micro = rng.normal(0.0, 0.015, size=(size, size)).astype(np.float32)
-    h_field += micro
-
-    # Build Roughness RGBA image (G channel drives glTF roughness cleanly)
-    rough_clamped = np.clip(rough, 0.30, 0.78)
+    # Very subtle low-amplitude paint stipple (keeps PNG compact & avoids aliasing shimmer)
+    rough_clamped = np.clip(rough, 0.48, 0.78)
     rough_rgba = np.ones((size, size, 4), dtype=np.float32)
     rough_rgba[..., 0] = rough_clamped
     rough_rgba[..., 1] = rough_clamped
     rough_rgba[..., 2] = rough_clamped
 
-    normal_rgba = heightfield_to_normal_rgba(h_field, strength=2.6)
+    normal_rgba = heightfield_to_normal_rgba(h_field, strength=1.25)
     return np.clip(albedo, 0.0, 1.0), rough_rgba, normal_rgba
 
 
 def _build_tail_side_maps(variant: str = "USAF_BLOCK50", size: int = 1024) -> tuple[np.ndarray, np.ndarray]:
     """
-    1024x1024 Vertical Stabilizer side-projected livery & normal map:
-      - Authentic USAF 35th FW ("WW" Misawa Wild Weasel Block 50) upper fin stripe
-      - Crisp low-vis "WW" squadron code & "AF 91-352" tail serial
-      - Riveted rudder hinge & vertical fin structural panel lines
-    UV convention: U = (Y + 7.515)/15.030, V = (Z - 0.50)/4.60.
+    1024x1024 Split-Side Vertical Stabilizer livery & normal map:
+      - Upper half (v in [0.52..0.98]): Starboard (+X), u = (Y + 7.515) / 5.00
+      - Lower half (v in [0.02..0.48]): Port (-X), reversed u so text reads L->R on BOTH sides!
+      - Authentic 35th FW ("WW" Misawa Wild Weasel Block 50) yellow-bordered black fin flash
+      - Crisp low-vis "WW" squadron code & "AF 91-352" tail serial inside fin trapezoid
     """
     rng = np.random.default_rng(1605)
     v_up = variant.upper()
     if v_up == "HAVE_GLASS_V":
-        base = np.array([0.064, 0.068, 0.074], dtype=np.float32)
+        base = np.array([0.095, 0.102, 0.112], dtype=np.float32)
         stripe = np.array([0.032, 0.035, 0.040], dtype=np.float32)
-        accent = np.array([0.62, 0.48, 0.08], dtype=np.float32)
-        ink = np.array([0.022, 0.024, 0.028], dtype=np.float32)
+        accent = np.array([0.74, 0.56, 0.08], dtype=np.float32)
+        ink = np.array([0.024, 0.027, 0.032], dtype=np.float32)
     elif v_up == "AGGRESSOR":
-        base = np.array([0.095, 0.145, 0.210], dtype=np.float32)
+        base = np.array([0.110, 0.165, 0.240], dtype=np.float32)
         stripe = np.array([0.035, 0.045, 0.062], dtype=np.float32)
-        accent = np.array([0.78, 0.22, 0.12], dtype=np.float32)
+        accent = np.array([0.82, 0.22, 0.12], dtype=np.float32)
         ink = np.array([0.025, 0.030, 0.038], dtype=np.float32)
     else:
-        base = np.array([0.118, 0.130, 0.146], dtype=np.float32)
-        stripe = np.array([0.038, 0.042, 0.050], dtype=np.float32)
-        accent = np.array([0.72, 0.54, 0.06], dtype=np.float32)  # Authentic Misawa yellow fin band border
-        ink = np.array([0.032, 0.036, 0.042], dtype=np.float32)
+        base = np.array([0.235, 0.252, 0.275], dtype=np.float32)     # Matches FS 36118/36270 (~0.045 lin)
+        stripe = np.array([0.065, 0.072, 0.082], dtype=np.float32)
+        accent = np.array([0.84, 0.64, 0.08], dtype=np.float32)
+        ink = np.array([0.032, 0.036, 0.044], dtype=np.float32)
 
     albedo = np.ones((size, size, 4), dtype=np.float32)
     albedo[..., :3] = base
-    h_field = rng.normal(0.0, 0.015, size=(size, size)).astype(np.float32)
+    mottle = _smooth_noise_2d(rng, size, grid=24)
+    albedo[..., :3] *= (1.0 + np.clip(0.045 * mottle, -0.06, 0.06))[..., None]
+    h_field = np.zeros((size, size), dtype=np.float32)
 
-    # Panel lines across vertical fin
-    for pos in range(64, size, 96):
-        h_field[pos : pos + 2, :] -= 0.36
-        h_field[:, pos : pos + 2] -= 0.36
-        albedo[pos : pos + 2, :, :3] *= 0.82
-        albedo[:, pos : pos + 2, :3] *= 0.82
+    # Draw BOTH Port (is_port=True -> v in [0.02, 0.48]) and Starboard (v in [0.52, 0.98])
+    for is_port, v_base in ((True, 0.02), (False, 0.52)):
+        v_span = 0.46
+        v_px0, v_px1 = int(v_base * size), int((v_base + v_span) * size)
 
-    # Upper tail fin squadron flash band (Z ~ 4.45 - 4.78 m -> V ~ 0.86 - 0.93)
-    v_b0, v_b1 = int(size * 0.855), int(size * 0.925)
-    albedo[v_b0:v_b1, :, :3] = stripe
-    albedo[v_b0 - 8 : v_b0, :, :3] = accent
-    albedo[v_b1 : v_b1 + 8, :, :3] = accent
+        def _vy(z_m: float) -> int:
+            vt = max(0.0, min(1.0, (z_m - 2.10) / 3.05))
+            return int((v_base + v_span * vt) * size)
 
-    # Squadron Code "WW" (Wild Weasel) & Serial "AF 91-352" on mid-fin
-    # Fin sits at Y in [-6.35, -3.12] -> U in [0.078, 0.292], Z in [2.2, 5.09] -> V in [0.37, 1.00]
-    _draw_text(albedo, "WW", x0=int(size * 0.132), y0=int(size * 0.650), scale=9, color=tuple(ink))
-    _draw_text(albedo, "AF 91-352", x0=int(size * 0.118), y0=int(size * 0.585), scale=3, color=tuple(ink))
+        def _ux(y_m: float) -> int:
+            ut = max(0.0, min(1.0, (y_m - (-7.515)) / 5.00))
+            return int(((1.0 - ut) if is_port else ut) * size)
 
-    # Subtle vertical weathering streaks
-    albedo[..., :3] *= (1.0 - np.clip(rng.normal(0.0, 0.02, size=(1, size, 1)), -0.02, 0.03))
-    return np.clip(albedo, 0.0, 1.0), heightfield_to_normal_rgba(h_field, strength=2.2)
+        # Panel lines & subtle tonal bands
+        for z_line in (2.55, 3.05, 3.55, 4.05, 4.48):
+            py = _vy(z_line)
+            h_field[max(0, py) : min(size, py + 2), :] -= 0.16
+            albedo[max(0, py) : min(size, py + 2), :, :3] *= 0.90
+        for y_line in (-6.25, -5.65, -5.05, -4.45):
+            px = _ux(y_line)
+            h_field[v_px0:v_px1, max(0, px) : min(size, px + 2)] -= 0.16
+            albedo[v_px0:v_px1, max(0, px) : min(size, px + 2), :3] *= 0.90
+
+        # Upper Misawa 35th FW fin flash band (Z in [4.54, 4.86] m)
+        vb0, vb1 = _vy(4.54), _vy(4.86)
+        albedo[vb0:vb1, :, :3] = stripe
+        albedo[vb0 - 4 : vb0, :, :3] = accent
+        albedo[vb1 : vb1 + 4, :, :3] = accent
+
+        # Crisp centered "WW" & "AF 91-352" reading LEFT->RIGHT identically on BOTH sides!
+        # At Z = 3.65..4.15, fin spans Y = [-6.35..-5.20]; at Z = 3.05..3.45, Y = [-6.05..-4.55]
+        ww_w = 2 * 6 * 9  # 108 px (~0.53 m)
+        ww_cx = (_ux(-5.78) + _ux(-5.65)) // 2
+        ww_y0 = _vy(3.72)
+        _draw_text(albedo, "WW", x0=ww_cx - ww_w // 2, y0=ww_y0, scale=9, color=tuple(ink))
+
+        ser_w = 9 * 6 * 3  # 162 px (~0.79 m)
+        ser_cx = _ux(-5.30)
+        ser_y0 = _vy(3.26)
+        _draw_text(albedo, "AF 91-352", x0=ser_cx - ser_w // 2, y0=ser_y0, scale=3, color=tuple(ink))
+
+    return np.clip(albedo, 0.0, 1.0), heightfield_to_normal_rgba(h_field, strength=1.2)
 
 
 def _make_hud_symbology_rgba(size: int = 1024) -> np.ndarray:
@@ -440,6 +497,48 @@ def _make_cockpit_mfd_atlas(size: int = 1024) -> np.ndarray:
     return img
 
 
+def _make_nozzle_ceramic_albedo(w: int = 256, h: int = 256) -> np.ndarray:
+    """Heat-sooted GE F110 ceramic stave gradient: dark carbon near flameholder -> dusty warm grey at exit."""
+    rng = np.random.default_rng(1611)
+    u = np.linspace(0.0, 1.0, w, dtype=np.float32)
+    v = np.linspace(0.0, 1.0, h, dtype=np.float32)
+    uu, vv = np.meshgrid(u, v)
+    soot = 0.55 + 0.45 * (0.5 * np.sin(np.pi * np.clip(uu * 0.92 + 0.05, 0.0, 1.0)) + 0.5 * np.sin(np.pi * np.clip(vv * 0.92 + 0.05, 0.0, 1.0)))
+    streak = _smooth_noise_2d(rng, w, grid=24) * 0.08
+    val = np.clip(0.32 * soot + streak, 0.10, 0.46)
+    img = np.ones((h, w, 4), dtype=np.float32)
+    img[..., 0] = val * 1.05
+    img[..., 1] = val * 0.97
+    img[..., 2] = val * 0.87
+    return img
+
+
+def _make_backup_gauges_atlas(size: int = 256) -> np.ndarray:
+    """Crisp circular analog backup instruments: artificial horizon (ADI), altimeter, airspeed."""
+    img = np.zeros((size, size, 4), dtype=np.float32)
+    img[..., 3] = 1.0
+    img[..., :3] = [0.025, 0.028, 0.032]
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    cx, cy = size * 0.5, size * 0.5
+    dx, dy = xx - cx, yy - cy
+    rr = np.sqrt(dx * dx + dy * dy)
+    # ADI sky/ground ball + white horizon line + degree ticks + aircraft W-symbol
+    inside = rr <= size * 0.44
+    img[inside & (dy >= 0), :3] = [0.10, 0.34, 0.62]
+    img[inside & (dy < 0), :3] = [0.34, 0.20, 0.09]
+    img[inside & (np.abs(dy) < 3.0), :3] = [0.92, 0.94, 0.95]
+    img[inside & (np.abs(dy) < 2.5) & (np.abs(dx) < size * 0.22), :3] = [0.98, 0.72, 0.08]
+    ring = (rr >= size * 0.42) & (rr <= size * 0.48)
+    img[ring, :3] = [0.58, 0.60, 0.64]
+    for ang_deg in range(0, 360, 30):
+        ar = np.radians(ang_deg)
+        nx, ny = np.cos(ar), np.sin(ar)
+        proj = dx * nx + dy * ny
+        perp = np.abs(-dx * ny + dy * nx)
+        img[(proj >= size * 0.35) & (proj <= size * 0.42) & (perp < 2.0), :3] = [0.90, 0.92, 0.94]
+    return img
+
+
 def build_all_textures(variant: str = "USAF_BLOCK50") -> dict[str, bpy.types.Image]:
     """Generate and pack all high-res procedural PBR, livery, HUD, and cockpit textures."""
     top_alb, top_rgh, top_nrm = _build_airframe_top_maps(variant=variant, size=2048)
@@ -451,8 +550,10 @@ def build_all_textures(variant: str = "USAF_BLOCK50") -> dict[str, bpy.types.Ima
         "Tex_Tail_Side_Albedo": pack_numpy_image("Tex_Tail_Side_Albedo", tail_alb, colorspace="sRGB", cache_dir=CACHE_DIR),
         "Tex_Tail_Side_Normal": pack_numpy_image("Tex_Tail_Side_Normal", tail_nrm, colorspace="Non-Color", cache_dir=CACHE_DIR),
         "Tex_Nozzle_Normal": pack_numpy_image("Tex_Nozzle_Normal", _make_titanium_nozzle_normal(512), colorspace="Non-Color", cache_dir=CACHE_DIR),
+        "Tex_Nozzle_Ceramic": pack_numpy_image("Tex_Nozzle_Ceramic", _make_nozzle_ceramic_albedo(256, 256), colorspace="sRGB", cache_dir=CACHE_DIR),
         "Tex_Tire_Normal": pack_numpy_image("Tex_Tire_Normal", _make_tire_tread_normal(512), colorspace="Non-Color", cache_dir=CACHE_DIR),
         "Tex_Cockpit_MFD": pack_numpy_image("Tex_Cockpit_MFD", _make_cockpit_mfd_atlas(1024), colorspace="sRGB", cache_dir=CACHE_DIR),
         "Tex_Cockpit_DED": pack_numpy_image("Tex_Cockpit_DED", _make_ded_amber_atlas(512, 256), colorspace="sRGB", cache_dir=CACHE_DIR),
+        "Tex_Backup_Gauges": pack_numpy_image("Tex_Backup_Gauges", _make_backup_gauges_atlas(256), colorspace="sRGB", cache_dir=CACHE_DIR),
         "Tex_HUD_Symbology": pack_numpy_image("Tex_HUD_Symbology", _make_hud_symbology_rgba(1024), colorspace="sRGB", cache_dir=CACHE_DIR),
     }

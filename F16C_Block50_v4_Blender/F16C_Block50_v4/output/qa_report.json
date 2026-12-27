@@ -1,8 +1,8 @@
 {
   "asset": "F16C_Block50",
   "variant": "USAF_BLOCK50",
-  "mesh_objects": 530,
-  "triangles": 31198,
+  "mesh_objects": 604,
+  "triangles": 47304,
   "cycles_backend": "OPTIX",
   "world_bounds": {
     "length_m": 15.03,
@@ -27,8 +27,8 @@
     "key_parts": {
       "F16_Canopy_Bubble_Gold": {
         "x": [
-          -0.4518,
-          0.4518
+          -0.4548,
+          0.4548
         ],
         "y": [
           1.72,
@@ -36,7 +36,7 @@
         ],
         "z": [
           1.9437,
-          2.6754
+          2.6767
         ]
       },
       "F16_DropTank_370Gal_R": {
@@ -111,7 +111,7 @@
       },
       "F16_Nozzle_Petal_01": {
         "x": [
-          0.432,
+          0.44,
           0.5261
         ],
         "y": [

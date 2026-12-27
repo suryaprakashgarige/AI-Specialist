@@ -60,7 +60,7 @@ func reset_callouts() -> void:
 
 
 func update_state(aircraft_id: String, thr: float, ias: float, agl_ft: float, on_ground: bool, stall: bool, dt: float) -> void:
-	is_jet = aircraft_id == "a320"
+	is_jet = (aircraft_id == "a320" or aircraft_id == "a320neo" or aircraft_id == "f16")
 	thr01 = clampf(thr, 0.0, 1.0)
 	ias_kt = maxf(0.0, ias)
 	stall_warn = stall

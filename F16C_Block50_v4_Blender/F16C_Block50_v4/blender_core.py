@@ -73,21 +73,34 @@ def assign_aircraft_planar_uv(
     livery, camo demarcation, panel lines, USAF roundels, and tail stencils
     align pixel-accurately onto the airframe without distortion or tiling seams!
     mode='top'  : U = normalized Y (tail=0 -> nose=1), V = normalized X (-span -> +span)
-    mode='side' : U = normalized Y (tail=0 -> nose=1), V = normalized Z (belly -> fin tip)
+    mode='side' : Split-side vertical tail UV (Y in [-7.515, -2.515], Z in [2.10, 5.15])
+                  Port (-X) maps to bottom half [0..0.5] with reversed U so decals read
+                  left-to-right identically on BOTH sides; Starboard (+X) maps to [0.5..1].
     """
     uv_layer = bm.loops.layers.uv.verify()
     inv_y = 1.0 / max(y_max - y_min, 1e-6)
     inv_x = 1.0 / max(2.0 * x_span, 1e-6)
     inv_z = 1.0 / max(z_max - z_min, 1e-6)
+    inv_ty = 1.0 / 5.00
+    inv_tz = 1.0 / 3.05
     for face in bm.faces:
-        for loop in face.loops:
-            co = loop.vert.co
-            u = (co.y - y_min) * inv_y
-            if mode == "side":
-                v = (co.z - z_min) * inv_z
-            else:
+        if mode == "side":
+            # Use average X / normal X so port (-X) & starboard (+X) skins never mirror text
+            is_port = face.normal.x < -0.05 or (abs(face.normal.x) <= 0.05 and sum(l.vert.co.x for l in face.loops) < 0.0)
+            for loop in face.loops:
+                co = loop.vert.co
+                ut = max(0.0, min(1.0, (co.y - (-7.515)) * inv_ty))
+                vt = max(0.0, min(1.0, (co.z - 2.10) * inv_tz))
+                if is_port:
+                    loop[uv_layer].uv = (1.0 - ut, 0.02 + 0.46 * vt)
+                else:
+                    loop[uv_layer].uv = (ut, 0.52 + 0.46 * vt)
+        else:
+            for loop in face.loops:
+                co = loop.vert.co
+                u = (co.y - y_min) * inv_y
                 v = (co.x + x_span) * inv_x
-            loop[uv_layer].uv = (max(0.0, min(1.0, u)), max(0.0, min(1.0, v)))
+                loop[uv_layer].uv = (max(0.0, min(1.0, u)), max(0.0, min(1.0, v)))
 
 
 def finalize_bm(

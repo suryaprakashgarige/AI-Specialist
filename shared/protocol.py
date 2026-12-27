@@ -75,12 +75,12 @@ AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
         "retractable_gear": False,
         "approach_mps": 36.01,  # 70 kt
         "approach_flap_deg": 15.0,
-        "stall_mps": 25.3,      # Vs0 ~49 kt
-        "max_mps": 91.5,        # Vne ~178 kt
+        "stall_mps": 30.4,      # Vs0 ~59.1 KIAS @ 1310 kg MTOM (AFM)
+        "max_mps": 88.5,        # Vne 172 KIAS (revised DA40 NG AFM)
         "default_airport": "modern_airport_v2",
     },
     "a320": {
-        "name": "Airbus A320neo",
+        "name": "Airbus A320-200 (Legacy Baseline)",
         "jsbsim_model": "A320",
         "local_xml": True,
         "local_engine": False,
@@ -93,6 +93,39 @@ AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
         "approach_flap_deg": 30.0,
         "stall_mps": 56.0,
         "max_mps": 160.0,
+        "default_airport": "intl_hub_v1",
+    },
+    "a320neo": {
+        "name": "Airbus A320neo (LEAP-1A26 + FBW)",
+        "jsbsim_model": "A320neo",
+        "local_xml": True,
+        "local_engine": True,
+        "gear_h": 4.05,
+        "rest_agl": 2.573,
+        "num_engines": 2,
+        "rpm_scale": 32.0,
+        "retractable_gear": True,
+        "fbw": True,
+        "approach_mps": 72.02,  # 140 kt (Conf 3 / 30 deg flap)
+        "approach_flap_deg": 30.0,
+        "stall_mps": 56.0,
+        "max_mps": 180.0,       # Vmo 350 KIAS
+        "default_airport": "intl_hub_v1",
+    },
+    "f16": {
+        "name": "Lockheed Martin F-16C Block 50",
+        "jsbsim_model": "f16",
+        "local_xml": False,
+        "local_engine": False,
+        "gear_h": 0.0,          # GLB tires sit directly at Y = 0.000 m
+        "rest_agl": 1.6606,     # Verified JSBSim f16 settled CG height AGL
+        "num_engines": 1,
+        "rpm_scale": 32.0,
+        "retractable_gear": True,
+        "approach_mps": 79.74,  # 155 kt final approach (NASA TP-1538)
+        "approach_flap_deg": 0.0,
+        "stall_mps": 62.0,      # ~120 kt clean
+        "max_mps": 340.0,       # ~660 kt SL / Mach 1.0+
         "default_airport": "intl_hub_v1",
     },
 }
@@ -212,6 +245,7 @@ class ControlFrame:
         c = self.clamped()
         return {
             "type": "controls",
+            "source": c.source,
             "epoch": c.epoch,
             "throttle01": c.throttle,
             "pitchCmd": c.pitch,
@@ -222,7 +256,10 @@ class ControlFrame:
             "rightBrake": c.right_brake,
             "flapDeg": c.flap_cmd,
             "gearTarget": c.gear_cmd,
+            "clutch": c.clutch,
+            "override_flag": c.override_flag,
             "sas": c.sas_enabled,
+            "timestamp": c.timestamp,
         }
 
     @classmethod
