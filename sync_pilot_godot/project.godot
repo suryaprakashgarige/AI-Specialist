@@ -16,6 +16,14 @@ window/size/viewport_width=1440
 window/size/viewport_height=810
 window/stretch/mode="canvas_items"
 
+[physics]
+
+common/physics_ticks_per_second=120
+
+[autoload]
+
+FixedShots="*res://scripts/fixed_shots.gd"
+
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2

@@ -1,0 +1,16 @@
+{
+  "name": "A320 Wind Shear Hub Approach",
+  "aircraft": "a320",
+  "airport": "intl_hub_v1",
+  "spawn": "approach",
+  "lighting": 1,
+  "weather": {
+    "preset": "windshear",
+    "windSpeedMps": 8.0,
+    "windDirDeg": 15.0,
+    "gustMps": 4.0,
+    "turbulence01": 0.55,
+    "windShear01": 0.9
+  },
+  "fault": "none"
+}

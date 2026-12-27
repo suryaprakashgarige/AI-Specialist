@@ -1,22 +1,127 @@
 // Exact coordinates derived from Modern_Airport_v2/specs.json
 // Blender Z-up (x, y, z) -> glTF / Three.js Y-up (x, z, -y)
 
-export const AIRPORT_URL = '/assets/Modern_Airport_v2.glb';
+export const AIRPORTS = {
+  modern_airport_v2: {
+    id: 'modern_airport_v2',
+    name: 'Modern Airport v2 (960 m)',
+    url: '/assets/Modern_Airport_v2.glb',
+    runwayLengthM: 960,
+    runwayTopY: 0.105,
+    fogNear: 900,
+    fogFar: 3800,
+    spawns: {
+      runway09: {
+        label: 'Runway 09',
+        x: -410,
+        groundY: 0.105,
+        z: 210,
+        headingDeg: 90,
+        speedMps: 0,
+        airborne: false,
+      },
+      runway27: {
+        label: 'Runway 27',
+        x: 410,
+        groundY: 0.105,
+        z: 210,
+        headingDeg: 270,
+        speedMps: 0,
+        airborne: false,
+      },
+      gate3: {
+        label: 'Gate 3 (Apron)',
+        x: 0,
+        groundY: 0.052,
+        z: 28,
+        headingDeg: 0,
+        speedMps: 0,
+        airborne: false,
+      },
+      approach: {
+        label: 'Final Approach (09)',
+        x: -1570,
+        groundY: 0.105,
+        altOffset: 65,
+        z: 210,
+        headingDeg: 90,
+        speedMps: 36.01,
+        airborne: true,
+      },
+    },
+  },
+  intl_hub_v1: {
+    id: 'intl_hub_v1',
+    name: 'Intl Hub v1 (3000 m)',
+    url: '/assets/Intl_Hub_v1.glb',
+    runwayLengthM: 3000,
+    runwayTopY: 0.105,
+    fogNear: 1200,
+    fogFar: 11500,
+    spawns: {
+      runway09: {
+        label: 'Runway 09',
+        x: -1430,
+        groundY: 0.105,
+        z: 240,
+        headingDeg: 90,
+        speedMps: 0,
+        airborne: false,
+      },
+      runway27: {
+        label: 'Runway 27',
+        x: 1430,
+        groundY: 0.105,
+        z: 240,
+        headingDeg: 270,
+        speedMps: 0,
+        airborne: false,
+      },
+      gate3: {
+        label: 'Gate 3 (Apron)',
+        x: 0,
+        groundY: 0.052,
+        z: 28,
+        headingDeg: 0,
+        speedMps: 0,
+        airborne: false,
+      },
+      approach: {
+        label: 'Final Approach (09)',
+        x: -2460,
+        groundY: 0.105,
+        altOffset: 65,
+        z: 240,
+        headingDeg: 90,
+        speedMps: 72.02,
+        airborne: true,
+      },
+    },
+  },
+};
+
+export function getSpawnsForAirport(airportKey) {
+  return (AIRPORTS[airportKey] || AIRPORTS.modern_airport_v2).spawns;
+}
+
+export const AIRPORT_URL = AIRPORTS.modern_airport_v2.url;
 
 export const AIRCRAFT_SPECS = {
   da40: {
     id: 'da40',
     name: 'Diamond DA40 NG',
     url: '/assets/DA40NG_Trainer_v4.glb',
+    defaultAirport: 'modern_airport_v2',
     gearHeightM: 1.02,
+    restAglM: 0.9044,
     cockpitOffset: [ -0.28, 0.62, -0.15 ], // local (x, y, z) in aircraft frame (-Z forward)
     chaseDist: 14,
     chaseHeight: 4.5,
     approachMps: 36.01,
     approachFlapDeg: 15,
     cruiseSpeedMps: 68, // ~132 kt
-    stallSpeedMps: 27,  // ~52 kt
-    maxSpeedMps: 85,    // ~165 kt
+    stallSpeedMps: 25.3, // ~49 kt (matches shared/protocol.py)
+    maxSpeedMps: 91.5,   // ~178 kt (matches shared/protocol.py)
     accelMps2: 5.5,
     climbRateGain: 0.35,
     hasRetractableGear: false,
@@ -27,7 +132,9 @@ export const AIRCRAFT_SPECS = {
     id: 'a320',
     name: 'Airbus A320neo',
     url: '/assets/Airbus_A320neo_v2.glb',
+    defaultAirport: 'intl_hub_v1',
     gearHeightM: 4.05,
+    restAglM: 2.573,
     cockpitOffset: [ -0.52, 0.98, -16.1 ],
     chaseDist: 52,
     chaseHeight: 14,
@@ -41,49 +148,6 @@ export const AIRCRAFT_SPECS = {
     hasRetractableGear: true,
     maxRpm: 3200,
     idleRpm: 500,
-  },
-};
-
-// In Three.js Y-up:
-// Runway 09->27 lies along X axis at Blender Y = -210 -> Three.js Z = +210
-// runway_top = 0.105 m, apron_top = 0.052 m
-export const SPAWNS = {
-  runway09: {
-    label: 'Runway 09',
-    x: -410,
-    groundY: 0.105,
-    z: 210,
-    headingDeg: 90, // East (+X)
-    speedMps: 0,
-    airborne: false,
-  },
-  runway27: {
-    label: 'Runway 27',
-    x: 410,
-    groundY: 0.105,
-    z: 210,
-    headingDeg: 270, // West (-X)
-    speedMps: 0,
-    airborne: false,
-  },
-  gate3: {
-    label: 'Gate 3 (Apron)',
-    x: 0,
-    groundY: 0.052,
-    z: 28, // Blender Y ~ -28 -> Three.js Z = +28
-    headingDeg: 0, // Facing North / terminal (-Z)
-    speedMps: 0,
-    airborne: false,
-  },
-  approach: {
-    label: 'Final Approach (09)',
-    x: -1570,
-    groundY: 0.105,
-    altOffset: 65,
-    z: 210,
-    headingDeg: 90,
-    speedMps: 36.01,
-    airborne: true,
   },
 };
 

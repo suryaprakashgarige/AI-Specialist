@@ -111,9 +111,16 @@ def main() -> int:
     run_dir = Path(args.run_dir)
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
     model_path = run_dir / "best_model.zip"
+    vecnorm_path = run_dir / "best_vecnorm.pkl"
     if not model_path.exists():
         model_path = run_dir / "final_model.zip"
-    vecnorm_path = run_dir / "vecnorm.pkl"
+        vecnorm_path = run_dir / "vecnorm.pkl"
+    elif not vecnorm_path.exists():
+        vecnorm_path = run_dir / "vecnorm.pkl"
+        print(
+            f"[WARN] {run_dir.name}: best_vecnorm.pkl missing; falling back to final vecnorm.pkl "
+            f"(obs_rms may differ from best_model.zip)."
+        )
 
     base = _evaluate(meta["aircraft"], meta["task"], args.episodes, meta["max_steps"], args.crosswind, args.seed, None, None)
     trained = _evaluate(meta["aircraft"], meta["task"], args.episodes, meta["max_steps"], args.crosswind, args.seed, model_path, vecnorm_path)

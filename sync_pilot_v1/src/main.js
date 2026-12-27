@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { AIRPORT_URL, AIRCRAFT_SPECS, SPAWNS, LIGHTING_PRESETS } from './specs.js';
+import { AIRPORTS, AIRCRAFT_SPECS, LIGHTING_PRESETS, getSpawnsForAirport } from './specs.js';
 import { loadAircraftRig } from './aircraftRig.js';
 import { FlightModel } from './flightModel.js';
 import { CameraRig } from './cameras.js';
@@ -23,7 +23,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 8000);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 20000);
 const cameraRig = new CameraRig(camera, renderer.domElement);
 const flightModel = new FlightModel();
 const jsbsim = new JSBSimClient();
@@ -33,7 +33,7 @@ jsbsim.onStatusChange = (connected) => {
   if (connected) {
     physicsStatusEl.textContent = 'JSBSim 6-DOF';
     physicsStatusEl.className = 'phys-pill jsbsim';
-    jsbsim.sendAircraft(activeSpec.id, buildSpawnPayload(activeSpawnKey, activeSpec));
+    jsbsim.sendAircraft(activeSpec.id, buildSpawnPayload(activeSpawnKey, activeSpec), activeAirportKey);
   } else {
     physicsStatusEl.textContent = 'Local Physics';
     physicsStatusEl.className = 'phys-pill local';
@@ -59,7 +59,7 @@ sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
 // Gradient sky dome
-const skyGeo = new THREE.SphereGeometry(5200, 32, 16);
+const skyGeo = new THREE.SphereGeometry(16000, 32, 16);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
@@ -90,12 +90,16 @@ const skyDome = new THREE.Mesh(skyGeo, skyMat);
 scene.add(skyDome);
 
 let currentLightingKey = 'daylight';
+let activeAirportKey = 'modern_airport_v2';
 function applyLighting(key) {
   currentLightingKey = key;
   const p = LIGHTING_PRESETS[key];
+  const airport = AIRPORTS[activeAirportKey] || AIRPORTS.modern_airport_v2;
+  const fogNear = airport.fogNear ?? p.fogNear;
+  const fogFar = airport.fogFar ?? p.fogFar;
   skyMat.uniforms.topColor.value.setHex(p.skyTop);
   skyMat.uniforms.horizonColor.value.setHex(p.skyHorizon);
-  scene.fog = new THREE.Fog(p.fogColor, p.fogNear, p.fogFar);
+  scene.fog = new THREE.Fog(p.fogColor, fogNear, fogFar);
   sunLight.color.setHex(p.sunColor);
   sunLight.intensity = p.sunIntensity;
   sunLight.position.set(...p.sunPos);
@@ -108,44 +112,111 @@ function applyLighting(key) {
 applyLighting('daylight');
 
 // State
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('/draco/');
+const airportLoader = new GLTFLoader();
+airportLoader.setDRACOLoader(dracoLoader);
+const airportCache = new Map();
+let activeAirportScene = null;
 const aircraftCache = new Map();
 let activeRig = null;
 let activeSpec = AIRCRAFT_SPECS.da40;
 let activeSpawnKey = 'runway09';
+let syncCtrlFromJsbsim = false;
 
 function setLoader(msg, pct) {
   loadingStatus.textContent = msg;
   loadingFill.style.width = `${Math.round(pct * 100)}%`;
 }
 
-function buildSpawnPayload(spawnKey, spec) {
-  const sp = { ...SPAWNS[spawnKey] };
+function buildSpawnPayload(spawnKey, spec, airportKey = activeAirportKey) {
+  const spawns = getSpawnsForAirport(airportKey);
+  const sp = { ...(spawns[spawnKey] || spawns.runway09) };
   if (sp.airborne && spec.approachMps) {
     sp.speedMps = spec.approachMps;
   }
   return sp;
 }
 
-async function selectAircraft(key) {
+async function ensureAirportLoaded(airportKey) {
+  const airport = AIRPORTS[airportKey] || AIRPORTS.modern_airport_v2;
+  if (activeAirportScene) {
+    activeAirportScene.visible = false;
+  }
+  if (!airportCache.has(airport.id)) {
+    loadingOverlay.classList.remove('hidden');
+    setLoader(`Loading ${airport.name}…`, 0.1);
+    const gltf = await new Promise((resolve, reject) => {
+      airportLoader.load(
+        airport.url,
+        resolve,
+        (evt) => {
+          if (evt.total) {
+            setLoader(
+              `Loading ${airport.name}… ${Math.round((evt.loaded / evt.total) * 100)}%`,
+              0.1 + (evt.loaded / evt.total) * 0.55
+            );
+          }
+        },
+        reject
+      );
+    });
+    gltf.scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.receiveShadow = true;
+      }
+    });
+    scene.add(gltf.scene);
+    airportCache.set(airport.id, gltf.scene);
+  }
+  activeAirportKey = airport.id;
+  activeAirportScene = airportCache.get(airport.id);
+  activeAirportScene.visible = true;
+  const airportSelectEl = document.getElementById('airport-select');
+  if (airportSelectEl) airportSelectEl.value = airport.id;
+  applyLighting(currentLightingKey);
+}
+
+async function selectAirport(airportKey) {
+  await ensureAirportLoaded(airportKey);
+  loadingOverlay.classList.add('hidden');
+  if (activeRig) {
+    const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+    syncCtrlFromJsbsim = Boolean(sp.airborne);
+    flightModel.reset(activeSpec, sp);
+    jsbsim.sendReset(sp, activeAirportKey);
+    syncAircraftTransform();
+    cameraRig.setMode(cameraRig.mode, activeRig.root, activeSpec);
+  }
+}
+
+async function selectAircraft(key, { switchToDefaultAirport = true } = {}) {
   activeSpec = AIRCRAFT_SPECS[key];
+  const targetAirport = switchToDefaultAirport
+    ? activeSpec.defaultAirport || 'modern_airport_v2'
+    : activeAirportKey;
+  if (targetAirport !== activeAirportKey || !activeAirportScene) {
+    await ensureAirportLoaded(targetAirport);
+  }
   if (activeRig) {
     activeRig.root.visible = false;
   }
   if (!aircraftCache.has(key)) {
     loadingOverlay.classList.remove('hidden');
-    setLoader(`Loading ${activeSpec.name}…`, 0.3);
+    setLoader(`Loading ${activeSpec.name}…`, 0.65);
     const rig = await loadAircraftRig(activeSpec, (p) => {
-      setLoader(`Loading ${activeSpec.name}… ${Math.round(p * 100)}%`, 0.3 + p * 0.65);
+      setLoader(`Loading ${activeSpec.name}… ${Math.round(p * 100)}%`, 0.65 + p * 0.35);
     });
     scene.add(rig.root);
     aircraftCache.set(key, rig);
-    loadingOverlay.classList.add('hidden');
   }
+  loadingOverlay.classList.add('hidden');
   activeRig = aircraftCache.get(key);
   activeRig.root.visible = true;
   const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+  syncCtrlFromJsbsim = Boolean(sp.airborne);
   flightModel.reset(activeSpec, sp);
-  jsbsim.sendAircraft(key, sp);
+  jsbsim.sendAircraft(key, sp, activeAirportKey);
   syncAircraftTransform();
   cameraRig.setMode(cameraRig.mode, activeRig.root, activeSpec);
 }
@@ -171,7 +242,9 @@ const tGear = document.getElementById('t-gear');
 
 function updateHUD(s) {
   const kt = Math.round(s.speedMps * 1.94384);
-  const altFt = Math.max(0, Math.round((s.y - (0.105 + activeSpec.gearHeightM)) * 3.28084));
+  const groundY = s.groundY ?? 0.105;
+  const restAgl = activeSpec.restAglM ?? activeSpec.gearHeightM;
+  const altFt = Math.max(0, Math.round((s.y - (groundY + restAgl)) * 3.28084));
   const hdgDeg = (((-s.headingRad * 180) / Math.PI) % 360 + 360) % 360;
   tIas.textContent = `${kt} kt`;
   tAlt.textContent = `${altFt} ft`;
@@ -189,11 +262,15 @@ function updateHUD(s) {
 document.getElementById('aircraft-select').addEventListener('change', (e) => {
   selectAircraft(e.target.value);
 });
+document.getElementById('airport-select').addEventListener('change', (e) => {
+  selectAirport(e.target.value);
+});
 document.getElementById('spawn-select').addEventListener('change', (e) => {
   activeSpawnKey = e.target.value;
   const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+  syncCtrlFromJsbsim = Boolean(sp.airborne);
   flightModel.reset(activeSpec, sp);
-  jsbsim.sendReset(sp);
+  jsbsim.sendReset(sp, activeAirportKey);
   syncAircraftTransform();
 });
 document.getElementById('camera-select').addEventListener('change', (e) => {
@@ -204,8 +281,9 @@ document.getElementById('lighting-btn').addEventListener('click', () => {
 });
 document.getElementById('reset-btn').addEventListener('click', () => {
   const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+  syncCtrlFromJsbsim = Boolean(sp.airborne);
   flightModel.reset(activeSpec, sp);
-  jsbsim.sendReset(sp);
+  jsbsim.sendReset(sp, activeAirportKey);
   syncAircraftTransform();
 });
 document.getElementById('test-toggle-btn').addEventListener('click', () => {
@@ -248,10 +326,12 @@ window.addEventListener('keydown', (e) => {
   flightModel.keys.add(e.code);
   if (e.code === 'KeyF') flightModel.cycleFlaps();
   if (e.code === 'KeyG') flightModel.toggleGear();
+  if (e.code === 'KeyE' || e.code === 'KeyQ') syncCtrlFromJsbsim = false;
   if (e.code === 'KeyR') {
     const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
+    syncCtrlFromJsbsim = Boolean(sp.airborne);
     flightModel.reset(activeSpec, sp);
-    jsbsim.sendReset(sp);
+    jsbsim.sendReset(sp, activeAirportKey);
     syncAircraftTransform();
   }
   if (e.code === 'KeyC') {
@@ -275,29 +355,6 @@ window.addEventListener('resize', () => {
 // Boot
 async function init() {
   try {
-    setLoader('Loading Modern_Airport_v2…', 0.1);
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath('/draco/');
-    const gltfLoader = new GLTFLoader();
-    gltfLoader.setDRACOLoader(dracoLoader);
-    const airportGltf = await new Promise((resolve, reject) => {
-      gltfLoader.load(
-        AIRPORT_URL,
-        resolve,
-        (evt) => {
-          if (evt.total) setLoader(`Loading Modern_Airport_v2… ${Math.round((evt.loaded / evt.total) * 100)}%`, 0.1 + (evt.loaded / evt.total) * 0.5);
-        },
-        reject
-      );
-    });
-    airportGltf.scene.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.receiveShadow = true;
-      }
-    });
-    scene.add(airportGltf.scene);
-
-    setLoader(`Loading ${AIRCRAFT_SPECS.da40.name}…`, 0.65);
     await selectAircraft('da40');
     loadingOverlay.classList.add('hidden');
   } catch (err) {
@@ -310,36 +367,44 @@ const clock = new THREE.Clock();
 let ctrlTick = 0;
 function animate() {
   requestAnimationFrame(animate);
-  const dt = clock.getDelta();
+  const dt = Math.min(clock.getDelta(), 0.05);
   const localState = flightModel.step(dt);
 
   let s = localState;
   if (jsbsim.connected) {
-    ctrlTick += dt;
-    if (ctrlTick >= 0.02) {
-      ctrlTick = 0;
-      jsbsim.sendControls({
-        throttle01: localState.throttle01,
-        pitchCmd: localState.pitchCmd,
-        rollCmd: localState.rollCmd,
-        yawCmd: localState.yawCmd,
-        brake: flightModel.keys.has('Space'),
-        flapDeg: flightModel.state.flapDeg,
-        gearTarget: flightModel.gearTarget,
-      });
-    }
     if (jsbsim.latestState && !rigOverride.enabled) {
       s = {
         ...jsbsim.latestState,
         pitchCmd: localState.pitchCmd,
         rollCmd: localState.rollCmd,
       };
+      if (syncCtrlFromJsbsim && typeof s.throttle01 === 'number') {
+        flightModel.state.throttle01 = Math.max(0, Math.min(1, s.throttle01));
+        syncCtrlFromJsbsim = false;
+      }
       flightModel.state.x = s.x;
       flightModel.state.y = s.y;
       flightModel.state.z = s.z;
       flightModel.state.headingRad = s.headingRad;
       flightModel.state.pitchRad = s.pitchRad;
       flightModel.state.rollRad = s.rollRad;
+    }
+    if (!syncCtrlFromJsbsim) {
+      ctrlTick += dt;
+      if (ctrlTick >= 0.02) {
+        ctrlTick = 0;
+        jsbsim.sendControls({
+          throttle01: flightModel.state.throttle01,
+          pitchCmd: localState.pitchCmd,
+          rollCmd: localState.rollCmd,
+          yawCmd: localState.yawCmd,
+          brake: flightModel.keys.has('Space'),
+          leftBrake: flightModel.keys.has('Space') || flightModel.keys.has('KeyZ') ? 1.0 : 0.0,
+          rightBrake: flightModel.keys.has('Space') || flightModel.keys.has('KeyX') ? 1.0 : 0.0,
+          flapDeg: flightModel.state.flapDeg,
+          gearTarget: flightModel.gearTarget,
+        });
+      }
     }
   }
 

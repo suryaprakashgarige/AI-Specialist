@@ -13,6 +13,7 @@ def test_ground_steering(aircraft_id: str) -> None:
         aircraft_id,
         {"x": -410.0, "z": 210.0, "groundY": 0.105, "headingDeg": 90.0, "speedMps": 0.0, "airborne": False},
     )
+    assert abs(r.fdm.get_delta_t() - (1.0 / 120.0)) < 1e-7, f"Physics dt drifted: {r.fdm.get_delta_t()}"
     r.apply_controls({"throttle01": 0.6, "pitchCmd": 0.0, "rollCmd": 0.0, "yawCmd": 0.0, "brake": False, "flapDeg": 0.0, "gearTarget": 1.0})
     r.step(120 * 3)
     h0 = r.fdm["attitude/psi-deg"]
@@ -36,7 +37,7 @@ def test_da40_takeoff() -> None:
     for tick in range(120 * 45):
         vc = r.fdm["velocities/vc-kts"]
         pitch_cmd = 0.65 if vc >= 55.0 else 0.0
-        r.apply_controls({"throttle01": 1.0, "pitchCmd": pitch_cmd, "rollCmd": 0.0, "yawCmd": 0.0, "brake": False, "flapDeg": 10.0, "gearTarget": 1.0})
+        r.apply_controls({"throttle01": 1.0, "pitchCmd": pitch_cmd, "rollCmd": 0.0, "yawCmd": 0.0, "brake": False, "flapDeg": 15.0, "gearTarget": 1.0})
         r.step_once()
         if not r._is_on_ground():
             st = r.get_state()
@@ -47,10 +48,11 @@ def test_da40_takeoff() -> None:
 
 def test_a320_takeoff_3dps() -> dict:
     r = ps.JSBSimRunner()
-    x0 = -410.0
+    x0 = -1430.0
     r.load_aircraft(
         "a320",
-        {"x": x0, "z": 210.0, "groundY": 0.105, "headingDeg": 90.0, "speedMps": 0.0, "airborne": False},
+        {"x": x0, "z": 240.0, "groundY": 0.105, "headingDeg": 90.0, "speedMps": 0.0, "airborne": False},
+        airport_id="intl_hub_v1",
     )
     f = r.fdm
     assert "fcs/ths-pos-rad" in [p.split()[0] for p in f.get_property_catalog()], (
@@ -102,9 +104,11 @@ def test_a320_takeoff_3dps() -> dict:
         if lifted_off and (tick + 1) / 120.0 >= liftoff_t + 8.0:
             break
 
+    dist_str = f"{liftoff_dist:.1f}m" if liftoff_dist is not None else "None"
+    kts_str = f"{liftoff_kts:.1f}kt" if liftoff_kts is not None else "None"
     print(
         f"[TAKEOFF 3deg/s] a320: lifted={lifted_off} t={liftoff_t}s "
-        f"dist={liftoff_dist:.1f}m vc={liftoff_kts:.1f}kt "
+        f"dist={dist_str} vc={kts_str} "
         f"max_wheel_pitch={max_wheel_pitch:.2f}deg touchdown_after_liftoff={touchdown_after_liftoff} "
         f"ths_pos={math.degrees(f['fcs/ths-pos-rad']):+.2f}deg"
     )
@@ -119,8 +123,11 @@ def test_a320_takeoff_3dps() -> dict:
 
 def test_hands_off_approach(aircraft_id: str) -> dict:
     r = ps.JSBSimRunner()
-    spawn = {"x": -1570.0, "z": 210.0, "groundY": 0.105, "altOffset": 65.0, "headingDeg": 90.0, "airborne": True}
-    r.load_aircraft(aircraft_id, spawn)
+    ap_id = ps.AIRCRAFT_SPECS[aircraft_id]["default_airport"]
+    rwy_z = float(ps.AIRPORTS[ap_id]["runway_center_xz"][1])
+    app_x = -2460.0 if ap_id == "intl_hub_v1" else -1570.0
+    spawn = {"x": app_x, "z": rwy_z, "groundY": 0.105, "altOffset": 65.0, "headingDeg": 90.0, "airborne": True}
+    r.load_aircraft(aircraft_id, spawn, airport_id=ap_id)
     st0 = r.get_state()
     gamma0 = r.fdm["flight-path/gamma-deg"]
     ptrim0 = r.fdm["fcs/pitch-trim-cmd-norm"]
@@ -155,7 +162,7 @@ def test_hands_off_approach(aircraft_id: str) -> dict:
 if __name__ == "__main__":
     failures: list[str] = []
 
-    print("=== DA40 BASELINE (stock c172r) ===")
+    print("=== DA40 NG (sync_pilot_v1/aircraft/DA40NG/DA40NG.xml + AE300) ===")
     test_ground_steering("da40")
     test_da40_takeoff()
     d_app = test_hands_off_approach("da40")

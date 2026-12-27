@@ -3,7 +3,7 @@
 Runs 120 Hz JSBSim physics completely headless (no 3D rendering) at 20 Hz control
 rate (`substeps=6`) so PPO/SAC training executes tens of times faster than real-time.
 Supports:
-  - aircraft_id: "da40" (stock c172r baseline) or "a320" (local tuned A320.xml)
+  - aircraft_id: "da40" (custom DA40NG.xml + AE300) or "a320" (local tuned A320.xml)
   - task: "attitude_hold" (S1) | "heading_hold" (S2) | "ils_approach" (S3)
 """
 
@@ -20,6 +20,7 @@ from gymnasium import spaces
 
 from shared.protocol import (
     AIRCRAFT_SPECS,
+    AIRPORTS,
     DEG,
     FT_TO_M,
     KTS_TO_MPS,
@@ -31,11 +32,10 @@ from shared.protocol import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LOCAL_AIRCRAFT_DIR = str(REPO_ROOT / "sync_pilot_v1" / "aircraft")
+LOCAL_ENGINE_DIR = str(REPO_ROOT / "sync_pilot_v1" / "engine")
 
 SIM_HZ = 120
 DEFAULT_SUBSTEPS = 6  # 20 Hz agent control rate
-RUNWAY09_TDZ_X = -380.0
-RUNWAY09_Z = 210.0
 GLIDESLOPE_DEG = 3.0
 
 
@@ -65,6 +65,14 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self.aircraft_id = aircraft_id
         self.cfg = AIRCRAFT_SPECS[aircraft_id]
+        self.airport_id = str(self.cfg.get("default_airport", "modern_airport_v2"))
+        self.airport = AIRPORTS[self.airport_id]
+        self.rwy_tdz_x = float(self.airport["runway09_tdz_x"])
+        self.rwy_z = float(self.airport["runway_center_xz"][1])
+        self.rwy_half_len = float(self.airport["runway_length_m"]) * 0.5
+        self.rwy_half_w = float(self.airport["runway_width_m"]) * 0.5
+        self.ground_y = float(self.airport["runway_top_y"])
+        self.approach_x = -2460.0 if self.airport_id == "intl_hub_v1" else -1570.0
         self.task = task
         self.max_steps = int(max_steps)
         self.substeps = int(substeps)
@@ -83,6 +91,8 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.fdm.set_debug_level(0)
         if self.cfg["local_xml"]:
             self.fdm.set_aircraft_path(LOCAL_AIRCRAFT_DIR)
+        if self.cfg.get("local_engine"):
+            self.fdm.set_engine_path(LOCAL_ENGINE_DIR)
         self.fdm.load_model(self.cfg["jsbsim_model"])
         self.fdm.set_dt(1.0 / SIM_HZ)
 
@@ -93,16 +103,16 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.target_speed_mps = float(self.cfg["approach_mps"])
 
     def _compute_ils_errors_deg(self, x: float, z: float, agl_m: float) -> tuple[float, float]:
-        """Returns (localizer_err_deg, glideslope_err_deg) relative to Runway 09 TDZ."""
-        dx = max(50.0, RUNWAY09_TDZ_X - x)
-        loc_rad = math.atan2(z - RUNWAY09_Z, dx)
+        """Returns (localizer_err_deg, glideslope_err_deg) relative to active airport Runway 09 TDZ."""
+        dx = max(50.0, self.rwy_tdz_x - x)
+        loc_rad = math.atan2(z - self.rwy_z, dx)
         gs_rad = math.atan2(max(0.0, agl_m), dx) - math.radians(GLIDESLOPE_DEG)
         return math.degrees(loc_rad), math.degrees(gs_rad)
 
     def _get_obs(self) -> np.ndarray:
         f = self.fdm
         x, z = latlon_to_xz(f["position/lat-geod-deg"], f["position/long-gc-deg"])
-        agl_m = max(0.0, f["position/h-agl-ft"] * FT_TO_M)
+        agl_m = max(0.0, f["position/h-agl-ft"] * FT_TO_M - float(self.cfg["rest_agl"]))
         speed_mps = max(0.0, f["velocities/vc-kts"] * KTS_TO_MPS)
         vs_mps = -f["velocities/v-down-fps"] * FT_TO_M
         theta = f["attitude/theta-rad"]
@@ -166,14 +176,14 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.prev_action.fill(0.0)
 
         if self.task == "ils_approach":
-            x0, z0 = -1570.0, RUNWAY09_Z
+            x0, z0 = self.approach_x, self.rwy_z
             alt0 = 65.0
             gamma_deg = -GLIDESLOPE_DEG
             flap_deg = float(self.cfg["approach_flap_deg"])
             self.target_alt_m = alt0
             self.target_hdg_rad = math.radians(90.0)
         else:
-            x0, z0 = -1570.0, RUNWAY09_Z
+            x0, z0 = self.approach_x, self.rwy_z
             alt0 = 300.0
             gamma_deg = 0.0
             flap_deg = 0.0
@@ -184,12 +194,14 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         d_phi = float(rng.uniform(-8.0, 8.0)) if self.perturb_reset else 0.0
         d_theta = float(rng.uniform(-3.0, 3.0)) if self.perturb_reset else 0.0
         d_spd = float(rng.uniform(-4.0, 4.0)) if self.perturb_reset else 0.0
+        if self.aircraft_id == "a320":
+            d_spd = max(0.0, d_spd)
         self.target_speed_mps = float(self.cfg["approach_mps"])
 
         lat, lon = xz_to_latlon(x0, z0)
         f["ic/lat-geod-deg"] = lat
         f["ic/long-gc-deg"] = lon
-        f["ic/terrain-elevation-ft"] = 0.105 * M_TO_FT
+        f["ic/terrain-elevation-ft"] = self.ground_y * M_TO_FT
         f["ic/h-agl-ft"] = (self.cfg["rest_agl"] + alt0) * M_TO_FT
         f["ic/psi-true-deg"] = 90.0
         f["ic/theta-deg"] = 2.0 + d_theta
@@ -208,6 +220,10 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         f["fcs/elevator-cmd-norm"] = 0.0
         f["fcs/aileron-cmd-norm"] = 0.0
         f["fcs/rudder-cmd-norm"] = 0.0
+        f["fcs/steer-cmd-norm"] = 0.0
+        f["fcs/left-brake-cmd-norm"] = 0.0
+        f["fcs/right-brake-cmd-norm"] = 0.0
+        f["fcs/center-brake-cmd-norm"] = 0.0
         f["fcs/pitch-trim-cmd-norm"] = 0.0
         f["fcs/roll-trim-cmd-norm"] = 0.0
         f["fcs/yaw-trim-cmd-norm"] = 0.0
@@ -243,7 +259,7 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self.step_count += 1
         x, z = latlon_to_xz(f["position/lat-geod-deg"], f["position/long-gc-deg"])
-        agl_m = max(0.0, f["position/h-agl-ft"] * FT_TO_M)
+        agl_m = max(0.0, f["position/h-agl-ft"] * FT_TO_M - float(self.cfg["rest_agl"]))
         speed_mps = max(0.0, f["velocities/vc-kts"] * KTS_TO_MPS)
         theta_deg = f["attitude/theta-deg"]
         phi_deg = f["attitude/phi-deg"]
@@ -256,14 +272,15 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.prev_action = act
 
         if self.task == "ils_approach":
-            reward = (
-                1.0
-                - 0.25 * abs(gs_deg)
-                - 0.15 * abs(loc_deg)
-                - 0.03 * abs(speed_mps - self.target_speed_mps)
-                - 0.015 * abs(phi_deg)
-                - 0.20 * jerk
-            )
+            # Corridor-gated non-negative shaping + strong landing bonus blocks both
+            # early bank-crash (suicide) and off-course timeout (loitering) reward hacks.
+            gs_r = math.exp(-0.55 * abs(gs_deg))
+            loc_r = math.exp(-0.25 * abs(loc_deg))
+            spd_r = math.exp(-0.15 * abs(speed_mps - self.target_speed_mps))
+            phi_r = math.exp(-0.08 * abs(phi_deg))
+            corridor = 0.5 * (gs_r + loc_r)
+            track_r = 0.40 * gs_r + 0.35 * loc_r + (0.15 * spd_r + 0.10 * phi_r) * corridor
+            reward = max(0.0, track_r - 0.15 * jerk)
         elif self.task == "heading_hold":
             reward = (
                 1.0
@@ -290,14 +307,14 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             or speed_mps < 0.55 * float(self.cfg["stall_mps"])
             or not math.isfinite(agl_m)
         )
-        landed = self.task == "ils_approach" and (self._on_ground() or agl_m <= 1.5)
+        landed = self.task == "ils_approach" and not unsafe and (self._on_ground() or agl_m <= 1.5)
         terminated = bool(unsafe or landed or (agl_m < 5.0 and self.task != "ils_approach"))
         if unsafe:
-            reward -= 25.0
+            reward -= 150.0
         elif landed:
             vs_fpm = abs(-f["velocities/v-down-fps"] * 60.0)
-            on_rwy = abs(z - RUNWAY09_Z) < 22.5 and -480.0 <= x <= 480.0
-            reward += (20.0 if on_rwy and vs_fpm < 450.0 else -10.0)
+            on_rwy = abs(z - self.rwy_z) < self.rwy_half_w and -self.rwy_half_len <= x <= self.rwy_half_len
+            reward += (150.0 if on_rwy and vs_fpm < 450.0 else -20.0)
 
         truncated = self.step_count >= self.max_steps
         obs = self._get_obs()

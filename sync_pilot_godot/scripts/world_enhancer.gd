@@ -1,0 +1,582 @@
+extends Node3D
+class_name WorldEnhancer
+
+# Upgrades Modern_Airport_v2 and Intl_Hub_v1 at runtime (zero Blender rebuild needed):
+# 1. Hides low-poly single-cone placeholder trees
+# 2. Applies procedural world-space airfield grass (dry patches, bare dirt, zero golf stripes)
+# 3. Applies micro-aggregate weathered runway/taxiway asphalt & weathered paint markings
+# 4. Plants ~11,000 clustered broadleaf trees, pine conifers & bushes (MultiMesh, 4x4 culled)
+#    strictly outside perimeter fences and runway approach/departure obstacle-free funnels
+# 5. Builds a 360-degree 3-layer distant mountain range (ridged fBm + aerial perspective)
+# 6. Adds ~4,500 near-runway grass tufts along runway shoulders (culled past 130 m)
+
+const CONE_TREE_PREFIXES := [
+	"Surroundings_Trees_",
+	"Landside_Trees_",
+]
+
+var sh_grass: Shader
+var sh_asphalt: Shader
+var sh_paint: Shader
+var sh_foliage: Shader
+
+var tex_broadleaf: Texture2D
+var tex_pine: Texture2D
+var tex_tuft: Texture2D
+
+const GLB_LIGHT_PREFIXES := [
+	"Lights_Runway_",
+	"Lights_Taxiway_",
+	"Lights_Threshold_",
+	"Lights_ALSF_",
+	"Lights_ILS_",
+	"Terminal_Interior_Lighting",
+	"Landside_Streetlight_LEDs",
+	"Hangar_Bay_Lights",
+	"ATC_Cab_Interior_Light",
+]
+
+var enhancer_root: Node3D = null
+var light_mats: Array[StandardMaterial3D] = []
+var papi_mats: Array[StandardMaterial3D] = []
+var active_tdz_x := -380.0
+var active_papi_x := -335.64
+var active_rwy_z := 210.0
+var current_lighting_idx := 0
+
+
+func _ready() -> void:
+	sh_grass = load("res://shaders/airfield_grass.gdshader")
+	sh_asphalt = load("res://shaders/runway_asphalt.gdshader")
+	sh_paint = load("res://shaders/weathered_paint.gdshader")
+	sh_foliage = load("res://shaders/foliage_card.gdshader")
+
+	tex_broadleaf = load("res://assets/foliage/broadleaf_cluster.png")
+	tex_pine = load("res://assets/foliage/pine_bough.png")
+	tex_tuft = load("res://assets/foliage/grass_tuft.png")
+
+
+func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
+	if enhancer_root != null:
+		enhancer_root.queue_free()
+		enhancer_root = null
+	light_mats.clear()
+	papi_mats.clear()
+	if airport_node == null:
+		return
+
+	enhancer_root = Node3D.new()
+	enhancer_root.name = "WorldEnhancerRoot"
+	add_child(enhancer_root)
+
+	_hide_cone_trees_and_upgrade_materials(airport_node)
+
+	var is_hub := airport_id == "intl_hub_v1"
+	active_tdz_x = -1220.0 if is_hub else -380.0
+	active_papi_x = -1355.66 if is_hub else -335.64
+	active_rwy_z = 240.0 if is_hub else 210.0
+	_build_mountains(is_hub)
+	_build_forest(is_hub)
+	_build_edge_grass_tufts(is_hub)
+	_build_runway_lights_and_papi(is_hub)
+	set_lighting_mode(current_lighting_idx)
+
+
+func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
+	var nname := String(node.name)
+	for pref in CONE_TREE_PREFIXES:
+		if nname.begins_with(pref):
+			if node is Node3D:
+				(node as Node3D).visible = false
+			return
+
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if nname.contains("Site_Terrain_Pad") or nname.contains("Surroundings_Terrain_Skirt"):
+			var gm := ShaderMaterial.new()
+			gm.shader = sh_grass
+			if nname.contains("Skirt"):
+				gm.set_shader_parameter("macro_scale", 0.0022)
+				gm.set_shader_parameter("detail_scale", 0.16)
+				gm.set_shader_parameter("grass_lush", Color(0.16, 0.24, 0.10))
+				gm.set_shader_parameter("grass_olive", Color(0.23, 0.27, 0.13))
+				gm.set_shader_parameter("grass_dry", Color(0.35, 0.32, 0.18))
+			mi.material_override = gm
+		elif nname.contains("Runway_09_27_Surface"):
+			var am := ShaderMaterial.new()
+			am.shader = sh_asphalt
+			am.set_shader_parameter("base_color", Color(0.145, 0.148, 0.155))
+			am.set_shader_parameter("wear_strength", 0.62)
+			mi.material_override = am
+		elif nname.contains("Taxiway_Network_Asphalt") or nname.contains("Runway_Shoulders_BlastPads"):
+			var tm := ShaderMaterial.new()
+			tm.shader = sh_asphalt
+			tm.set_shader_parameter("base_color", Color(0.175, 0.178, 0.184))
+			tm.set_shader_parameter("wear_strength", 0.32)
+			mi.material_override = tm
+		elif nname.contains("Runway_ICAO_Markings_White"):
+			var pm := ShaderMaterial.new()
+			pm.shader = sh_paint
+			pm.set_shader_parameter("use_tex", false)
+			pm.set_shader_parameter("paint_color", Color(0.76, 0.75, 0.72))
+			pm.set_shader_parameter("wear_amount", 0.34)
+			mi.material_override = pm
+		elif nname.contains("Runway_Numeral_09") or nname.contains("Runway_Numeral_27"):
+			var old_mat := mi.get_active_material(0)
+			if old_mat is StandardMaterial3D and (old_mat as StandardMaterial3D).albedo_texture != null:
+				var nm := ShaderMaterial.new()
+				nm.shader = sh_paint
+				nm.set_shader_parameter("use_tex", true)
+				nm.set_shader_parameter("base_tex", (old_mat as StandardMaterial3D).albedo_texture)
+				nm.set_shader_parameter("wear_amount", 0.30)
+				mi.material_override = nm
+		else:
+			for pref in GLB_LIGHT_PREFIXES:
+				if nname.begins_with(pref):
+					var scnt := mi.mesh.get_surface_count() if mi.mesh != null else 0
+					for si in scnt:
+						var lmat := mi.get_active_material(si)
+						if lmat is StandardMaterial3D:
+							var dup := (lmat as StandardMaterial3D).duplicate() as StandardMaterial3D
+							dup.emission_enabled = true
+							if dup.emission.get_luminance() < 0.05:
+								dup.emission = dup.albedo_color
+							mi.set_surface_override_material(si, dup)
+							light_mats.append(dup)
+					break
+
+	for child in node.get_children():
+		_hide_cone_trees_and_upgrade_materials(child)
+
+
+# --- Deterministic hash/noise helpers ---
+func _h2(x: float, z: float) -> float:
+	var s := sin(x * 127.1 + z * 311.7) * 43758.5453123
+	return s - floorf(s)
+
+
+func _vnoise(x: float, z: float) -> float:
+	var ix := floorf(x)
+	var iz := floorf(z)
+	var fx := x - ix
+	var fz := z - iz
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fz = fz * fz * (3.0 - 2.0 * fz)
+	var a := _h2(ix, iz)
+	var b := _h2(ix + 1.0, iz)
+	var c := _h2(ix, iz + 1.0)
+	var d := _h2(ix + 1.0, iz + 1.0)
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz)
+
+
+func _ridged_fbm(x: float, z: float, octs: int) -> float:
+	var sum := 0.0
+	var amp := 0.55
+	var freq := 1.0
+	for _i in octs:
+		var n := _vnoise(x * freq, z * freq)
+		var ridge := 1.0 - absf(n * 2.0 - 1.0)
+		sum += ridge * ridge * amp
+		freq *= 2.12
+		amp *= 0.48
+	return sum
+
+
+# --- 360-degree 3-layer distant mountain range ---
+func _build_mountains(is_hub: bool) -> void:
+	var layers := [
+		{"r_in": 4400.0, "r_out": 6400.0, "h": 240.0, "freq": 0.00075, "c_low": Color(0.18, 0.25, 0.16), "c_high": Color(0.32, 0.36, 0.35), "seed": 1.3},
+		{"r_in": 6200.0, "r_out": 9400.0, "h": 420.0, "freq": 0.00050, "c_low": Color(0.24, 0.32, 0.38), "c_high": Color(0.45, 0.52, 0.60), "seed": 5.7},
+		{"r_in": 9200.0, "r_out": 13500.0, "h": 620.0, "freq": 0.00038, "c_low": Color(0.34, 0.44, 0.56), "c_high": Color(0.64, 0.72, 0.80), "seed": 11.2},
+	] if is_hub else [
+		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.18, 0.26, 0.16), "c_high": Color(0.32, 0.37, 0.35), "seed": 2.1},
+		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.25, 0.33, 0.40), "c_high": Color(0.47, 0.54, 0.62), "seed": 7.4},
+		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.36, 0.46, 0.58), "c_high": Color(0.66, 0.74, 0.83), "seed": 13.8},
+	]
+
+	var seg_a := 128
+	var seg_r := 6
+	for li in layers.size():
+		var L: Dictionary = layers[li]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var r_in := float(L["r_in"])
+		var r_out := float(L["r_out"])
+		var max_h := float(L["h"])
+		var freq := float(L["freq"])
+		var seed_off := float(L["seed"])
+		var c_low: Color = L["c_low"]
+		var c_high: Color = L["c_high"]
+
+		var grid: Array = []
+		var cols: Array = []
+		for ri in (seg_r + 1):
+			var u := float(ri) / float(seg_r)
+			var r := lerpf(r_in, r_out, u)
+			var bell := sin(u * PI)
+			var row_v: Array = []
+			var row_c: Array = []
+			for ai in (seg_a + 1):
+				var ang := (float(ai) / float(seg_a)) * TAU
+				var wx := cos(ang) * r
+				var wz := sin(ang) * r
+				# Lower ridges along the East/West runway approach valley so approaches feel realistic
+				var valley := 0.38 + 0.62 * pow(absf(sin(ang)), 0.75)
+				var n := _ridged_fbm(wx * freq + seed_off, wz * freq - seed_off, 4)
+				var h := (max_h * (0.28 + 0.92 * n) * bell * valley) - 6.0
+				row_v.append(Vector3(wx, h, wz))
+				var ct := clampf(h / (max_h * 0.75), 0.0, 1.0)
+				row_c.append(c_low.lerp(c_high, ct))
+			grid.append(row_v)
+			cols.append(row_c)
+
+		for ri in seg_r:
+			for ai in seg_a:
+				var p00: Vector3 = grid[ri][ai]
+				var p10: Vector3 = grid[ri + 1][ai]
+				var p11: Vector3 = grid[ri + 1][ai + 1]
+				var p01: Vector3 = grid[ri][ai + 1]
+				var c00: Color = cols[ri][ai]
+				var c10: Color = cols[ri + 1][ai]
+				var c11: Color = cols[ri + 1][ai + 1]
+				var c01: Color = cols[ri][ai + 1]
+				st.set_color(c00); st.add_vertex(p00)
+				st.set_color(c01); st.add_vertex(p01)
+				st.set_color(c11); st.add_vertex(p11)
+				st.set_color(c00); st.add_vertex(p00)
+				st.set_color(c11); st.add_vertex(p11)
+				st.set_color(c10); st.add_vertex(p10)
+
+		st.generate_normals()
+		var mi := MeshInstance3D.new()
+		mi.name = "Mountains_Layer_%d" % li
+		mi.mesh = st.commit()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.96
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = mat
+		enhancer_root.add_child(mi)
+
+
+# --- Geometry builders for instanced trunks & botanical leaf cards ---
+func _build_trunk_mesh(height: float, r_base: float, r_top: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides := 6
+	for i in sides:
+		var a0 := (float(i) / sides) * TAU
+		var a1 := (float(i + 1) / sides) * TAU
+		var p0 := Vector3(cos(a0) * r_base, -0.25, sin(a0) * r_base)
+		var p1 := Vector3(cos(a1) * r_base, -0.25, sin(a1) * r_base)
+		var t0 := Vector3(cos(a0) * r_top, height, sin(a0) * r_top)
+		var t1 := Vector3(cos(a1) * r_top, height, sin(a1) * r_top)
+		st.set_normal(Vector3(cos(a0), 0.12, sin(a0)).normalized()); st.add_vertex(p0)
+		st.set_normal(Vector3(cos(a1), 0.12, sin(a1)).normalized()); st.add_vertex(p1)
+		st.set_normal(Vector3(cos(a1), 0.12, sin(a1)).normalized()); st.add_vertex(t1)
+		st.set_normal(Vector3(cos(a0), 0.12, sin(a0)).normalized()); st.add_vertex(p0)
+		st.set_normal(Vector3(cos(a1), 0.12, sin(a1)).normalized()); st.add_vertex(t1)
+		st.set_normal(Vector3(cos(a0), 0.12, sin(a0)).normalized()); st.add_vertex(t0)
+	return st.commit()
+
+
+func _add_card(st: SurfaceTool, xf: Transform3D, w: float, h: float) -> void:
+	var hw := w * 0.5
+	var p0 := xf * Vector3(-hw, 0.0, 0.0)
+	var p1 := xf * Vector3(hw, 0.0, 0.0)
+	var p2 := xf * Vector3(hw, h, 0.0)
+	var p3 := xf * Vector3(-hw, h, 0.0)
+	var n := (xf.basis * Vector3(0.0, 0.2, 1.0)).normalized()
+	st.set_normal(n); st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
+	st.set_normal(n); st.set_uv(Vector2(1, 1)); st.add_vertex(p1)
+	st.set_normal(n); st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
+	st.set_normal(n); st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
+	st.set_normal(n); st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
+	st.set_normal(n); st.set_uv(Vector2(0, 0)); st.add_vertex(p3)
+
+
+func _build_broadleaf_crown_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 420
+	# 9 full overlapping cluster cards starting low for lush rounded canopy silhouette
+	for i in 6:
+		var yaw := (float(i) / 6.0) * TAU + rng.randf_range(-0.20, 0.20)
+		var tilt := rng.randf_range(-0.30, 0.30)
+		var off := Vector3(cos(yaw) * 0.72, 1.5 + rng.randf_range(-0.2, 0.8), sin(yaw) * 0.72)
+		var b := Basis.from_euler(Vector3(tilt, yaw, rng.randf_range(-0.18, 0.18)))
+		_add_card(st, Transform3D(b, off), rng.randf_range(6.8, 8.6), rng.randf_range(6.4, 8.2))
+	# Upper dome cross cards
+	for i in 3:
+		var b := Basis.from_euler(Vector3(0.68, float(i) * TAU / 3.0 + 0.35, 0.0))
+		_add_card(st, Transform3D(b, Vector3(0.0, 4.6, 0.0)), 7.6, 6.8)
+	return st.commit()
+
+
+func _build_pine_crown_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Full tiered evergreen boughs starting low (lush forest wall, NEVER sticks or cones!)
+	var tiers := [
+		{"y": 1.4, "w": 6.8, "h": 4.2, "count": 4, "tilt": 0.60},
+		{"y": 3.5, "w": 5.8, "h": 3.8, "count": 4, "tilt": 0.54},
+		{"y": 5.6, "w": 4.6, "h": 3.3, "count": 4, "tilt": 0.46},
+		{"y": 7.6, "w": 3.4, "h": 2.9, "count": 3, "tilt": 0.36},
+		{"y": 9.4, "w": 2.2, "h": 2.4, "count": 2, "tilt": 0.22},
+	]
+	for ti in tiers.size():
+		var t: Dictionary = tiers[ti]
+		var cnt := int(t["count"])
+		for i in cnt:
+			var yaw := (float(i) / cnt) * TAU + float(ti) * 0.65
+			var b := Basis.from_euler(Vector3(float(t["tilt"]), yaw, 0.0))
+			_add_card(st, Transform3D(b, Vector3(0.0, float(t["y"]), 0.0)), float(t["w"]), float(t["h"]))
+	return st.commit()
+
+
+func _build_bush_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4:
+		var yaw := (float(i) / 4.0) * TAU + 0.2
+		var b := Basis.from_euler(Vector3(0.24, yaw, 0.0))
+		_add_card(st, Transform3D(b, Vector3(0.0, -0.25, 0.0)), 3.2, 2.4)
+	return st.commit()
+
+
+func _is_clear_zone(x: float, z: float, is_hub: bool) -> bool:
+	if is_hub:
+		# Airport perimeter + full 3000 m runway + terminal + parking
+		if absf(x) < 1820.0 and z > -320.0 and z < 480.0:
+			return true
+		# Wide obstacle-free ILS approach / departure corridor past Runway 09 & 27
+		if absf(x) < 4200.0 and z > 70.0 and z < 420.0:
+			return true
+		# Highway corridor straight north of terminal (Blender +Y -> Godot -Z)
+		if absf(x) < 45.0 and z < -280.0 and z > -5400.0:
+			return true
+		return false
+	else:
+		# Modern_Airport_v2 perimeter + 960 m runway + terminal + parking
+		if absf(x) < 620.0 and z > -265.0 and z < 405.0:
+			return true
+		# Wide obstacle-free approach / departure corridor
+		if absf(x) < 2200.0 and z > 55.0 and z < 365.0:
+			return true
+		# Landside highway corridor
+		if absf(x) < 35.0 and z < -240.0 and z > -3200.0:
+			return true
+		return false
+
+
+func _make_foliage_mat(tex: Texture2D, wind: float, cutoff: float, normal_lift := 0.62) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = sh_foliage
+	m.set_shader_parameter("foliage_tex", tex)
+	m.set_shader_parameter("wind_strength", wind)
+	m.set_shader_parameter("alpha_cutoff", cutoff)
+	m.set_shader_parameter("normal_lift", normal_lift)
+	return m
+
+
+func _emit_chunked_mm(prefix: String, mesh: Mesh, mat: Material, xforms: Array[Transform3D], colors: Array[Color], cell_sz: float, vis_end: float) -> void:
+	if xforms.is_empty():
+		return
+	var buckets := {}
+	for i in xforms.size():
+		var p := xforms[i].origin
+		var key := Vector2i(floori(p.x / cell_sz), floori(p.z / cell_sz))
+		if not buckets.has(key):
+			buckets[key] = [[], []]
+		buckets[key][0].append(xforms[i])
+		buckets[key][1].append(colors[i])
+
+	for key in buckets.keys():
+		var b_xf: Array = buckets[key][0]
+		var b_col: Array = buckets[key][1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = b_xf.size()
+		for j in b_xf.size():
+			mm.set_instance_transform(j, b_xf[j])
+			mm.set_instance_color(j, b_col[j])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s_%d_%d" % [prefix, key.x, key.y]
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if vis_end > 0.0:
+			mmi.visibility_range_end = vis_end
+			mmi.visibility_range_end_margin = vis_end * 0.15
+		enhancer_root.add_child(mmi)
+
+
+func _build_forest(is_hub: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 202612
+
+	var max_r := 4200.0 if is_hub else 2200.0
+	var attempts := 22000 if is_hub else 17500
+	var cell_sz := 1100.0 if is_hub else 650.0
+
+	var b_xfs: Array[Transform3D] = []
+	var b_cols: Array[Color] = []
+	var b_trunks: Array[Transform3D] = []
+	var b_tcols: Array[Color] = []
+
+	var p_xfs: Array[Transform3D] = []
+	var p_cols: Array[Color] = []
+	var p_trunks: Array[Transform3D] = []
+	var p_tcols: Array[Color] = []
+
+	var s_xfs: Array[Transform3D] = []
+	var s_cols: Array[Color] = []
+
+	var bark_col := Color(0.28, 0.21, 0.15)
+	for _i in attempts:
+		# Concentrate more lush forest density closer to the airport perimeter & ridges
+		var u := pow(rng.randf(), 0.72)
+		var r := lerpf(280.0 if not is_hub else 350.0, max_r, u)
+		var ang := rng.randf_range(0.0, TAU)
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		if _is_clear_zone(x, z, is_hub):
+			continue
+		# Natural grove clustering via fBm density mask (leaving meadows & clearings!)
+		var grove := _vnoise(x * 0.0045 + 3.1, z * 0.0045 - 1.9)
+		if grove < 0.30 and rng.randf() > 0.22:
+			continue
+
+		var pick := rng.randf()
+		var yaw := rng.randf_range(0.0, TAU)
+		var pos := Vector3(x, -0.05, z)
+		if pick < 0.42:
+			var sc := rng.randf_range(0.95, 2.05)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.2), sc)), pos)
+			b_xfs.append(xf)
+			b_trunks.append(xf)
+			b_cols.append(Color.from_hsv(rng.randf_range(0.21, 0.30), rng.randf_range(0.32, 0.50), rng.randf_range(0.76, 1.04)))
+			b_tcols.append(bark_col)
+		elif pick < 0.70:
+			var sc := rng.randf_range(1.0, 2.25)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.35), sc)), pos)
+			p_xfs.append(xf)
+			p_trunks.append(xf)
+			p_cols.append(Color.from_hsv(rng.randf_range(0.28, 0.36), rng.randf_range(0.30, 0.48), rng.randf_range(0.72, 0.96)))
+			p_tcols.append(bark_col)
+		else:
+			var sc := rng.randf_range(0.75, 1.65)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.7, 1.15), sc)), pos)
+			s_xfs.append(xf)
+			s_cols.append(Color.from_hsv(rng.randf_range(0.20, 0.31), rng.randf_range(0.30, 0.48), rng.randf_range(0.70, 0.98)))
+
+	var bark_mat := StandardMaterial3D.new()
+	bark_mat.albedo_color = Color(1, 1, 1)
+	bark_mat.vertex_color_use_as_albedo = true
+	bark_mat.roughness = 0.92
+
+	var mat_b := _make_foliage_mat(tex_broadleaf, 0.16, 0.42)
+	var mat_p := _make_foliage_mat(tex_pine, 0.12, 0.40)
+	var mat_s := _make_foliage_mat(tex_broadleaf, 0.08, 0.42)
+
+	_emit_chunked_mm("Trunks_Broad", _build_trunk_mesh(3.9, 0.32, 0.16), bark_mat, b_trunks, b_tcols, cell_sz, 2600.0)
+	_emit_chunked_mm("Crown_Broad", _build_broadleaf_crown_mesh(), mat_b, b_xfs, b_cols, cell_sz, 4800.0 if is_hub else 3200.0)
+	_emit_chunked_mm("Trunks_Pine", _build_trunk_mesh(9.2, 0.30, 0.08), bark_mat, p_trunks, p_tcols, cell_sz, 2600.0)
+	_emit_chunked_mm("Crown_Pine", _build_pine_crown_mesh(), mat_p, p_xfs, p_cols, cell_sz, 5200.0 if is_hub else 3400.0)
+	_emit_chunked_mm("Bushes", _build_bush_mesh(), mat_s, s_xfs, s_cols, cell_sz, 2200.0)
+
+
+func _build_edge_grass_tufts(is_hub: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8842
+	var half_x := 1540.0 if is_hub else 520.0
+	var rwy_z := 240.0 if is_hub else 210.0
+	var count := 4200 if is_hub else 2800
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_card(st, Transform3D(Basis.IDENTITY, Vector3.ZERO), 0.72, 0.46)
+	_add_card(st, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), 0.72, 0.46)
+	var mesh := st.commit()
+	var mat := _make_foliage_mat(tex_tuft, 0.06, 0.38, 0.15)
+
+	var xfs: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var turnoffs := [[-1505.0, -1450.0], [-550.0, -490.0], [490.0, 550.0], [1450.0, 1505.0]] if is_hub else [[-485.0, -430.0], [-190.0, -130.0], [130.0, 190.0], [430.0, 485.0]]
+	for _i in count:
+		var x := rng.randf_range(-half_x, half_x)
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var z := rwy_z + side * rng.randf_range(31.5, 62.0)
+		if side < 0.0:
+			var on_turnoff := false
+			for tr in turnoffs:
+				if x >= float(tr[0]) and x <= float(tr[1]):
+					on_turnoff = true
+					break
+			if on_turnoff:
+				side = 1.0
+				z = rwy_z + rng.randf_range(31.5, 62.0)
+		var sc := rng.randf_range(0.65, 1.45)
+		xfs.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.6, 1.25), sc)), Vector3(x, -0.02, z)))
+		cols.append(Color.from_hsv(rng.randf_range(0.16, 0.25), rng.randf_range(0.28, 0.48), rng.randf_range(0.75, 1.06)))
+
+	_emit_chunked_mm("GrassTufts", mesh, mat, xfs, cols, 320.0, 95.0)
+
+
+# --- Live 3.0-deg PAPI lens overlays mounted flush on the GLB's 4 built-in PAPI boxes ---
+func _build_runway_lights_and_papi(is_hub: bool) -> void:
+	papi_mats.clear()
+	var rwy_z := 240.0 if is_hub else 210.0
+	var lens_mesh := BoxMesh.new()
+	lens_mesh.size = Vector3(0.08, 0.36, 0.78)
+	var z_offsets: Array[float] = [37.5, 42.0, 46.5, 51.0]
+	for i in 4:
+		var pm := _make_emissive_mat(Color(1.0, 0.96, 0.88) if i < 2 else Color(1.0, 0.16, 0.14), 2.8)
+		papi_mats.append(pm)
+		var mi := MeshInstance3D.new()
+		mi.name = "PAPI_Unit_%d" % i
+		mi.mesh = lens_mesh
+		mi.material_override = pm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(active_papi_x, 0.64, rwy_z + z_offsets[i])
+		enhancer_root.add_child(mi)
+
+
+func _make_emissive_mat(col: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+
+func set_lighting_mode(idx: int) -> void:
+	current_lighting_idx = idx
+	var mult := 2.0 if idx == 0 else (5.0 if idx == 1 else 10.5)
+	for m in light_mats:
+		m.emission_energy_multiplier = mult
+	var p_mult := 2.8 if idx == 0 else (5.5 if idx == 1 else 8.5)
+	for pm in papi_mats:
+		pm.emission_energy_multiplier = p_mult
+
+
+func update_papi(ac_x: float, ac_agl_m: float, heading_deg: float = 90.0) -> void:
+	if papi_mats.size() < 4:
+		return
+	var rwy27 := absf(fposmod(heading_deg - 270.0 + 180.0, 360.0) - 180.0) < 90.0
+	var dx := maxf(30.0, (ac_x - (-active_papi_x)) if rwy27 else (active_papi_x - ac_x))
+	var gs_deg := rad_to_deg(atan2(maxf(0.0, ac_agl_m), dx))
+	# Standard ICAO PAPI transition angles (3.0 deg nominal -> 2 white / 2 red)
+	var thresholds: Array[float] = [2.5, 2.83, 3.17, 3.5]
+	for i in 4:
+		var is_white: bool = gs_deg > thresholds[i]
+		var col := Color(1.0, 0.96, 0.88) if is_white else Color(1.0, 0.14, 0.12)
+		papi_mats[i].albedo_color = col
+		papi_mats[i].emission = col

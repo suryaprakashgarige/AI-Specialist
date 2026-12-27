@@ -1,0 +1,56 @@
+{
+  "asset_name": "F16C_Block50",
+  "version": 2,
+  "coordinate_system": {
+    "units": "meters",
+    "right": "+X",
+    "forward": "+Y",
+    "up": "+Z",
+    "ground_plane_z": 0.0,
+    "gltf_export_yup": true
+  },
+  "verified_specs": {
+    "overall_length_m": 15.03,
+    "wingspan_m": 9.45,
+    "overall_height_m": 5.09,
+    "wing_airfoil": "NACA 64A204",
+    "wing_le_sweep_deg": 40.0,
+    "wing_ref_area_m2": 27.88,
+    "tailplane_span_m": 5.57,
+    "wheelbase_m": 4.0,
+    "main_track_m": 2.37,
+    "main_tire_od_m": 0.705,
+    "nose_tire_od_m": 0.457,
+    "engine": "GE F110-GE-129 (79.2 kN dry / 129.4 kN wet)",
+    "seat_recline_deg": 30.0
+  },
+  "rig_pivots": [
+    "Flaperon_L",
+    "Flaperon_R",
+    "LEF_L",
+    "LEF_R",
+    "Stabilator_L",
+    "Stabilator_R",
+    "Rudder",
+    "Speedbrake_UL",
+    "Speedbrake_LL",
+    "Speedbrake_UR",
+    "Speedbrake_LR",
+    "Gear_Nose_Pivot",
+    "Gear_Nose_Steer",
+    "Wheel_Nose",
+    "Gear_Main_L_Pivot",
+    "Wheel_Main_L",
+    "Gear_Main_R_Pivot",
+    "Wheel_Main_R",
+    "Canopy_Pivot",
+    "Nozzle_Iris_Pivot",
+    "Afterburner_Plume",
+    "Tailhook_Pivot"
+  ],
+  "variants": [
+    "USAF_BLOCK50",
+    "HAVE_GLASS_V",
+    "AGGRESSOR"
+  ]
+}

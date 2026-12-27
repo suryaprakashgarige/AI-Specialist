@@ -9,6 +9,6 @@
   "seed": 42,
   "lr": 0.0003,
   "device": "cpu",
-  "elapsed_sec": 180.02,
-  "steps_per_sec": 888.8
+  "elapsed_sec": 303.36,
+  "steps_per_sec": 527.4
 }

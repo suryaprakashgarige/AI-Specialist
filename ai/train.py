@@ -61,10 +61,24 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+class SyncNormEvalCallback(EvalCallback):
+    """Saves matched best_vecnorm.pkl whenever EvalCallback updates best_model.zip."""
+
+    def _on_step(self) -> bool:
+        prev_best = self.best_mean_reward
+        res = super()._on_step()
+        if self.best_mean_reward > prev_best and self.best_model_save_path is not None:
+            if isinstance(self.training_env, VecNormalize):
+                self.training_env.save(str(Path(self.best_model_save_path) / "best_vecnorm.pkl"))
+        return res
+
+
 def main() -> int:
     args = parse_args()
     run_name = f"{args.aircraft}_{args.task}_ppo" + (f"_{args.tag}" if args.tag else "")
     out_dir = POLICIES_DIR / run_name
+    if out_dir.exists():
+        print(f"[WARN] Overwriting existing policy dir: {out_dir}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     train_env = DummyVecEnv(
@@ -77,7 +91,7 @@ def main() -> int:
     )
     eval_env = VecNormalize(eval_env, norm_obs=True, norm_reward=False, clip_obs=5.0, training=False)
 
-    eval_cb = EvalCallback(
+    eval_cb = SyncNormEvalCallback(
         eval_env,
         best_model_save_path=str(out_dir),
         log_path=str(out_dir),

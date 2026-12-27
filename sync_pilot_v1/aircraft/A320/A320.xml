@@ -70,8 +70,8 @@
                 <y> 0 </y>
                 <z> -138.2 </z>
             </location>
-            <static_friction> 0.5 </static_friction>
-            <dynamic_friction> 0.8 </dynamic_friction>
+            <static_friction> 0.8 </static_friction>
+            <dynamic_friction> 0.5 </dynamic_friction>
             <rolling_friction> 0.02 </rolling_friction>
             <spring_coeff unit="LBS/FT"> 100000 </spring_coeff>
             <damping_coeff unit="LBS/FT/SEC"> 5000 </damping_coeff>
@@ -85,8 +85,8 @@
                 <y> -144.4 </y>
                 <z> -142 </z>
             </location>
-            <static_friction> 0.5 </static_friction>
-            <dynamic_friction> 0.8 </dynamic_friction>
+            <static_friction> 0.8 </static_friction>
+            <dynamic_friction> 0.5 </dynamic_friction>
             <rolling_friction> 0.02 </rolling_friction>
             <spring_coeff unit="LBS/FT"> 150000 </spring_coeff>
             <damping_coeff unit="LBS/FT/SEC"> 12000 </damping_coeff>
@@ -100,8 +100,8 @@
                 <y> 144.4 </y>
                 <z> -142 </z>
             </location>
-            <static_friction> 0.5 </static_friction>
-            <dynamic_friction> 0.8 </dynamic_friction>
+            <static_friction> 0.8 </static_friction>
+            <dynamic_friction> 0.5 </dynamic_friction>
             <rolling_friction> 0.02 </rolling_friction>
             <spring_coeff unit="LBS/FT"> 150000 </spring_coeff>
             <damping_coeff unit="LBS/FT/SEC"> 12000 </damping_coeff>
@@ -109,7 +109,7 @@
             <brake_group> RIGHT </brake_group>
             <retractable>1</retractable>
         </contact>
-        <contact type="BOGEY" name="TAIL_1">
+        <contact type="STRUCTURE" name="TAIL_1">
             <location unit="IN">
                 <x> 987 </x>
                 <y> 0 </y>
@@ -124,22 +124,7 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="ENG_1">
-            <location unit="IN">
-                <x> 515.4 </x>
-                <y> 226.2 </y>
-                <z> -104.3 </z>
-            </location>
-            <static_friction> 0.2 </static_friction>
-            <dynamic_friction> 0.2 </dynamic_friction>
-            <rolling_friction> 0.02 </rolling_friction>
-            <spring_coeff unit="LBS/FT"> 1.5e+06 </spring_coeff>
-            <damping_coeff unit="LBS/FT/SEC"> 60000 </damping_coeff>
-            <max_steer unit="DEG"> 0.0 </max_steer>
-            <brake_group> NONE </brake_group>
-            <retractable>0</retractable>
-        </contact>
-        <contact type="BOGEY" name="ENG_2">
+        <contact type="STRUCTURE" name="ENG_1">
             <location unit="IN">
                 <x> 515.4 </x>
                 <y> -226.2 </y>
@@ -154,7 +139,22 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="WING_TIP_1">
+        <contact type="STRUCTURE" name="ENG_2">
+            <location unit="IN">
+                <x> 515.4 </x>
+                <y> 226.2 </y>
+                <z> -104.3 </z>
+            </location>
+            <static_friction> 0.2 </static_friction>
+            <dynamic_friction> 0.2 </dynamic_friction>
+            <rolling_friction> 0.02 </rolling_friction>
+            <spring_coeff unit="LBS/FT"> 1.5e+06 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 60000 </damping_coeff>
+            <max_steer unit="DEG"> 0.0 </max_steer>
+            <brake_group> NONE </brake_group>
+            <retractable>0</retractable>
+        </contact>
+        <contact type="STRUCTURE" name="WING_TIP_1">
             <location unit="IN">
                 <x> 846.1 </x>
                 <y> -667.6 </y>
@@ -169,7 +169,7 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="WING_TIP_2">
+        <contact type="STRUCTURE" name="WING_TIP_2">
             <location unit="IN">
                 <x> 846.1 </x>
                 <y> 667.6 </y>
@@ -184,7 +184,7 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="NOSE_TIP">
+        <contact type="STRUCTURE" name="NOSE_TIP">
             <location unit="IN">
                 <x> 0 </x>
                 <y> 0 </y>
@@ -199,7 +199,7 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="NOSE_TOP">
+        <contact type="STRUCTURE" name="NOSE_TOP">
             <location unit="IN">
                 <x> 131.6 </x>
                 <y> 0 </y>
@@ -214,7 +214,7 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="TAIL_TOP">
+        <contact type="STRUCTURE" name="TAIL_TOP">
             <location unit="IN">
                 <x> 1382.6 </x>
                 <y> 0 </y>
@@ -229,7 +229,7 @@
             <brake_group> NONE </brake_group>
             <retractable>0</retractable>
         </contact>
-        <contact type="BOGEY" name="TAIL_TIP">
+        <contact type="STRUCTURE" name="TAIL_TIP">
             <location unit="IN">
                 <x> 1476.7 </x>
                 <y> 0 </y>
@@ -350,7 +350,7 @@
 
             <aerosurface_scale name="Left Aileron Control">
                 <input>fcs/roll-trim-sum</input>
-                <gain>0.02</gain>
+                <gain>0.0174533</gain>
                 <range>
                     <min>-20</min>
                     <max>15</max>
@@ -360,7 +360,7 @@
 
             <aerosurface_scale name="Right Aileron Control">
                 <input>-fcs/roll-trim-sum</input>
-                <gain>0.02</gain>
+                <gain>0.0174533</gain>
                 <range>
                     <min>-20</min>
                     <max>15</max>

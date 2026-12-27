@@ -13,22 +13,25 @@
   "aircraft_specs": {
     "da40": {
       "name": "Diamond DA40 NG",
-      "jsbsim_model": "c172r",
-      "local_xml": false,
+      "jsbsim_model": "DA40NG",
+      "local_xml": true,
+      "local_engine": true,
       "gear_h": 1.02,
-      "rest_agl": 1.349,
+      "rest_agl": 0.9044,
       "num_engines": 1,
       "rpm_scale": 1.0,
       "retractable_gear": false,
       "approach_mps": 36.01,
       "approach_flap_deg": 15.0,
-      "stall_mps": 27.0,
-      "max_mps": 85.0
+      "stall_mps": 25.3,
+      "max_mps": 91.5,
+      "default_airport": "modern_airport_v2"
     },
     "a320": {
       "name": "Airbus A320neo",
       "jsbsim_model": "A320",
       "local_xml": true,
+      "local_engine": false,
       "gear_h": 4.05,
       "rest_agl": 2.573,
       "num_engines": 2,
@@ -37,7 +40,8 @@
       "approach_mps": 72.02,
       "approach_flap_deg": 30.0,
       "stall_mps": 56.0,
-      "max_mps": 160.0
+      "max_mps": 160.0,
+      "default_airport": "intl_hub_v1"
     }
   },
   "airports": {
@@ -122,6 +126,8 @@
     "flap_cmd",
     "gear_cmd",
     "brake",
+    "left_brake",
+    "right_brake",
     "clutch",
     "override_flag",
     "sas_enabled",

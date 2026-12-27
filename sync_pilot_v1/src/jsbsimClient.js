@@ -70,15 +70,15 @@ export class JSBSimClient {
     this.send({ type: 'controls', ...ctrl });
   }
 
-  sendReset(spawn) {
+  sendReset(spawn, airport) {
     this.epoch += 1;
     this.latestState = null;
-    this.send({ type: 'reset', spawn, epoch: this.epoch });
+    this.send({ type: 'reset', spawn, airport, epoch: this.epoch });
   }
 
-  sendAircraft(aircraft, spawn) {
+  sendAircraft(aircraft, spawn, airport) {
     this.epoch += 1;
     this.latestState = null;
-    this.send({ type: 'aircraft', aircraft, spawn, epoch: this.epoch });
+    this.send({ type: 'aircraft', aircraft, spawn, airport, epoch: this.epoch });
   }
 }

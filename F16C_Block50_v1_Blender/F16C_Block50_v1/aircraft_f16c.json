@@ -1,0 +1,147 @@
+{
+  "id": "f16c_block50",
+  "display_name": "Lockheed Martin F-16C Block 50 Fighting Falcon",
+  "category": "fighter_supersonic_4th_gen",
+  "aero_reference_source": "NASA TP-1538 (Nguyen et al., 1979)",
+  "mesh": {
+    "glb_file": "output/F16C_Block50_v1.glb",
+    "units": "meters",
+    "blender_forward_axis": "+Y",
+    "gltf_forward_axis": "-Z",
+    "eye_point_cockpit_blender_xyz": [
+      0.0,
+      3.68,
+      2.38
+    ],
+    "hud_combiner_blender_xyz": [
+      0.0,
+      4.3,
+      2.275
+    ]
+  },
+  "mass_inertia": {
+    "empty_mass_kg": 8495.0,
+    "combat_clean_mass_kg": 11800.0,
+    "mtow_kg": 19185.0,
+    "max_internal_fuel_kg": 3250.0,
+    "cg_blender_xyz": [
+      0.0,
+      -0.58,
+      1.62
+    ],
+    "inertia_combat_kg_m2": {
+      "Ixx": 12875.0,
+      "Iyy": 75674.0,
+      "Izz": 85552.0,
+      "Ixz": 1331.0
+    }
+  },
+  "geometry_ref": {
+    "wing_area_m2": 27.88,
+    "wingspan_m": 9.45,
+    "mac_m": 3.45,
+    "airfoil": "NACA 64A204"
+  },
+  "propulsion": {
+    "type": "afterburning_turbofan",
+    "engine_count": 1,
+    "engine_model": "GE F110-GE-129",
+    "slst_dry_n": 79200.0,
+    "slst_wet_n": 129400.0,
+    "spool_tau_sec": 1.6,
+    "afterburner_light_sec": 0.45,
+    "thrust_point_blender_xyz": [
+      0.0,
+      -7.515,
+      1.62
+    ]
+  },
+  "fcs": {
+    "control_law": "fighter_g_command_cas",
+    "static_margin_clean": -0.02,
+    "g_limit_pos": 9.0,
+    "g_limit_neg": -3.0,
+    "aoa_limit_deg": 25.0,
+    "roll_rate_max_deg_s": 324.0,
+    "actuator_rate_deg_s": 60.0
+  },
+  "landing_gear_contacts_blender_xyz": {
+    "nose": [
+      0.0,
+      1.72,
+      0.0
+    ],
+    "main_left": [
+      -1.185,
+      -2.28,
+      0.0
+    ],
+    "main_right": [
+      1.185,
+      -2.28,
+      0.0
+    ],
+    "tailstrike_nozzle": [
+      0.0,
+      -7.515,
+      1.175
+    ],
+    "static_compression_m": 0.16
+  },
+  "control_surface_bindings": {
+    "flaperon_L": {
+      "node": "Flaperon_L",
+      "max_deg": 21.5,
+      "axis": "local_X"
+    },
+    "flaperon_R": {
+      "node": "Flaperon_R",
+      "max_deg": 21.5,
+      "axis": "local_X"
+    },
+    "lef_L": {
+      "node": "LEF_L",
+      "max_deg": 25.0,
+      "axis": "local_X"
+    },
+    "lef_R": {
+      "node": "LEF_R",
+      "max_deg": 25.0,
+      "axis": "local_X"
+    },
+    "stabilator_L": {
+      "node": "Stabilator_L",
+      "max_deg": 25.0,
+      "axis": "local_X"
+    },
+    "stabilator_R": {
+      "node": "Stabilator_R",
+      "max_deg": 25.0,
+      "axis": "local_X"
+    },
+    "rudder": {
+      "node": "Rudder",
+      "max_deg": 30.0,
+      "axis": "local_Z"
+    },
+    "speedbrakes": {
+      "nodes": [
+        "Speedbrake_UL",
+        "Speedbrake_LL",
+        "Speedbrake_UR",
+        "Speedbrake_LR"
+      ],
+      "max_deg": 60.0
+    },
+    "nose_steer": {
+      "node": "Gear_Nose_Steer",
+      "max_deg": 32.0,
+      "axis": "local_Z"
+    },
+    "canopy": {
+      "node": "Canopy_Pivot",
+      "max_deg": 42.0,
+      "axis": "local_X"
+    }
+  }
+}

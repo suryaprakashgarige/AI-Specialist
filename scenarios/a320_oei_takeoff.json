@@ -1,0 +1,16 @@
+{
+  "name": "A320 OEI Takeoff (Eng 1 Fail)",
+  "aircraft": "a320",
+  "airport": "intl_hub_v1",
+  "spawn": "runway09",
+  "lighting": 2,
+  "weather": {
+    "preset": "calm",
+    "windSpeedMps": 0.0,
+    "windDirDeg": 0.0,
+    "gustMps": 0.0,
+    "turbulence01": 0.0,
+    "windShear01": 0.0
+  },
+  "fault": "engine_fail_1"
+}

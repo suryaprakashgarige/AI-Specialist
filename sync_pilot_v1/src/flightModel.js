@@ -111,6 +111,7 @@ export class FlightModel {
     this.vy = 0;
     this.pitchRate = 0;
     this.rollRate = 0;
+    this.lastGroundY = spawn.groundY ?? 0.105;
 
     this.state = {
       ...this.createEmptyState(),
@@ -160,13 +161,18 @@ export class FlightModel {
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const brake = this.keys.has('Space');
+    const leftBrake = brake || this.keys.has('KeyZ') ? 1 : 0;
+    const rightBrake = brake || this.keys.has('KeyX') ? 1 : 0;
+    const yawIn =
+      (this.keys.has('Period') ? 1 : 0) -
+      (this.keys.has('Comma') ? 1 : 0);
 
     s.pitchCmd += (pitchIn - s.pitchCmd) * Math.min(1, h * 9);
     s.rollCmd += (rollIn - s.rollCmd) * Math.min(1, h * 9);
-    s.yawCmd = rollIn;
+    s.yawCmd = yawIn !== 0 ? yawIn : (s.onGround ? rollIn : 0);
 
     // --- Forward/horizontal speed & flight-path angle ---
-    const groundFloor = 0.105 + sp.gearHeightM;
+    const groundFloor = (this.lastGroundY ?? 0.105) + sp.gearHeightM;
     const altM = Math.max(0, s.y - groundFloor);
     const rho = 1.225 * Math.exp(-altM / 8500);
 
@@ -190,9 +196,10 @@ export class FlightModel {
       s.rollRad *= Math.max(0, 1 - h * 7);
       this.rollRate = 0;
 
-      // Nosewheel steering
+      // Nosewheel steering + differential toe brakes
       const steerFactor = clamp(horizSpeed / 12, 0, 1) * (1 - clamp((horizSpeed - 45) / 60, 0, 0.6));
-      s.headingRad -= s.yawCmd * steerFactor * a.yawSteerRate * h;
+      const diffBrake = rightBrake - leftBrake;
+      s.headingRad -= (s.yawCmd + diffBrake * 0.65) * steerFactor * a.yawSteerRate * h;
     } else {
       // Pitch rate with aerodynamic damping
       const targetPitchRate = s.pitchCmd * a.pitchAuthority * airAuth;
@@ -242,7 +249,8 @@ export class FlightModel {
     if (s.onGround) {
       const normalForce = Math.max(0, weight - liftVert);
       const rollRes = normalForce * a.rollingMu;
-      const brakeForce = brake ? a.mass * a.brakeDecel : 0;
+      const avgBrake = 0.5 * (leftBrake + rightBrake);
+      const brakeForce = avgBrake * a.mass * a.brakeDecel;
       if (horizSpeed > 0.05) {
         netFwdForce -= rollRes + brakeForce;
       } else if (netFwdForce < rollRes + brakeForce) {
@@ -303,7 +311,7 @@ export class FlightModel {
     // Control surface deflections
     s.aileronLeftRad = s.rollCmd * 0.35;
     s.aileronRightRad = -s.rollCmd * 0.35;
-    s.elevatorRad = s.pitchCmd * 0.35;
+    s.elevatorRad = -s.pitchCmd * 0.35;
     s.rudderRad = -s.yawCmd * 0.32;
 
     if (this.override && this.override.enabled) {

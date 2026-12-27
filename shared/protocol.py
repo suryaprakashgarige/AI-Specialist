@@ -29,6 +29,8 @@ KTS_TO_MPS = 0.514444
 
 
 def clamp(v: float, lo: float, hi: float) -> float:
+    if math.isnan(v):
+        return 0.0 if lo <= 0.0 <= hi else lo
     return lo if v < lo else hi if v > hi else v
 
 
@@ -59,22 +61,25 @@ class AutonomyMode(str, Enum):
 AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
     "da40": {
         "name": "Diamond DA40 NG",
-        "jsbsim_model": "c172r",
-        "local_xml": False,
+        "jsbsim_model": "DA40NG",
+        "local_xml": True,
+        "local_engine": True,
         "gear_h": 1.02,
-        "rest_agl": 1.349,
+        "rest_agl": 0.9044,
         "num_engines": 1,
         "rpm_scale": 1.0,
         "retractable_gear": False,
         "approach_mps": 36.01,  # 70 kt
         "approach_flap_deg": 15.0,
-        "stall_mps": 27.0,
-        "max_mps": 85.0,
+        "stall_mps": 25.3,      # Vs0 ~49 kt
+        "max_mps": 91.5,        # Vne ~178 kt
+        "default_airport": "modern_airport_v2",
     },
     "a320": {
         "name": "Airbus A320neo",
         "jsbsim_model": "A320",
         "local_xml": True,
+        "local_engine": False,
         "gear_h": 4.05,
         "rest_agl": 2.573,
         "num_engines": 2,
@@ -84,6 +89,7 @@ AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
         "approach_flap_deg": 30.0,
         "stall_mps": 56.0,
         "max_mps": 160.0,
+        "default_airport": "intl_hub_v1",
     },
 }
 
@@ -171,6 +177,8 @@ class ControlFrame:
     flap_cmd: float = 0.0       # degrees [0, 40]
     gear_cmd: float = 1.0       # 0 = up, 1 = down
     brake: bool = False
+    left_brake: float = 0.0     # [0, 1] differential left toe brake
+    right_brake: float = 0.0    # [0, 1] differential right toe brake
     clutch: bool = True         # True = active pilot control (smart-glove deadman)
     override_flag: bool = False # True = intentional human override of AI
     sas_enabled: bool = True
@@ -187,6 +195,8 @@ class ControlFrame:
             flap_cmd=clamp(float(self.flap_cmd), 0.0, 40.0),
             gear_cmd=clamp(float(self.gear_cmd), 0.0, 1.0),
             brake=bool(self.brake),
+            left_brake=clamp(float(self.left_brake), 0.0, 1.0),
+            right_brake=clamp(float(self.right_brake), 0.0, 1.0),
             clutch=bool(self.clutch),
             override_flag=bool(self.override_flag),
             sas_enabled=bool(self.sas_enabled),
@@ -204,6 +214,8 @@ class ControlFrame:
             "rollCmd": c.roll,
             "yawCmd": c.yaw,
             "brake": c.brake,
+            "leftBrake": c.left_brake,
+            "rightBrake": c.right_brake,
             "flapDeg": c.flap_cmd,
             "gearTarget": c.gear_cmd,
             "sas": c.sas_enabled,
@@ -221,6 +233,8 @@ class ControlFrame:
             flap_cmd=float(msg.get("flapDeg", msg.get("flap_cmd", 0.0))),
             gear_cmd=float(msg.get("gearTarget", msg.get("gear_cmd", 1.0))),
             brake=bool(msg.get("brake", False)),
+            left_brake=float(msg.get("leftBrake", msg.get("left_brake", 0.0))),
+            right_brake=float(msg.get("rightBrake", msg.get("right_brake", 0.0))),
             clutch=bool(msg.get("clutch", True)),
             override_flag=bool(msg.get("override_flag", False)),
             sas_enabled=bool(msg.get("sas", msg.get("sas_enabled", True))),

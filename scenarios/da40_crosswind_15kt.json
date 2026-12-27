@@ -1,0 +1,16 @@
+{
+  "name": "DA40 Crosswind 15kt Final",
+  "aircraft": "da40",
+  "airport": "modern_airport_v2",
+  "spawn": "approach",
+  "lighting": 0,
+  "weather": {
+    "preset": "crosswind15",
+    "windSpeedMps": 7.72,
+    "windDirDeg": 360.0,
+    "gustMps": 1.5,
+    "turbulence01": 0.15,
+    "windShear01": 0.0
+  },
+  "fault": "none"
+}

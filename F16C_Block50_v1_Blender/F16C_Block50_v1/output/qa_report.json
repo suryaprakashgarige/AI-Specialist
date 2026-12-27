@@ -1,0 +1,8 @@
+{
+  "asset": "F16C_Block50",
+  "variant": "USAF_BLOCK50",
+  "mesh_objects": 161,
+  "triangles": 13544,
+  "cycles_backend": "OPTIX",
+  "external_qa_dir": ""
+}

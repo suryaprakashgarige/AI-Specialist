@@ -40,15 +40,20 @@ def main() -> None:
         flap_cmd=55.0,
         gear_cmd=-0.2,
         brake=True,
+        left_brake=1.4,
+        right_brake=-0.3,
         clutch=True,
         override_flag=True,
     ).clamped()
     assert cf.pitch == 1.0 and cf.roll == -1.0 and cf.throttle == 1.0
     assert cf.flap_cmd == 40.0 and cf.gear_cmd == 0.0
+    assert cf.left_brake == 1.0 and cf.right_brake == 0.0
     legacy = cf.to_legacy_msg()
     assert legacy["type"] == "controls" and legacy["epoch"] == 7 and legacy["pitchCmd"] == 1.0
+    assert legacy["leftBrake"] == 1.0 and legacy["rightBrake"] == 0.0
     back = ControlFrame.from_legacy_msg(legacy, source="smart_glove")
     assert back.pitch == cf.pitch and back.roll == cf.roll and back.throttle == cf.throttle
+    assert back.left_brake == cf.left_brake and back.right_brake == cf.right_brake
 
     # 3. TelemetryFrame round-trip
     tf = TelemetryFrame(
@@ -68,7 +73,16 @@ def main() -> None:
     assert abs(tf2.autonomy_alpha - 0.35) < 1e-9
     assert abs(tf2.workload_score - 0.62) < 1e-9
 
-    # 4. Specs consistency
+    # 4. NaN/Inf clamping safety
+    from shared.protocol import clamp
+
+    assert clamp(float("nan"), -1.0, 1.0) == 0.0
+    assert clamp(float("nan"), 0.0, 1.0) == 0.0
+    assert clamp(float("nan"), 5.0, 10.0) == 5.0
+    assert clamp(float("inf"), 0.0, 1.0) == 1.0
+    assert clamp(float("-inf"), -1.0, 1.0) == -1.0
+
+    # 5. Specs consistency
     assert AIRCRAFT_SPECS["da40"]["gear_h"] == 1.02
     assert AIRCRAFT_SPECS["a320"]["approach_mps"] == 72.02
     assert SPAWNS["approach"]["x"] == -1570.0

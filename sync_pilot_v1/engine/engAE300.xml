@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- Austro Engine AE300 (E4) 168 hp turbo-diesel modeled at propeller-shaft RPM (max 2300 RPM; G1000 displays prop RPM) -->
+<piston_engine name="AE300">
+  <minmp unit="INHG">             8.0 </minmp>
+  <maxmp unit="INHG">            46.0 </maxmp>
+  <displacement unit="IN3">     138.0 </displacement>
+  <maxhp>                       168.0 </maxhp>
+  <bsfc>                         0.36 </bsfc>
+  <cycles>                        4.0 </cycles>
+  <idlerpm>                     560.0 </idlerpm>
+  <maxrpm>                     2300.0 </maxrpm>
+  <maxthrottle>                   1.0 </maxthrottle>
+  <minthrottle>                   0.00 </minthrottle>
+  <sparkfaildrop>                 1.0 </sparkfaildrop>
+  <numboostspeeds>                  1 </numboostspeeds>
+  <boostoverride>                   0 </boostoverride>
+  <ratedboost1 unit="INHG">      15.5 </ratedboost1>
+  <ratedaltitude1 unit="FT">  10000.0 </ratedaltitude1>
+  <ratedrpm1>                  2300.0 </ratedrpm1>
+  <ratedpower1>                 168.0 </ratedpower1>
+  <takeoffboost unit="INHG">     15.5 </takeoffboost>
+</piston_engine>

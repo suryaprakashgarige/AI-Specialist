@@ -68,7 +68,7 @@ export async function loadAircraftRig(spec, onProgress) {
         if (this.flapL) this.flapL.rotation.x = s.flapRad;
         if (this.flapR) this.flapR.rotation.x = s.flapRad;
         if (this.elevator) this.elevator.rotation.x = s.elevatorRad;
-        if (this.rudder) this.rudder.rotation.y = s.rudderRad;
+        if (this.rudder) this.rudder.rotation.y = -s.rudderRad;
         if (this.stick) {
           this.stick.rotation.x = -s.pitchCmd * 0.32;
           this.stick.rotation.z = -s.rollCmd * 0.32;
@@ -135,7 +135,7 @@ export async function loadAircraftRig(spec, onProgress) {
       if (this.slatL) this.slatL.rotation.x = -s.flapRad * 0.5;
       if (this.slatR) this.slatR.rotation.x = -s.flapRad * 0.5;
       if (this.elevator) this.elevator.rotation.x = s.elevatorRad;
-      if (this.rudder) this.rudder.rotation.y = s.rudderRad;
+      if (this.rudder) this.rudder.rotation.y = -s.rudderRad;
 
       const ret = 1.0 - s.gear01;
       if (this.gearNose) this.gearNose.rotation.x = -ret * 1.62;

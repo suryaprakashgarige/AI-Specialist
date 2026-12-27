@@ -14,5 +14,5 @@ Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop
 ## Stack
 
 - **3D Assets:** Blender 5.2+ LTS → glTF 2.0 (`.glb`)
-- **Web / VR Frontend:** Three.js (Desktop + optional Phone VR `?mode=vr`)
+- **Primary 3D / VR Frontend:** Godot 4.8 (`sync_pilot_godot/` — OpenXR VR, SubViewport cockpit instruments); Three.js (`sync_pilot_v1/`) preserved as browser reference
 - **Physics & AI:** JSBSim 6-DOF + PyTorch + Gymnasium / Stable-Baselines3

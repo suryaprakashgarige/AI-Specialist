@@ -2,8 +2,8 @@
 
 > **Vision:** Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop (HITL) Learning and Cognitive Shared Autonomy.
 >
-> **Last Updated:** `2026-12-23` (End of Day 3 — `Intl_Hub_v1` 3 km Hub Built + First PPO Policies Trained & Evaluated)  
-> **Next Session Start Here:** Lock primary engine (Godot 4.8 vs Three.js) for Phase 2 live cockpit/audio/VR, **AND** fix the `da40_ils_approach` reward-hacking issue + integrate `Intl_Hub_v1.glb` as the default A320neo airport!
+> **Last Updated:** `2026-12-26` (Day 4d — **Phase B Physics Hardening, Toe Brakes, Input Calib, Scenario/Replay & Decal Fix Complete**)  
+> **Next Session Start Here:** Retrain `da40_ils_approach_ppo` / `a320_ils_approach_ppo` on custom `DA40NG.xml` + soft-landing reward, wire `ai/autonomy_server.py` live autopilot, source real CC0 audio recordings (replacing `AudioStreamGenerator` placeholders), then advance to **Phase 3 (OpenXR VR + Smart Glove / Webcam Fallback)** and **Phase 5 (Online HITL & Cognitive Shared Autonomy)**!
 
 ---
 
@@ -16,8 +16,8 @@
 | `Airbus_A320neo_v2` | Ready | `2.97 MB` GLB, `69,463` tris, `28/28` movable nodes, `6` cockpit screens (`pass: true`) |
 | `Modern_Airport_v2` | Ready | `9.4 MB` Draco GLB (`20.3 MB` uncompressed copy for Godot 4.8), `221,044` tris, `181` meshes (`qa_report.json` & `glb_audit.json` both **`pass: true`**) |
 | **`Intl_Hub_v1`** *(NEW Day 3)* | **Ready** | **`3,000 m × 45 m` runway**, `25.6 km` organic horizon skirt, ALSF-1 + PAPI + ILS LOC/GS + Fuel Farm + ARFF; `22.18 MB` uncompressed GLB (Godot & Three.js compatible), `249,988` tris, `189` meshes (`audit_pass1.py`, `qa_report.json`, `glb_audit.json`, Cycles OptiX visual inspection all **`pass: true`**); A320neo liftoff leaves **`1,815.5 m` runway remaining**! |
-| Physics & Frontends | Synced & Passing | JSBSim WebSocket server (`120 Hz`), Three.js (`sync_pilot_v1`, Vite build green), Godot 4.8 (`sync_pilot_godot`, check-only green), `shared/protocol.py` v2 frozen (with `AIRPORTS` registry) |
-| Headless RL Core & Policies | **Trained (Day 3)** | `ai/train.py` + `ai/eval.py` verified. `da40_attitude_hold_ppo`: **`-31.44 → +410.18`** (`φ: 12.91° → 0.88°`, `0%` unsafe). `a320_ils_approach_ppo`: **`-3910.02 → +210.99`** (`GS: 25.49° → 0.264°`, `LOC: 11.21° → 0.963°`, **`100%` landed, `0%` unsafe**). `da40_ils_approach_ppo`: caught classic early-termination reward hack (`unsafe_rate=0.85`, fix queued for Day 4!). |
+| Physics & Frontends | **Upgraded (Day 4b)** | Custom **`DA40NG.xml` + `engAE300.xml` + `prop_MTV6_187.xml`** (verified: takeoff `331.5 m`, `60.3 kt`, climb `816 fpm`, `-3° / 70 kt` trim `PASS`), local `A320.xml` (`PASS`), Protocol v2 `physics_server.py` (`120 Hz`, airport-aware ILS, `PAVED`/`GRASS` friction, wind/gust/turbulence/shear, fault injection, landing grader, JSONL black-box recorder). Godot 4.8 (`sync_pilot_godot`): **live vector PFD + ILS diamonds + scorecard, procedural audio/GPWS/stall horn, Daylight/Golden/Night, Airport switcher, Orbit cam** (`CHECK_EXIT=0`, `LAUNCH_EXIT=0`). |
+| Headless RL Core & Policies | **Trained & Fixed (Day 4)** | `ai/train.py` + `ai/eval.py` verified. `da40_attitude_hold_ppo`: **`-31.44 → +410.18`** (`φ: 12.91° → 0.88°`, `0%` unsafe). `a320_ils_approach_ppo` (old weights, new reward): **`+187.67 → +242.17`** (`GS: 27.20° → 0.145°`, `LOC: 11.19° → 1.148°`, **`100%` landed, `0%` unsafe**). `da40_ils_approach_ppo` (retrained, Day 4): **`+251.65 → +410.98`** (`GS: 0.786° → 0.12°`, **`0%` unsafe** down from `85%`, `65%` landed; LOC/flare tuning queued). |
 
 ### Day 1 Final Status (as of `2026-12-23`, Clean Checkpoint)
 - `sync_pilot_v1/physics_server.py`, `sync_pilot_v1/test_flight_checks.py`, and `sync_pilot_v1/aircraft/A320/A320.xml` are **fixed and passing (`EXIT=0`)**:
@@ -32,7 +32,8 @@
 - **Airport QA:** Verified `PBB_01`–`05_Cab_And_Side_Glazing` have `0` non-boundary non-manifold edges (all 48 edges are intentional single-sheet glass boundaries). Added `"Glazing"` to `single_sheet_keywords` in `Modern_Airport_v2/Modern_Airport_v2/build_all.py`; `qa_report.json` now passes (`non_manifold_solid_meshes: []`, `pass: true`).
 - **Godot GLB Size Mystery Solved:** `sync_pilot_godot/assets/Modern_Airport_v2.glb` (`20.3 MB`) is identical (`181` meshes, `31` images) to `output/Modern_Airport_v2.glb` (`9.4 MB`) except without `KHR_draco_mesh_compression` (required for Godot 4.8 import).
 - **Frontend Sync:** Fixed `sync_pilot_v1/src/specs.js` (`da40.gearHeightM: 1.02`, `approach` spawn `x: -1570`, per-aircraft `approachMps`), added `epoch` stale-packet filtering to `sync_pilot_v1/src/jsbsimClient.js` + `main.js`, updated `sync_pilot_godot/scripts/main.gd` (`a320.approach_mps: 72.02`, added `slat_L/R`, gear doors, wheel roll, cockpit sticks/sidesticks & throttle/thrust levers).
-- **Remaining Day 4 AI Fix:** In `ai/envs/jsbsim_env.py`, fix `da40_ils_approach` reward hacking (increase `unsafe` penalty from `-25` → `-150` + ensure non-negative cruising step reward so early bank-crash never beats finishing the approach) and clamp `d_spd >= 0` before A320 `do_trim(1)` to eliminate trim warnings on random negative-speed resets.
+- **Resolved on Day 4:** Fixed `da40_ils_approach` early-termination **and** off-course loitering reward hacks in `ai/envs/jsbsim_env.py` (corridor-gated non-negative shaping, `unsafe` penalty `-25 → -150`, soft on-runway landing bonus `+20 → +150`, mutually exclusive `landed` vs `unsafe`), clamped `d_spd >= 0` for A320 resets (`0` trim warnings across `50` seeds), retrained `da40_ils_approach_ppo` (`unsafe_rate: 0.85 → 0.0`, `mean_reward: +410.98` vs `+251.65` baseline, `GS: 0.12°`), and integrated `Intl_Hub_v1.glb` as the default A320neo airport in `shared/protocol.py`, `sync_pilot_v1` (Three.js + Airport switcher + `20 km` camera far plane), and `sync_pilot_godot` (Godot 4.8 + `20 km` camera far plane).
+- **Next AI Follow-Up:** Tighten `da40_ils_approach` localizer weight + remaining-time flare bonus (push `LOC` down from `7.07°` and `landed_rate` from `0.65 → 1.0`), and retrain `a320_ils_approach_ppo` on the new `+150` soft-landing bonus (current weights touch down unflared at `738–759 fpm`).
 
 ---
 
@@ -92,13 +93,13 @@ flowchart LR
 ### Phase 0 — Foundation Lock & Tech-Debt Cleanup (Days 2–3)
 **Goal:** Eliminate split-engine drift and broken baseline tests *before* building more content.
 
-- [ ] **Lock Primary Engine:** Both frontends are synced and passing; choose **one** engine to carry forward for VR + live instruments (see Section 6) so work isn't duplicated in Phases 2–3.
+- [x] **Lock Primary Engine:** **Godot 4.8** locked as the primary 3D / live-cockpit / OpenXR VR engine (`sync_pilot_godot/`); `sync_pilot_v1/` (Three.js) frozen as lightweight browser reference only — all Phase 2–3 work targets Godot 4.8.
 - [x] **Fix A320 Approach Trim:** Resolved `140 kt / -3° / flap-30` trim (`fcs/flap-pos-deg` initialization + Conf 3/FULL `CLalpha` table in `A320.xml`); `test_flight_checks.py` passes (`EXIT=0`).
 - [x] **Define Shared Protocol v2 (`shared/protocol.py` + `shared/protocol_v2.json`):** `ControlFrame`, `TelemetryFrame`, `AutonomyMode`, `AIRCRAFT_SPECS`, `SPAWNS`, coord helpers + `shared/test_protocol.py` passing.
 - [x] **Fix Airport QA & Drift:** `Modern_Airport_v2` `qa_report.json` passes (`pass: true`), Godot GLB size explained (uncompressed for Godot import), `specs.js` / `jsbsimClient.js` / `main.js` / `main.gd` synced and green.
 - [x] **Python AI Environment & Track B Env:** Installed `gymnasium 1.1.1`, `stable-baselines3 2.6.0` (preserving `torch 2.6.0+cu124` CUDA), `pyserial 3.5`; built & verified `ai/envs/jsbsim_env.py` (`369.8×` DA40, `240.6×` A320 real-time).
 
-**Exit Gate:** `test_flight_checks.py` ✅, `Modern_Airport_v2` `qa_report.json` ✅, Protocol v2 frozen ✅, `JSBSimFlightEnv` ✅, frontend engine lock pending user choice (Section 6).
+**Exit Gate:** `test_flight_checks.py` ✅, `Modern_Airport_v2` `qa_report.json` ✅, Protocol v2 frozen ✅, `JSBSimFlightEnv` ✅, **Primary Engine locked to Godot 4.8** ✅ (**Phase 0 complete**).
 
 ---
 
@@ -115,7 +116,7 @@ flowchart LR
 #### Aircraft Fleet (Quality + Distinct Physics Regimes)
 | # | Aircraft | JSBSim Model | Why It Earns Its Slot |
 | --- | --- | --- | --- |
-| 1 | **DA40 NG** (3D done) | Upgrade `c172r` → **custom DA40 NG XML** | Low-speed piston trainer, forgiving HITL onboarding |
+| 1 | **DA40 NG** (3D done) | **Custom `DA40NG.xml` + `engAE300.xml` + `prop_MTV6_187.xml`** *(DONE Day 4b)* | `13.54 m²`, `11.94 m` span, `AR=10.53`, 168 hp turbo-diesel, 3-blade constant-speed prop |
 | 2 | **A320neo** (3D done) | Local tuned `A320.xml` | Swept-wing jet transport, retractable gear, slats, heavy inertia, fly-by-wire comparison |
 | 3 | **Twin Turboprop / Light Bizjet** *(Optional)* | Dedicated twin XML | Asymmetric **one-engine-inoperative (OEI)** yaw control scenario for cognitive shared autonomy |
 | 4 | **High-Agility Trainer / Fighter or eVTOL** *(Stretch)* | Custom / JSBSim XML | High-workload envelope protection showcase |
@@ -133,17 +134,26 @@ flowchart LR
 ### Phase 2 — Simulator Core, Live Cockpit & Scenario Engine
 **Goal:** Turn a 3D model viewer into a convincing, measurable engineering flight simulator.
 
-- [ ] **Rig Parity:** Wire missing controls in the chosen engine (`slat_L/R`, gear doors, wheel spin, cockpit sticks/sidesticks, throttle/thrust levers, Orbit camera, surface-override rig test).
-- [ ] **Live Glass Cockpit Instruments:** Replace static baked screens with live Canvas/SubViewport textures driven by telemetry:
-  - **DA40 G1000 PFD/MFD** + standby ASI/AI/ALT.
-  - **A320 PFD / ND / ECAM** + ILS localizer/glideslope deviation diamonds, flight director, stall strip, **Shared-Autonomy Authority Indicator (`α` arc + mode badge)**.
-- [ ] **Procedural Aviation Audio:** Engine RPM/N1 loop, prop/airflow noise, gear & flap actuators, tire touchdown chirp, stall warning horn, GPWS callouts (`50-40-30-20-10`, `SINK RATE`, `PULL UP`).
-- [ ] **Physics Boundaries & Landing Quality Grader:**
-  - Surface friction differentiation (runway, taxiway, apron, grass), ground elevation query.
-  - Automatic detection of tailstrike, hard landing (`> 600 fpm`), runway excursion, stall/spin.
-  - Post-flight scorecard (touchdown zone error, centerline RMSE, glideslope RMSE, sink rate).
-- [ ] **Scenario & Fault Injector:** JSON-defined scenarios (`calm_ils`, `crosswind_15kt`, `gust_windshear`, `engine_failure`, `upset_recovery`, `low_vis_night`, `pattern_circuit`) with fixed random seeds for repeatable academic benchmarks.
-- [ ] **Flight Data Recorder & Replay:** Stream JSONL/CSV/Parquet black-box logs + deterministic timeline replay for demo videos & study plots.
+- [x] **Core Rig, Camera & World Controls (Godot 4.8):** Airport switcher (`Modern_Airport_v2` / `Intl_Hub_v1`), Orbit camera (mouse drag + wheel), 3-mode Daylight/Golden/Night lighting, surface friction (`PAVED` vs `GRASS`), live wind/gust/turbulence/wind-shear, fault injection (`engine_fail_1/2`, `flap_jam`, `gear_jam`).
+- [x] **Live 2D Vector PFD & ILS (`pfd_hud.gd`):** Artificial horizon, pitch ladder, airspeed/altitude/VS tapes, stall strip, localizer/glideslope diamonds, wind, fault/surface annunciators, **Landing Quality Scorecard**.
+- [x] **Procedural Aviation Audio (`audio_engine.gd`):** Piston/prop & twin-turbofan synthesis, IAS wind hiss, stall warning horn, touchdown tire chirp, GPWS proximity tones (`500..10 ft`).
+- [x] **Black-Box Recorder (`FlightRecorder`):** `10 Hz` JSONL logging to `logs/flight_*.jsonl` (toggleable from Sim Panel).
+- [x] **Phase A Visual, Dark-Glass HUD, FX & Live 3D Cockpit (`2026-12-26`):**
+  - Dark-glass corner HUD (`TopBar`, `SimPanel`, compact bottom-right `TelemetryBar`, top-right clipped `ApproachMap` minimap, 1-word threat pills: `STALL`/`SINK`/`BANK`/`GRASS`/`ENG1`/`ENG2`/`CRASH`, post-flight Landing Scorecard modal with `FLY AGAIN (R)` / `SETUP`).
+  - `Seat Height` (`-0.25..+0.25 m`) & `Seat Tilt` (`-12°..+12°`) sliders in `SimPanel`.
+  - Live 3D `SubViewport` cockpit displays replacing baked static textures cleanly (`DA40`: `screen_pfd_glass`, `screen_mfd_glass`; `A320`: `screen_pfd_capt/fo`, `screen_nd_capt/fo`, `screen_ecam_upper/lower`), throttled on-demand / `30 Hz` outside cockpit.
+  - Physically gated `FlightFX` (main-gear touchdown smoke, ring-buffered 24 skid decals, `tailstrike` sparks).
+  - Built-in GLB runway/threshold/taxiway/terminal/ALSF light emission scaling across Daylight / Golden Hour / Night + live 4-unit geometric `PAPI` lens overlays mounted flush on the airport PAPI housings (`2.5°/2.83°/3.17°/3.5°`).
+  - Locked `120 Hz` physics timestep in `project.godot` + asserted `dt == 1/120` in `test_flight_checks.py` (`ALL TARGETS PASSED`).
+  - **Verified Frame Budget (`1280×720`, RTX 4050 Forward+):** `compare.py --limit 16.7` **`CMP_EXIT=0` (`all shots within 16.70 ms`)**: `DA40 @ Modern_Airport_v2` `3.03–3.46 ms` median (`6.47–11.88 ms` slow1); `A320 @ Intl_Hub_v1` `2.54–3.50 ms` median (`5.96–11.65 ms` slow1).
+- [x] **Phase B Hardening, Input Calib, Scenarios & Replay (`2026-12-26`):**
+  - Fixed transparent alpha discard in `weathered_paint.gdshader` (removed dark rectangular backing quad on `"09"`/`"27"` runway numerals at both airports).
+  - Fixed `DA40NG` idle creep (`~5.6–6.4 kt → 0.00 kt` at `t=6–10 s`) via `engAE300.xml` (`minmp 8.0`, `idlerpm 560`, `minthrottle 0.00`), `prop_MTV6_187.xml` (`minrpm 520`), and ground-reset brake-settle (`360` steps on DA40, `60` on A320).
+  - Added differential left/right toe brakes (`leftBrake`/`rightBrake` in `shared/protocol.py`, `physics_server.py`, `main.gd` via `Z`/`X`/`Space`), verified symmetric calm-air steering (`left=-0.71°`, `right=+0.70°`).
+  - Added `InputVisualizer` (`input_visualizer.gd`) with live crosshair, deadzone ring, yaw/throttle/L+R brake bars, `Deadzone` & `Sensitivity` sliders wired to `_shape_axis()`.
+  - Added JSON scenario loader (`scenarios/*.json`: `da40_crosswind_15kt.json`, `a320_windshear_hub.json`, `a320_oei_takeoff.json`) and latest-log JSONL flight replay player (`logs/flight_*.jsonl`).
+  - Verified **`32/32` scenarios passed** (`sync_pilot_v1/test_32_scenarios.py`, `0` NaN/Inf, `allow_nan=False`), `test_flight_checks.py` (`ALL TARGETS PASSED`), `shared/test_protocol.py` (`PASS`), `compare.py --limit 16.7` **`CMP_B2=0`** (`phase_b2` `4.26–5.20 ms` median / `11.23–15.50 ms` slow1; `phase_b2_hub` `2.75–3.20 ms` median / `6.85–11.05 ms` slow1).
+- [ ] **Remaining Phase 2 / Next (Phase C):** Source CC0 aviation audio recordings (replace `AudioStreamGenerator` placeholders), optional wet/rain runway friction preset, retrain DA40NG/A320 PPO policies + wire `ai/autonomy_server.py` live autopilot, then Phase 3 (OpenXR VR + Smart Glove).
 
 **Exit Gate:** Complete a scripted ILS night approach with live PFD needles, audio callouts, PAPI, touchdown score, and saved replay log.
 
@@ -178,7 +188,7 @@ flowchart LR
   2. **S2 — Heading / Waypoint Tracking & Coordinated Turns**.
   3. **S3 — Stabilized ILS Final Approach & Flare/Touchdown** (calm → `15 kt` crosswind → wind shear).
   4. **S4 — Upset / Stall / Engine-Out Recovery**.
-- [x] **Training Pipeline (`ai/train.py`, `ai/eval.py`):** First PPO runs completed & benchmarked (`da40_attitude_hold_ppo` & `a320_ils_approach_ppo` passing strongly; `da40_ils_approach_ppo` reward shaping fix queued for Day 4).
+- [x] **Training Pipeline (`ai/train.py`, `ai/eval.py`):** First PPO runs completed & benchmarked (`da40_attitude_hold_ppo`, `a320_ils_approach_ppo`, and Day-4 retrained `da40_ils_approach_ppo` all beat baseline with `0%` unsafe; LOC/flare polish + A320 flare retraining queued).
   - Algorithms: `PPO` and `SAC` (optionally warm-started via Behavioral Cloning from recorded human flights).
   - Export clean checkpoints + TorchScript/ONNX policy for low-latency (`< 2 ms`) real-time inference inside `ai/autonomy_server.py`.
 
@@ -278,8 +288,8 @@ flowchart TD
 
 ---
 
-## 6. Three Key Decisions Pending Before Day 2
+## 6. Key Decisions Status
 
-1. **Primary 3D / VR Engine:** Standardize on **Godot 4.8** (native OpenXR VR, crisp PBR/shadows, SubViewport live glass cockpit, desktop performance) **or** **Three.js** (instant browser `?mode=vr` phone-cardboard VR, easier remote/web demo)? *(Keeping both doubles every feature's work.)*
-2. **Smart-Glove Hardware Scope:** Confirm whether physical ESP32 + IMU + flex parts are ready, or build **webcam hand-tracking / gamepad fallback first** behind the same `ControlFrame` interface.
-3. **Phase 1 Asset Scope:** Confirm building **`Intl_Hub_v1` (`3,000 m` full-scale runway + `25 km` horizon)** first before adding a 3rd aircraft (or specify if a particular 3rd aircraft is mandatory).
+1. **Primary 3D / VR Engine:** ✅ **LOCKED — Godot 4.8** (`sync_pilot_godot/` — native OpenXR VR, SubViewport live glass cockpit, desktop PBR/shadows). `sync_pilot_v1/` (Three.js) remains frozen as reference.
+2. **Smart-Glove Hardware Scope:** *(Pending)* Confirm whether physical ESP32 + IMU + flex parts are ready, or build **webcam hand-tracking / gamepad fallback first** behind the same `ControlFrame` interface.
+3. **Phase 1 Asset Scope:** ✅ **`Intl_Hub_v1` (`3,000 m` runway + `25.6 km` horizon) built & integrated as default A320neo airport.** *(Pending)* Confirm whether to keep focus on DA40 + A320 (polish LOC/flare) or also track/integrate `F16C_Block50_v4_Blender` (untracked).
