@@ -149,6 +149,13 @@ func _process(delta: float) -> void:
 		var d_ang := (spd * delta) / 0.36
 		for w in _patrol_wheels:
 			w.rotate_x(d_ang)
+		var p := get_parent()
+		while p != null:
+			var wc = p.get("world_collider")
+			if wc != null and wc.has_method("set_dynamic_box"):
+				wc.call("set_dynamic_box", "followme_van", _patrol_x - 2.45, 0.052, 70.80, _patrol_x + 2.45, 2.56, 73.20, "VEHICLE", "Follow-Me Van")
+				break
+			p = p.get_parent()
 
 
 func _exit_tree() -> void:

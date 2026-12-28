@@ -83,6 +83,7 @@ var box_grid: Dictionary = {}
 var trees: Array = []
 var tree_grid: Dictionary = {}
 var terrain: Dictionary = {}
+var dynamic_boxes: Dictionary = {}
 var loaded := false
 
 
@@ -95,6 +96,7 @@ func load_airport(aid: String) -> void:
 	trees.clear()
 	tree_grid.clear()
 	terrain.clear()
+	dynamic_boxes.clear()
 	loaded = false
 
 	var base_path := "res://assets/world_colliders/%s.json" % aid
@@ -131,6 +133,8 @@ func load_airport(aid: String) -> void:
 							palette.append(["BUILDING", String(row[0])])
 							boxes.append([float(row[1]), 0.0, float(row[2]), float(row[3]), float(row[5]), float(row[4]), pid])
 
+	if aid == "modern_airport_v2" or aid == "intl_hub_v1":
+		_add_static_gse_boxes()
 	_index_boxes()
 	var tpath := "res://assets/world_colliders/%s_trees.json" % aid
 	if FileAccess.file_exists(tpath):
@@ -170,6 +174,78 @@ func _index_boxes() -> void:
 				if not box_grid.has(key):
 					box_grid[key] = []
 				box_grid[key].append(i)
+
+
+func _add_static_gse_boxes() -> void:
+	# Exact world-space footprints derived from World_GSE_Kit_v1.glb & WorldGSEFleet.placements (Gate 3 X=0 clear)
+	var gse_specs: Array = [
+		["Fuel Tanker", -110.0, 28.0, -0.35, 1.43, 5.78, 3.87],
+		["Pushback Tug", -128.0, 56.0, PI, 1.50, 2.65, 2.12],
+		["Catering Truck", -48.0, 24.0, -0.18, 1.41, 4.64, 4.15],
+		["Belt Loader", -78.0, 34.0, 0.25, 1.04, 3.91, 3.24],
+		["Baggage Tractor Train", 82.0, 30.0, -PI * 0.48, 0.84, 5.70, 2.40],
+		["Passenger Bus", 48.0, 16.0, PI * 0.5, 1.74, 6.95, 3.65],
+		["Catering Truck", 114.0, 24.0, 0.15, 1.41, 4.64, 4.15],
+		["Fuel Tanker", 146.0, 28.0, 0.30, 1.43, 5.78, 3.87],
+		["ARFF Fire Truck", 186.0, 52.0, 0.0, 1.69, 5.61, 4.46],
+	]
+	for g in gse_specs:
+		var lbl := String(g[0])
+		var cx := float(g[1])
+		var cz := float(g[2])
+		var yaw := float(g[3])
+		var hw := float(g[4])
+		var hl := float(g[5])
+		var hh := float(g[6])
+		var c := absf(cos(yaw))
+		var s := absf(sin(yaw))
+		var ex := hw * c + hl * s
+		var ez := hw * s + hl * c
+		var pid := palette.size()
+		palette.append(["VEHICLE", lbl])
+		boxes.append([cx - ex, 0.052, cz - ez, cx + ex, 0.052 + hh, cz + ez, pid])
+
+
+func set_dynamic_box(key: String, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, category: String, label: String) -> void:
+	dynamic_boxes[key] = [x0, y0, z0, x1, y1, z1, category, label]
+
+
+func check_dynamic_boxes(ac_id: String, p_prev: Vector3, p_curr: Vector3, pitch_rad: float, heading_rad: float, roll_rad: float, gear01: float) -> Dictionary:
+	if dynamic_boxes.is_empty():
+		return {}
+	var key_ac := "a320" if ac_id == "a320neo" else ac_id
+	var raw_spheres: Array = HIT_SPHERES.get(key_ac, HIT_SPHERES["da40"])
+	var gear_down := gear01 > 0.35
+	var basis := Basis.from_euler(Vector3(pitch_rad, heading_rad, roll_rad))
+	var dist := p_prev.distance_to(p_curr)
+	var n_steps := maxi(1, mini(20, ceili(dist / 0.65)))
+	var prev_safe := p_prev
+	for si in range(1, n_steps + 1):
+		var p := p_prev.lerp(p_curr, float(si) / float(n_steps))
+		for k_dyn in dynamic_boxes.keys():
+			var db: Array = dynamic_boxes[k_dyn]
+			var bx0 := float(db[0]); var by0 := float(db[1]); var bz0 := float(db[2])
+			var bx1 := float(db[3]); var by1 := float(db[4]); var bz1 := float(db[5])
+			for sp in raw_spheres:
+				if bool(sp[5]) and not gear_down:
+					continue
+				var s := p + basis * Vector3(float(sp[0]), float(sp[1]), float(sp[2]))
+				var sr := float(sp[3])
+				if s.y + sr < by0 or s.y - sr > by1:
+					continue
+				var dx := s.x - clampf(s.x, bx0, bx1)
+				var dy := s.y - clampf(s.y, by0, by1)
+				var dz := s.z - clampf(s.z, bz0, bz1)
+				if dx * dx + dy * dy + dz * dz <= sr * sr:
+					return {
+						"category": str(db[6]).to_upper(),
+						"obstacle_name": str(db[7]),
+						"part": str(sp[4]),
+						"impact_point": [s.x, s.y, s.z],
+						"safe_pos": prev_safe,
+					}
+		prev_safe = p
+	return {}
 
 
 func _load_challenge_strip_colliders() -> void:
@@ -456,4 +532,4 @@ func check_motion(ac_id: String, p_prev: Vector3, p_curr: Vector3, pitch_rad: fl
 					"safe_pos": prev_safe,
 				}
 		prev_safe = p
-	return {}
+	return check_dynamic_boxes(ac_id, p_prev, p_curr, pitch_rad, heading_rad, roll_rad, gear01)
