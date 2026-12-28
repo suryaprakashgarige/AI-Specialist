@@ -42,12 +42,38 @@ float fbm(vec2 p) {
 	return v;
 }
 
-float cloud_density_at(vec2 uv, float cov) {
-	vec2 warp = vec2(fbm(uv * 0.65 + vec2(2.3, 5.1)), fbm(uv * 0.65 - vec2(4.7, 1.9))) - 0.5;
-	vec2 wuv = uv + warp * 0.52;
-	float base = fbm(wuv);
-	float detail = fbm(wuv * 2.55 + vec2(4.2, -TIME * 0.004));
+float fbm3(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	for (int i = 0; i < 3; i++) {
+		v += a * vnoise(p);
+		p = rot * p * 2.04 + vec2(13.7, 7.1);
+		a *= 0.5;
+	}
+	return v;
+}
+
+float cloud_density_fast(vec2 uv, float cov, out vec2 out_wuv) {
+	vec2 warp = vec2(vnoise(uv * 0.85 + vec2(2.3, 5.1)), vnoise(uv * 0.85 - vec2(4.7, 1.9))) - 0.5;
+	out_wuv = uv + warp * 0.48;
+	float base = fbm(out_wuv);
+	float detail = 0.66 * vnoise(out_wuv * 2.55 + vec2(4.2, -TIME * 0.004)) + 0.34 * vnoise(out_wuv * 5.2 + vec2(11.3, 3.7));
 	return smoothstep(1.0 - cov, 1.0 - cov + 0.21, base * 0.78 + detail * 0.26);
+}
+
+void cloud_slice(vec2 dir_xz, float proj_y, vec2 drift, float h_scale, float weight, float cov_bias, float slice_base, float horizon_fade, vec2 sun_xz, float sun_boost, inout vec3 acc_c, inout float acc_a) {
+	vec2 uv_s = dir_xz / proj_y * h_scale + drift;
+	float cov = clamp(cloud_coverage + cov_bias, 0.08, 0.88);
+	vec2 wuv;
+	float d = cloud_density_fast(uv_s, cov, wuv) * horizon_fade;
+	// Lightweight 3-octave directional self-shadow sample reusing wuv (3x faster than double warp)
+	float d_lit = smoothstep(1.0 - cov, 1.0 - cov + 0.21, fbm3(wuv + sun_xz * 0.18) * 1.02);
+	float light_t = clamp(slice_base + (d - d_lit) * 0.95 + sun_boost, 0.0, 1.0);
+	vec3 c_layer = mix(cloud_shadow_color, cloud_lit_color * 1.12, light_t);
+	float alpha_s = d * weight * (1.0 - acc_a);
+	acc_c += c_layer * alpha_s;
+	acc_a += alpha_s;
 }
 
 void sky() {
@@ -68,28 +94,23 @@ void sky() {
 		float h_glow = pow(1.0 - clamp(h, 0.0, 1.0), 4.2) * pow(sun_dot, 2.5) * 0.30;
 		float sun_disc = smoothstep(0.99945, 0.99986, sun_dot);
 
-		// 3-slice parallax volumetric cumulus layer (tier-gated via cloud_slices: 3 HIGH / 2 MED / 1 LOW)
+		// 3-slice parallax volumetric cumulus layer (uniform branch per tier: 3 HIGH / 2 MED / 1 LOW)
 		vec2 drift = vec2(TIME * 0.006, TIME * 0.0025);
+		float sun_boost = pow(sun_dot, 4.0) * 0.32;
 		float acc_a = 0.0;
 		vec3 acc_c = vec3(0.0);
-		float heights[3] = float[3](0.86, 1.12, 1.44);
-		float weights[3] = float[3](0.54, 0.62, 0.48);
-		float cov_off[3] = float[3](-0.02, 0.03, -0.04);
-		int slices = clamp(cloud_slices, 1, 3);
-		for (int i = 0; i < slices; i++) {
-			vec2 uv_s = dir.xz / proj_y * heights[i] + drift * (0.85 + float(i) * 0.15);
-			float d = cloud_density_at(uv_s, clamp(cloud_coverage + cov_off[i], 0.08, 0.88)) * horizon_fade;
-			// Directional self-shadow sample toward sun gives crisp sunlit crowns & cool undersides
-			float d_lit = cloud_density_at(uv_s + sun_dir.xz * 0.18, clamp(cloud_coverage + cov_off[i], 0.08, 0.88));
-			float light_t = clamp((0.36 + float(i) * 0.24) + (d - d_lit) * 0.95 + pow(sun_dot, 4.0) * 0.32, 0.0, 1.0);
-			vec3 c_layer = mix(cloud_shadow_color, cloud_lit_color * 1.12, light_t);
-			float alpha_s = d * weights[i] * (1.0 - acc_a);
-			acc_c += c_layer * alpha_s;
-			acc_a += alpha_s;
+		if (horizon_fade > 0.002) {
+			cloud_slice(dir.xz, proj_y, drift * 0.85, 0.86, 0.54, -0.02, 0.36, horizon_fade, sun_dir.xz, sun_boost, acc_c, acc_a);
+			if (cloud_slices >= 2) {
+				cloud_slice(dir.xz, proj_y, drift * 1.00, 1.12, 0.62, 0.03, 0.60, horizon_fade, sun_dir.xz, sun_boost, acc_c, acc_a);
+			}
+			if (cloud_slices >= 3) {
+				cloud_slice(dir.xz, proj_y, drift * 1.15, 1.44, 0.48, -0.04, 0.84, horizon_fade, sun_dir.xz, sun_boost, acc_c, acc_a);
+			}
 		}
 		// High thin wispy cirrus deck above cumulus
 		vec2 c_uv = dir.xz / max(h, 0.12) * 0.52 + drift * 0.45 + vec2(9.2, -3.4);
-		float cirrus = smoothstep(0.62, 0.90, fbm(c_uv * vec2(1.0, 2.2))) * horizon_fade * 0.20;
+		float cirrus = smoothstep(0.62, 0.90, fbm3(c_uv * vec2(1.0, 2.2))) * horizon_fade * 0.20;
 		col = mix(col, cloud_lit_color, cirrus * (1.0 - acc_a));
 
 		col += sun_color * (mie + h_glow + sun_disc * 4.4) * (1.0 - acc_a * 0.72);

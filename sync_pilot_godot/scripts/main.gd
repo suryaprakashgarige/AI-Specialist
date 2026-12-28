@@ -1055,6 +1055,8 @@ func _configure_environment() -> void:
 	sky_sh.shader = load("res://shaders/airport_sky.gdshader")
 	var sky_res := Sky.new()
 	sky_res.sky_material = sky_sh
+	sky_res.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky_res.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky_res
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 0.92
@@ -1602,7 +1604,6 @@ func _apply_transform_and_rig(dt: float) -> void:
 		var sb := float(state.get("speedbrakeRad", 0.0))
 		var steer := float(state.get("steerRad", -float(cmd["yawCmd"]) * deg_to_rad(32.0)))
 		var ret := 1.0 - float(state["gear01"])
-		var thr_now := float(state.get("throttle01", cmd["throttle01"]))
 		_apply_local_rot("Flaperon_L", Vector3.RIGHT, -(ail_l + flap * 0.65))
 		_apply_local_rot("Flaperon_R", Vector3.RIGHT, ail_r + flap * 0.65)
 		_apply_local_rot("LEF_L", Vector3.RIGHT, lef)
