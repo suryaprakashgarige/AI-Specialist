@@ -57,6 +57,7 @@ var _river_samples: Array[Vector3] = [] # (x, z_godot, half_width + bank)
 var papi_mats: Array[StandardMaterial3D] = []
 var active_tdz_x := -380.0
 var active_papi_x := -335.64
+var active_rwy_cx := 0.0
 var active_rwy_z := 210.0
 var current_lighting_idx := 0
 
@@ -101,7 +102,7 @@ func _apply_scatter_tier(node: Node, show_tufts: bool, vis_mult: float) -> void:
 		_apply_scatter_tier(ch, show_tufts, vis_mult)
 
 
-func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
+func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> void:
 	if enhancer_root != null:
 		enhancer_root.queue_free()
 		enhancer_root = null
@@ -122,9 +123,10 @@ func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
 	add_child(enhancer_root)
 
 	if airport_id == "challenge_strip_v1":
-		active_tdz_x = -650.0
-		active_papi_x = -650.0
-		active_rwy_z = 0.0
+		active_rwy_cx = float(ap_cfg.get("rwy_cx", 0.0))
+		active_tdz_x = float(ap_cfg.get("tdz_x", -650.0))
+		active_papi_x = float(ap_cfg.get("papi_x", -650.0))
+		active_rwy_z = float(ap_cfg.get("rwy_z", 0.0))
 		_apply_challenge_strip_fixups(airport_node)
 		set_lighting_mode(current_lighting_idx)
 		return
@@ -135,9 +137,10 @@ func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
 	if is_hub:
 		_load_river_samples()
 		_flatten_hub_skirt_basin(airport_node)
-	active_tdz_x = -1220.0 if is_hub else -380.0
-	active_papi_x = -1355.66 if is_hub else -335.64
-	active_rwy_z = 240.0 if is_hub else 210.0
+	active_rwy_cx = float(ap_cfg.get("rwy_cx", 0.0))
+	active_tdz_x = float(ap_cfg.get("tdz_x", -1220.0 if is_hub else -380.0))
+	active_papi_x = float(ap_cfg.get("papi_x", -1355.66 if is_hub else -335.64))
+	active_rwy_z = float(ap_cfg.get("rwy_z", 240.0 if is_hub else 210.0))
 	_build_mountains(is_hub)
 	_build_forest(is_hub)
 	_build_edge_grass_tufts(is_hub)
@@ -940,7 +943,8 @@ func update_papi(ac_x: float, ac_agl_m: float, heading_deg: float = 90.0) -> voi
 	if papi_mats.size() < 4:
 		return
 	var rwy27 := absf(fposmod(heading_deg - 270.0 + 180.0, 360.0) - 180.0) < 90.0
-	var dx := maxf(30.0, (ac_x - (-active_papi_x)) if rwy27 else (active_papi_x - ac_x))
+	var active_papi := (2.0 * active_rwy_cx - active_papi_x) if rwy27 else active_papi_x
+	var dx := maxf(30.0, (ac_x - active_papi) if rwy27 else (active_papi - ac_x))
 	var gs_deg := rad_to_deg(atan2(maxf(0.0, ac_agl_m), dx))
 	# Standard ICAO PAPI transition angles (3.0 deg nominal -> 2 white / 2 red)
 	var thresholds: Array[float] = [2.5, 2.83, 3.17, 3.5]

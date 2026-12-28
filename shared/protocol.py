@@ -80,7 +80,7 @@ AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
         "default_airport": "modern_airport_v2",
     },
     "a320": {
-        "name": "Airbus A320-200 (Legacy Baseline)",
+        "name": "Airbus A320 (Legacy FM / neo mesh)",
         "jsbsim_model": "A320",
         "local_xml": True,
         "local_engine": False,
@@ -150,9 +150,22 @@ AIRPORTS: dict[str, dict[str, Any]] = {
         "runway_width_m": 45.0,
         "runway_center_xz": [0.0, 240.0],
         "runway_top_y": 0.105,
+        "runway_heading_deg": 90.0,
         "runway09_start_x": -1430.0,
         "runway09_tdz_x": -1220.0,
         "surroundings_m": 25600.0,
+    },
+    "challenge_strip_v1": {
+        "name": "Challenge Strip v1 (Coastal Cliff / 1600 m)",
+        "glb_path": "Challenge_Strip_v1/output/Challenge_Strip_v1.glb",
+        "runway_length_m": 1600.0,
+        "runway_width_m": 30.0,
+        "runway_center_xz": [0.0, 0.0],
+        "runway_top_y": 0.105,
+        "runway_heading_deg": 90.0,
+        "runway09_start_x": -715.0,
+        "runway09_tdz_x": -650.0,
+        "surroundings_m": 24000.0,
     },
 }
 
@@ -181,7 +194,7 @@ SPAWNS: dict[str, dict[str, Any]] = {
     "gate3": {
         "label": "Gate 3 (Apron)",
         "x": 0.0,
-        "z": 28.0,
+        "z": 32.0,
         "groundY": 0.052,
         "altOffset": 0.0,
         "headingDeg": 0.0,

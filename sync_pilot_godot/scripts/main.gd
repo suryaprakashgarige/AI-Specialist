@@ -5,9 +5,14 @@ const JSBSIM_WS_URL := "ws://127.0.0.1:8765"
 const AIRPORTS := {
 	"modern_airport_v2": {
 		"name": "Modern Airport v2 (960 m)",
+		"short_label": "GA 960m",
 		"path": "res://assets/Modern_Airport_v2.glb",
 		"tdz_x": -380.0,
+		"papi_x": -335.64,
+		"rwy_cx": 0.0,
 		"rwy_len_m": 960.0,
+		"rwy_width_m": 45.0,
+		"rwy_hdg_deg": 90.0,
 		"rwy_z": 210.0,
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -410.0, "groundY": 0.105, "z": 210.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
@@ -18,9 +23,14 @@ const AIRPORTS := {
 	},
 	"intl_hub_v1": {
 		"name": "Intl Hub v1 (3000 m)",
+		"short_label": "HUB 3km",
 		"path": "res://assets/Intl_Hub_v1.glb",
 		"tdz_x": -1220.0,
+		"papi_x": -1355.66,
+		"rwy_cx": 0.0,
 		"rwy_len_m": 3000.0,
+		"rwy_width_m": 45.0,
+		"rwy_hdg_deg": 90.0,
 		"rwy_z": 240.0,
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -1430.0, "groundY": 0.105, "z": 240.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
@@ -31,9 +41,14 @@ const AIRPORTS := {
 	},
 	"challenge_strip_v1": {
 		"name": "Challenge Strip v1 (1600 m Coastal)",
+		"short_label": "COAST 1.6km",
 		"path": "res://assets/Challenge_Strip_v1.glb",
 		"tdz_x": -650.0,
+		"papi_x": -650.0,
+		"rwy_cx": 0.0,
 		"rwy_len_m": 1600.0,
+		"rwy_width_m": 30.0,
+		"rwy_hdg_deg": 90.0,
 		"rwy_z": 0.0,
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -715.0, "groundY": 0.105, "z": 0.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
@@ -65,7 +80,7 @@ const AIRCRAFT_SPECS := {
 		"accel": 5.5,
 	},
 	"a320": {
-		"name": "Airbus A320-200 (Legacy)",
+		"name": "Airbus A320 (neo mesh)",
 		"path": "res://assets/Airbus_A320neo_v2.glb",
 		"default_airport": "intl_hub_v1",
 		"gear_h": 4.05,
@@ -540,7 +555,7 @@ func _bind_cockpit_screens() -> void:
 
 func _setup_ui() -> void:
 	aircraft_select.add_item("Diamond DA40 NG", 0)
-	aircraft_select.add_item("Airbus A320-200 (Legacy)", 1)
+	aircraft_select.add_item("Airbus A320 (neo mesh)", 1)
 	aircraft_select.add_item("Airbus A320neo (LEAP + FBW)", 2)
 	aircraft_select.add_item("F-16C Block 50 (JSBSim F110)", 3)
 	aircraft_select.item_selected.connect(func(idx: int): _select_aircraft(AIRCRAFT_KEYS[clampi(idx, 0, AIRCRAFT_KEYS.size() - 1)]))
@@ -549,7 +564,6 @@ func _setup_ui() -> void:
 		airport_select.add_item(AIRPORTS[AIRPORT_KEYS[i]]["name"], i)
 	airport_select.item_selected.connect(func(idx: int):
 		_select_airport(AIRPORT_KEYS[idx])
-		_reset_aircraft(false)
 	)
 
 	var spawn_labels := ["Runway 09", "Runway 27", "Gate 3 (Apron)", "Final Approach (09)"]
@@ -641,7 +655,7 @@ func _build_spawn_payload() -> Dictionary:
 	return sp
 
 
-func _select_airport(id: String) -> void:
+func _select_airport(id: String, reset_pose := true) -> void:
 	if id == airport_id and active_airport != null:
 		return
 	airport_id = id
@@ -653,7 +667,7 @@ func _select_airport(id: String) -> void:
 		active_airport = null
 	active_airport = _load_glb_into(AIRPORTS[id]["path"], airport_root)
 	if world_enhancer != null and active_airport != null:
-		world_enhancer.enhance_airport(active_airport, id)
+		world_enhancer.enhance_airport(active_airport, id, AIRPORTS[id])
 	var gov := get_node_or_null("/root/QualityGovernor")
 	if gov != null:
 		gov.call("apply")
@@ -661,12 +675,17 @@ func _select_airport(id: String) -> void:
 		world_collider.load_airport(id)
 	if flight_fx != null:
 		flight_fx.clear_skids()
+	if reset_pose:
+		_reset_aircraft(false)
 
 
 func _select_aircraft(id: String) -> void:
 	aircraft_id = id
+	var ac_idx := AIRCRAFT_KEYS.find(id)
+	if ac_idx >= 0:
+		aircraft_select.select(ac_idx)
 	orbit_dist = float(AIRCRAFT_SPECS[id]["orbit_dist"])
-	_select_airport(str(AIRCRAFT_SPECS[id].get("default_airport", "modern_airport_v2")))
+	_select_airport(str(AIRCRAFT_SPECS[id].get("default_airport", "modern_airport_v2")), false)
 	if active_model:
 		active_model.queue_free()
 		active_model = null
@@ -765,6 +784,7 @@ func _reset_aircraft(reload_model := false, send_weather_now := true) -> void:
 	state["stallWarning"] = false
 	state["activeFault"] = "none"
 	state["lastLanding"] = null
+	_compute_offline_ils()
 	scorecard_modal.visible = false
 	crash_shake_t = 0.0
 	last_crash_t = -1.0
@@ -854,7 +874,7 @@ func _load_scenario_file(full_path: String) -> void:
 	spawn_select.select(max(0, SPAWN_KEYS.find(spawn_id)))
 	_apply_lighting(lt)
 	if AIRPORTS.has(ap):
-		_select_airport(ap)
+		_select_airport(ap, false)
 	if ac != aircraft_id:
 		aircraft_id = ac
 		aircraft_select.select(max(0, AIRCRAFT_KEYS.find(ac)))
@@ -947,7 +967,7 @@ func _toggle_replay() -> void:
 		return
 	var first_ap := str(replay_frames[0].get("airportId", airport_id))
 	if first_ap != airport_id and AIRPORTS.has(first_ap):
-		_select_airport(first_ap)
+		_select_airport(first_ap, false)
 	var first_ac := str(replay_frames[0].get("aircraftId", aircraft_id))
 	if first_ac != aircraft_id and AIRCRAFT_SPECS.has(first_ac):
 		aircraft_id = first_ac
@@ -1460,11 +1480,18 @@ func _step_local_or_controls(dt: float) -> void:
 	state["aileronRightRad"] = -float(cmd["rollCmd"]) * 0.35
 	state["elevatorRad"] = -float(cmd["pitchCmd"]) * 0.35
 	state["rudderRad"] = -float(cmd["yawCmd"]) * 0.32
-	# Local ILS geometry relative to active runway end (09 or 27)
-	var tdz_x := float(AIRPORTS[airport_id]["tdz_x"])
-	var rwy_z := float(AIRPORTS[airport_id]["rwy_z"])
+	_compute_offline_ils()
+
+
+func _compute_offline_ils() -> void:
+	# Local ILS geometry relative to active runway end registered per airport
+	var ap_cfg: Dictionary = AIRPORTS[airport_id]
+	var rwy_cx := float(ap_cfg.get("rwy_cx", 0.0))
+	var tdz_x := float(ap_cfg["tdz_x"])
+	var rwy_z := float(ap_cfg["rwy_z"])
 	var rwy27 := absf(fposmod(float(state["headingDeg"]) - 270.0 + 180.0, 360.0) - 180.0) < 90.0
-	var dx := maxf(50.0, (float(state["x"]) - (-tdz_x)) if rwy27 else (tdz_x - float(state["x"])))
+	var active_tdz := (2.0 * rwy_cx - tdz_x) if rwy27 else tdz_x
+	var dx := maxf(50.0, (float(state["x"]) - active_tdz) if rwy27 else (active_tdz - float(state["x"])))
 	var lat_err := (rwy_z - float(state["z"])) if rwy27 else (float(state["z"]) - rwy_z)
 	state["ilsLocErrDeg"] = rad_to_deg(atan2(lat_err, dx))
 	state["ilsGsErrDeg"] = rad_to_deg(atan2(maxf(0.0, float(state["aglM"])), dx)) - 3.0
@@ -1691,11 +1718,16 @@ func _update_hud_and_audio(dt: float) -> void:
 		"ecam_alert": str(state.get("ecamAlert", "")),
 	}
 	var ap_cfg: Dictionary = AIRPORTS[airport_id]
+	var rwy_cx := float(ap_cfg.get("rwy_cx", 0.0))
 	var rwy27_map := absf(fposmod(hdg - 270.0 + 180.0, 360.0) - 180.0) < 90.0
-	var active_tdz_x := -float(ap_cfg["tdz_x"]) if rwy27_map else float(ap_cfg["tdz_x"])
+	var active_tdz_x := (2.0 * rwy_cx - float(ap_cfg["tdz_x"])) if rwy27_map else float(ap_cfg["tdz_x"])
 	var map_data := {
 		"airport_id": airport_id,
+		"short_label": str(ap_cfg.get("short_label", "")),
+		"rwy_cx": rwy_cx,
 		"rwy_len_m": float(ap_cfg["rwy_len_m"]),
+		"rwy_width_m": float(ap_cfg.get("rwy_width_m", 45.0)),
+		"rwy_hdg_deg": float(ap_cfg.get("rwy_hdg_deg", 90.0)),
 		"rwy_z": float(ap_cfg["rwy_z"]),
 		"tdz_x": active_tdz_x,
 		"x": float(state["x"]),

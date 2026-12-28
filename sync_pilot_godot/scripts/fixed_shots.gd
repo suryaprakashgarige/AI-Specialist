@@ -19,12 +19,27 @@ var _game_3d: Camera3D  # the game's own camera, noted before ours takes over
 
 func _ready() -> void:
 	var file := ""
+	var manifest := ""
 	var out := "shots"
+	var warmup := 60
+	var timed := 300
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			file = arg.trim_prefix("--shots=")
+		elif arg.begins_with("--verify-manifest="):
+			manifest = arg.trim_prefix("--verify-manifest=")
 		elif arg.begins_with("--out="):
 			out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--warmup="):
+			warmup = int(arg.trim_prefix("--warmup="))
+		elif arg.begins_with("--timed="):
+			timed = int(arg.trim_prefix("--timed="))
+	if not manifest.is_empty():
+		set_process(false)
+		var verifier = load("res://scripts/verify_20_shots.gd").new()
+		add_child(verifier)
+		verifier.run_manifest(manifest, out, warmup, timed)
+		return
 	if file.is_empty():
 		set_process(false)
 		return
