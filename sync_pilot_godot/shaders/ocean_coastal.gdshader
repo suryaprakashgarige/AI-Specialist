@@ -2,15 +2,16 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 // World-space isotropic coastal ocean shader for Godot 4.8 Forward+.
-// Replaces dominant single-axis texture ridges with 4 domain-warped organic swell octaves,
-// depth-based turquoise shelf absorption, animated surf foam collars, and smooth moon glitter.
-uniform vec3 deep_ocean_color : source_color = vec3(0.014, 0.068, 0.138);
-uniform vec3 coastal_teal_color : source_color = vec3(0.042, 0.185, 0.225);
-uniform vec3 sky_reflect_tint : source_color = vec3(0.52, 0.69, 0.86);
+// Step 6 liquid-water upgrade: lower calm roughness (0.055..0.12), cool deep-slate balance,
+// shallow screen_texture refraction around cliffs/sea stacks, depth shelf absorption & surf foam.
+uniform vec3 deep_ocean_color : source_color = vec3(0.014, 0.068, 0.145);
+uniform vec3 coastal_teal_color : source_color = vec3(0.042, 0.195, 0.235);
+uniform vec3 sky_reflect_tint : source_color = vec3(0.46, 0.66, 0.86);
 uniform sampler2D wave_normal_map : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_linear;
+uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
 uniform float swell_speed : hint_range(0.0, 0.2) = 0.015;
-uniform float normal_depth : hint_range(0.0, 1.5) = 0.32;
+uniform float normal_depth : hint_range(0.0, 1.5) = 0.30;
 uniform float night_rough_boost : hint_range(0.0, 0.3) = 0.0;
 
 varying vec3 v_world_pos;
@@ -64,35 +65,42 @@ void fragment() {
 	vec2 g1 = swell_grad((r1 * wp) * 0.021 + warp * 0.16 + vec2(-t * 1.15, t * 0.65));
 	vec2 g2 = swell_grad((r2 * wp) * 0.052 + vec2(t * 1.4, -t * 0.85)) * mid_fade;
 	vec2 g3 = swell_grad((r3 * wp) * 0.115 + vec2(-t * 1.8, -t * 1.1)) * chop_fade;
-	vec2 tex_chop = unpack_nrm(texture(wave_normal_map, (r1 * wp) * vec2(0.5, 1.0) * 0.036 + vec2(t * 0.7, -t * 0.5)).rgb).xy * (0.20 * chop_fade);
+	vec2 g4 = swell_grad((r2 * wp) * 0.235 + vec2(t * 2.1, t * 1.3)) * chop_fade;
+	vec2 tex_chop = unpack_nrm(texture(wave_normal_map, (r1 * wp) * 0.028 + vec2(t * 0.7, -t * 0.5)).rgb).xy * (0.05 * chop_fade);
 
-	vec2 slope = g0 * 0.26 + g1 * 0.22 + g2 * 0.16 + g3 * 0.12 + tex_chop;
+	vec2 slope = g0 * 0.24 + g1 * 0.20 + g2 * 0.15 + g3 * 0.12 + g4 * 0.07 + tex_chop;
 	vec3 blended = normalize(vec3(slope, 1.0));
 	NORMAL_MAP = blended * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = normal_depth * (0.50 + 0.50 * mid_fade);
 
-	// Depth-buffer coastal shelf absorption & animated surf foam around sea stacks/cliffs/island
+	// Depth-buffer coastal shelf absorption & subtle shallow screen refraction around cliffs/sea stacks
 	float raw_depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 view_p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
 	view_p.xyz /= max(view_p.w, 1e-5);
 	float water_depth = clamp(-view_p.z - (-VERTEX.z), 0.0, 60.0);
-	float shelf = 1.0 - smoothstep(1.5, 16.0, water_depth);
+	float shelf = 1.0 - smoothstep(1.2, 18.0, water_depth);
+
+	// Subtle refraction only in shallow water (< 5.5 m) so cliff/stack bases stay grounded
+	float refr_w = (1.0 - smoothstep(0.6, 5.5, water_depth)) * 0.55;
+	vec2 refr_uv = clamp(SCREEN_UV + slope * 0.008 * refr_w, vec2(0.002), vec2(0.998));
+	vec3 bed_col = texture(screen_tex, refr_uv).rgb;
 
 	float wave_push = sin(TIME * 1.25 - water_depth * 1.35 + (g0.x + g1.y) * 2.6);
-	float contact_foam = 1.0 - smoothstep(0.15, 2.8, water_depth);
-	float surf_band = (1.0 - smoothstep(0.6, 7.6, water_depth)) * smoothstep(0.45, 0.90, wave_push) * 0.52;
+	float contact_foam = 1.0 - smoothstep(0.15, 2.5, water_depth);
+	float surf_band = (1.0 - smoothstep(0.6, 7.6, water_depth)) * smoothstep(0.45, 0.90, wave_push) * 0.50;
 	float foam = clamp(contact_foam * 0.85 + surf_band, 0.0, 1.0);
 
-	// Physical Fresnel + smooth broad ocean specular (zero pixelated moon blotches on Shot 19!)
+	// Crisp liquid Fresnel + lower calm roughness (fixes matte salmon-brown look on Shot 17)
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 4.0);
-	vec3 base = mix(deep_ocean_color, coastal_teal_color, clamp(shelf * 0.78 + fresnel * 0.25, 0.0, 1.0));
-	vec3 col = mix(base, sky_reflect_tint, clamp(fresnel * 0.68, 0.0, 0.72));
+	vec3 deep_mix = mix(deep_ocean_color, coastal_teal_color, clamp(shelf * 0.78 + fresnel * 0.22, 0.0, 1.0));
+	vec3 absorbed = mix(deep_mix, bed_col * mix(vec3(0.45, 0.68, 0.74), vec3(0.88), refr_w * 0.5), refr_w * 0.42);
+	vec3 col = mix(absorbed, sky_reflect_tint, clamp(fresnel * 0.76, 0.0, 0.80));
 	float foam_luma = clamp(dot(sky_reflect_tint, vec3(0.35, 0.45, 0.20)) * 1.35, 0.16, 0.88);
 	col = mix(col, vec3(foam_luma), foam * 0.62);
 
 	ALBEDO = col;
 	METALLIC = 0.0;
-	ROUGHNESS = clamp(mix(0.24, 0.13, fresnel) + night_rough_boost + foam * 0.48, 0.12, 0.84);
-	SPECULAR = 0.34;
+	ROUGHNESS = clamp(mix(0.12, 0.055, fresnel) + night_rough_boost * 0.75 + foam * 0.52, 0.05, 0.78);
+	SPECULAR = 0.52;
 }

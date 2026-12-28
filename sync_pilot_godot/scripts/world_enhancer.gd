@@ -77,6 +77,9 @@ var city_beacon_mats: Array[StandardMaterial3D] = []
 var water_mats: Array[ShaderMaterial] = []
 var _river_samples: Array[Vector3] = [] # (x, z_godot, half_width + bank)
 var papi_mats: Array[StandardMaterial3D] = []
+var _lh_beam_pivot: Node3D = null
+var _lh_beam_mat: ShaderMaterial = null
+var _is_coast := false
 var active_tdz_x := -380.0
 var active_papi_x := -335.64
 var active_rwy_cx := 0.0
@@ -170,13 +173,17 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 	add_child(enhancer_root)
 
 	if airport_id == "challenge_strip_v1":
+		_is_coast = true
 		active_rwy_cx = float(ap_cfg.get("rwy_cx", 0.0))
 		active_tdz_x = float(ap_cfg.get("tdz_x", -650.0))
 		active_papi_x = float(ap_cfg.get("papi_x", -650.0))
 		active_rwy_z = float(ap_cfg.get("rwy_z", 0.0))
 		_apply_challenge_strip_fixups(airport_node)
+		_build_lighthouse_beam()
 		set_lighting_mode(current_lighting_idx)
 		return
+	_is_coast = false
+	_lh_beam_pivot = null
 
 	_hide_cone_trees_and_upgrade_materials(airport_node)
 
@@ -1123,29 +1130,69 @@ func _make_emissive_mat(col: Color, energy: float) -> StandardMaterial3D:
 	return m
 
 
+func _build_lighthouse_beam() -> void:
+	_lh_beam_pivot = Node3D.new()
+	_lh_beam_pivot.name = "LighthouseBeamPivot"
+	_lh_beam_pivot.position = Vector3(-1020.0, 12.4, 290.0)
+	var bm := CylinderMesh.new()
+	bm.top_radius = 14.0
+	bm.bottom_radius = 0.85
+	bm.height = 165.0
+	bm.radial_segments = 24
+	bm.rings = 8
+	bm.cap_top = false
+	bm.cap_bottom = false
+	var sh_beam := load("res://shaders/lighthouse_beam.gdshader") as Shader
+	var mat := ShaderMaterial.new()
+	mat.shader = sh_beam
+	mat.set_shader_parameter("half_height", 82.5)
+	mat.set_shader_parameter("beam_strength", 0.0 if current_lighting_idx == 0 else (0.24 if current_lighting_idx == 1 else 1.15))
+	_lh_beam_mat = mat
+	for s in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.rotation = Vector3(0.0, 0.0, s * (PI * 0.5 + 0.04))
+		mi.position = Vector3(-s * 83.0, -3.2, 0.0)
+		_lh_beam_pivot.add_child(mi)
+	_lh_beam_pivot.visible = (current_lighting_idx != 0)
+	enhancer_root.add_child(_lh_beam_pivot)
+
+
+func _process(delta: float) -> void:
+	if is_instance_valid(_lh_beam_pivot) and _lh_beam_pivot.visible:
+		_lh_beam_pivot.rotate_y(delta * 0.42)
+
+
 func set_lighting_mode(idx: int) -> void:
 	current_lighting_idx = idx
-	var mult := 2.0 if idx == 0 else (5.0 if idx == 1 else 10.5)
+	if is_instance_valid(_lh_beam_pivot):
+		_lh_beam_pivot.visible = (idx != 0)
+	if _lh_beam_mat != null:
+		_lh_beam_mat.set_shader_parameter("beam_strength", 0.0 if idx == 0 else (0.24 if idx == 1 else 1.15))
+	var mult := 2.0 if idx == 0 else (6.5 if (idx == 1 and _is_coast) else (5.0 if idx == 1 else (16.0 if _is_coast else 10.5)))
 	for m in light_mats:
 		m.emission_energy_multiplier = mult
 	var p_mult := 2.8 if idx == 0 else (5.5 if idx == 1 else 8.5)
 	for pm in papi_mats:
 		pm.emission_energy_multiplier = p_mult
-	var w_mult := 0.0 if idx == 0 else (1.1 if idx == 1 else 2.2)
+	var w_mult := 0.0 if idx == 0 else (1.1 if idx == 1 else 2.4)
 	for wn in city_window_nodes:
 		if is_instance_valid(wn):
 			wn.visible = (idx != 0)
 	for wm in city_window_mats:
 		wm.emission_energy_multiplier = w_mult
-	var led_mult := 0.3 if idx == 0 else (1.4 if idx == 1 else 2.6)
+	var led_mult := 0.3 if idx == 0 else (1.5 if idx == 1 else 3.2)
 	for lm in city_led_mats:
 		lm.emission_energy_multiplier = led_mult
-	var b_mult := 1.4 if idx == 0 else (3.5 if idx == 1 else 6.0)
+	var b_mult := 1.4 if idx == 0 else (3.5 if idx == 1 else 7.5)
 	for bm in city_beacon_mats:
 		bm.emission_energy_multiplier = b_mult
-	var w_sky := Color(0.52, 0.69, 0.86) if idx == 0 else (Color(0.86, 0.56, 0.36) if idx == 1 else Color(0.06, 0.09, 0.16))
-	var w_deep := Color(0.028, 0.105, 0.145) if idx == 0 else (Color(0.045, 0.075, 0.105) if idx == 1 else Color(0.009, 0.022, 0.040))
-	var w_nboost := 0.0 if idx == 0 else (0.04 if idx == 1 else 0.10)
+	# Crisp slate-blue coastal water during Golden Hour (prevents matte salmon-brown look on Shot 17)
+	var w_sky := Color(0.50, 0.69, 0.88) if idx == 0 else (Color(0.56, 0.56, 0.64) if idx == 1 else Color(0.06, 0.10, 0.18))
+	var w_deep := Color(0.022, 0.095, 0.145) if idx == 0 else (Color(0.020, 0.062, 0.118) if idx == 1 else Color(0.008, 0.024, 0.048))
+	var w_nboost := 0.0 if idx == 0 else (0.02 if idx == 1 else 0.06)
 	for wm in water_mats:
 		if wm.shader == sh_ocean:
 			wm.set_shader_parameter("sky_reflect_tint", w_sky)

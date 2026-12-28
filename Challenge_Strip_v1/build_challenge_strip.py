@@ -431,7 +431,11 @@ def add_strut(bm, p0, p1, radius=0.12, tile=None, color=(1.0, 1.0, 1.0, 1.0)):
         add_poly(bm, [v0[i], v0[ni], v1[ni], v1[i]], uv, color)
 
 
-def commit_bm(bm: bmesh.types.BMesh, name: str, mat: bpy.types.Material, uv_scale: float = 12.0) -> bpy.types.Object:
+def commit_bm(bm: bmesh.types.BMesh, name: str, mat: bpy.types.Material, uv_scale: float = 12.0, weld_smooth: bool = False) -> bpy.types.Object:
+    if weld_smooth:
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.05)
+        for f in bm.faces:
+            f.smooth = True
     bm.normal_update()
     uv_layer = bm.loops.layers.uv.verify()
     inv_s = 1.0 / max(uv_scale, 0.01)
@@ -453,13 +457,21 @@ def commit_bm(bm: bmesh.types.BMesh, name: str, mat: bpy.types.Material, uv_scal
     return obj
 
 
+def _rock_noise(x: float, y: float, z: float, seed: float) -> float:
+    return (
+        0.48 * math.sin(x * 0.095 + z * 0.14 + seed)
+        + 0.30 * math.cos(y * 0.115 - z * 0.22 + seed * 1.7)
+        + 0.22 * math.sin((x - y) * 0.18 + z * 0.31 - seed * 0.8)
+    )
+
+
 def build_all_geometry(mats: Dict[str, bpy.types.Material]) -> Tuple[List[bpy.types.Object], List[Dict]]:
     colliders: List[Dict] = []
 
-    # 1) Terrain, Cliffs, Sea Stacks & Valley Ridges
+    # 1) High-detail smooth-shaded Terrain, Cliffs, Organic Basalt Sea Stacks & Valley Ridges
     bm_terr = new_bm(use_vcolor=True)
-    xs = list(np.linspace(-2200.0, -1350.0, 10, endpoint=False)) + list(np.linspace(-1350.0, -760.0, 34, endpoint=False)) + list(np.linspace(-760.0, 860.0, 22, endpoint=False)) + list(np.linspace(860.0, 2200.0, 18, endpoint=False)) + list(np.linspace(2200.0, 4600.0, 18))
-    ys = list(np.linspace(-2800.0, -520.0, 20, endpoint=False)) + list(np.linspace(-520.0, -160.0, 14, endpoint=False)) + list(np.linspace(-160.0, 240.0, 12, endpoint=False)) + list(np.linspace(240.0, 560.0, 12, endpoint=False)) + list(np.linspace(560.0, 2800.0, 20))
+    xs = list(np.linspace(-2200.0, -1350.0, 14, endpoint=False)) + list(np.linspace(-1350.0, -760.0, 70, endpoint=False)) + list(np.linspace(-760.0, 860.0, 28, endpoint=False)) + list(np.linspace(860.0, 2200.0, 22, endpoint=False)) + list(np.linspace(2200.0, 4600.0, 20))
+    ys = list(np.linspace(-2800.0, -520.0, 26, endpoint=False)) + list(np.linspace(-520.0, -160.0, 28, endpoint=False)) + list(np.linspace(-160.0, 240.0, 24, endpoint=False)) + list(np.linspace(240.0, 560.0, 26, endpoint=False)) + list(np.linspace(560.0, 2800.0, 26))
     Z = np.array([[terrain_elevation(float(x), float(y)) for x in xs] for y in ys], dtype=np.float32)
     for j in range(len(ys) - 1):
         for i in range(len(xs) - 1):
@@ -468,26 +480,58 @@ def build_all_geometry(mats: Dict[str, bpy.types.Material]) -> Tuple[List[bpy.ty
             n_est = (Vector(p10) - Vector(p00)).cross(Vector(p01) - Vector(p00)).normalized()
             add_poly(bm_terr, [p00, p10, p11, p01], per_vert_colors=[terrain_vertex_color(*p, n_est.z) for p in (p00, p10, p11, p01)])
 
-    for sname, sx, sy, sr, z_top in [
+    # Organic displaced stratified basalt sea stacks (24 radial x 12 vertical rings, rounded craggy crowns)
+    for idx_s, (sname, sx, sy, sr, z_top) in enumerate([
         ("SeaStack_SW1", -1140.0, -175.0, 24.0, -21.0), ("SeaStack_SW2", -1290.0, -340.0, 34.0, -16.0),
         ("SeaStack_SW3", -1080.0, -490.0, 28.0, -20.0), ("SeaStack_NW1", -1110.0, +165.0, 22.0, -23.0),
         ("SeaStack_NW2", -1240.0, +255.0, 30.0, -18.0), ("SeaStack_W_FarS", -1520.0, -260.0, 36.0, -15.0),
         ("SeaStack_W_FarN", -1480.0, +290.0, 32.0, -19.0),
-    ]:
+    ]):
+        seed = idx_s * 2.13 + 0.7
+        n_rad, n_v = 24, 12
         rings = []
-        for t in range(5):
-            f = t / 4.0
-            zt, r_t = -56.0 + f*(z_top + 56.0), sr*(1.0 - 0.62*(f**1.2))
-            rings.append([(sx + r_t*(1.0 + 0.22*math.sin(k*3.0 + sx*0.01)*(1.0 - 0.3*f))*math.cos(2*math.pi*k/9 + f*0.25),
-                           sy + r_t*(1.0 + 0.22*math.sin(k*3.0 + sx*0.01)*(1.0 - 0.3*f))*math.sin(2*math.pi*k/9 + f*0.25), zt) for k in range(9)])
-        for t in range(4):
-            ra, rb = rings[t], rings[t+1]
-            col_r = (0.18, 0.19, 0.20, 1.0) if t == 0 else (0.28 + 0.04*t, 0.26 + 0.03*t, 0.23 + 0.02*t, 1.0)
-            for k in range(9):
-                nk = (k + 1) % 9
+        min_x = min_y = float("inf")
+        max_x = max_y = max_z = float("-inf")
+        for t in range(n_v):
+            f = t / float(n_v - 1)
+            zt = -56.0 + f * (z_top + 56.0)
+            # Taper organically into sea-eroded waist + craggy stepped basalt shoulder + rounded summit
+            profile = (1.0 - 0.56 * (f ** 1.15)) * (0.94 + 0.12 * math.sin(f * 3.1 * math.pi + seed))
+            ring = []
+            for k in range(n_rad):
+                ang = (2.0 * math.pi * k / n_rad) + f * 0.18
+                base_r = sr * profile
+                crag = 1.0 + 0.24 * math.sin(ang * 3.0 + seed) + 0.14 * math.cos(ang * 5.0 - seed * 1.4)
+                crag += 0.12 * _rock_noise(sx + math.cos(ang) * base_r, sy + math.sin(ang) * base_r, zt, seed)
+                r_k = base_r * crag * (1.0 - 0.35 * max(0.0, f - 0.80) * 5.0)
+                px = sx + r_k * math.cos(ang)
+                py = sy + r_k * math.sin(ang)
+                pz = zt + (1.6 * math.sin(ang * 2.0 + seed) if t == n_v - 1 else 0.0)
+                min_x, max_x = min(min_x, px), max(max_x, px)
+                min_y, max_y = min(min_y, py), max(max_y, py)
+                max_z = max(max_z, pz)
+                ring.append((px, py, pz))
+            rings.append(ring)
+        for t in range(n_v - 1):
+            ra, rb = rings[t], rings[t + 1]
+            col_r = (0.16, 0.17, 0.18, 1.0) if t < 2 else (0.24 + 0.015 * t, 0.23 + 0.012 * t, 0.22 + 0.01 * t, 1.0)
+            for k in range(n_rad):
+                nk = (k + 1) % n_rad
                 add_poly(bm_terr, [ra[k], ra[nk], rb[nk], rb[k]], color=col_r)
-        add_poly(bm_terr, rings[-1], color=(0.30, 0.34, 0.24, 1.0))
-        colliders.append({"name": sname, "category": "sea_stack", "x_min": round(sx-sr, 2), "z_min": round(-(sy+sr), 2), "x_max": round(sx+sr, 2), "z_max": round(-(sy-sr), 2), "y_min": OCEAN_Z, "y_max": round(z_top, 2), "height": round(z_top - OCEAN_Z, 2)})
+        # Tapered irregular craggy peak cap
+        apex_z = max_z + 1.8
+        apex = (sx + 2.0 * math.sin(seed), sy + 2.0 * math.cos(seed), apex_z)
+        top_r = rings[-1]
+        for k in range(n_rad):
+            nk = (k + 1) % n_rad
+            add_poly(bm_terr, [top_r[k], top_r[nk], apex], color=(0.24, 0.28, 0.20, 1.0))
+        # Update ONLY coastal rock collider to match sculpted basalt stack bounds
+        colliders.append({
+            "name": sname, "category": "sea_stack",
+            "x_min": round(min_x, 2), "z_min": round(-max_y, 2),
+            "x_max": round(max_x, 2), "z_max": round(-min_y, 2),
+            "y_min": OCEAN_Z, "y_max": round(apex_z, 2), "height": round(apex_z - OCEAN_Z, 2),
+        })
 
     colliders.extend([
         {"name": "Cliff_Wall_WestFace", "category": "cliff_wall", "x_min": -955.0, "z_min": -240.0, "x_max": -855.0, "z_max": 180.0, "y_min": OCEAN_Z, "y_max": 0.0, "height": 48.0},
@@ -518,14 +562,14 @@ def build_all_geometry(mats: Dict[str, bpy.types.Material]) -> Tuple[List[bpy.ty
 
     for lx in range(-780, 781, 60):
         for sy in (-16.5, +16.5):
-            add_cylinder(bm_rstr, float(lx), sy, SHOULDER_Z, 0.12, 0.10, 0.22, 6, tile="papi_yellow")
-            add_cylinder(bm_ledge, float(lx), sy, SHOULDER_Z + 0.22, 0.11, 0.08, 0.16, 6)
+            add_cylinder(bm_rstr, float(lx), sy, SHOULDER_Z, 0.20, 0.16, 0.30, 6, tile="papi_yellow")
+            add_cylinder(bm_ledge, float(lx), sy, SHOULDER_Z + 0.30, 0.36, 0.24, 0.44, 8)
     for tx in (-720.0, +720.0):
         for ty in (-14.0, -10.5, -7.0, -3.5, +3.5, +7.0, +10.5, +14.0):
-            add_box(bm_lsig, tx, ty, RWY_Z_TOP, 0.42, 0.42, 0.18, custom_uv=UV_GREEN, cap_bottom=False)
+            add_box(bm_lsig, tx, ty, RWY_Z_TOP, 0.64, 0.64, 0.34, custom_uv=UV_GREEN, cap_bottom=False)
     for ex in (-800.0, +800.0):
         for ey in (-13.0, -8.5, -4.0, +4.0, +8.5, +13.0):
-            add_box(bm_lsig, ex, ey, RWY_Z_TOP, 0.42, 0.42, 0.20, custom_uv=UV_RED, cap_bottom=False)
+            add_box(bm_lsig, ex, ey, RWY_Z_TOP, 0.64, 0.64, 0.34, custom_uv=UV_RED, cap_bottom=False)
     for idx_p in range(4):
         py = -28.0 - idx_p * 6.5
         add_box(bm_rstr, -650.0, py, 0.0, 1.35, 1.55, 0.58, tile="papi_yellow", cap_bottom=False)
@@ -607,15 +651,31 @@ def build_all_geometry(mats: Dict[str, bpy.types.Material]) -> Tuple[List[bpy.ty
             add_cylinder(bm_str, -855.0, py, 0.0, 0.08, 0.07, 1.05, 6, tile="dark_steel")
             py += 12.0
 
-    # Coastal Lighthouse at (-1020, -290, Z_base=-12.0)
+    # Coastal Lighthouse at (-1020, -290, Z_base=-12.0) — smooth tower + hemispherical cupola dome + gallery rails
     lhx, lhy, lhz = -1020.0, -290.0, -12.0
-    add_cylinder(bm_conc, lhx, lhy, lhz - 2.0, 8.5, 7.6, 3.2, 12, cap_top=True)
-    add_cylinder(bm_str, lhx, lhy, lhz + 1.2, 5.2, 3.1, 21.0, 20, tile="lighthouse")
-    add_cylinder(bm_str, lhx, lhy, lhz + 22.2, 3.2, 4.1, 0.8, 16, tile="dark_steel")
-    add_cylinder(bm_beac, lhx, lhy, lhz + 23.2, 1.5, 1.5, 2.4, 12)
-    add_cylinder(bm_gls, lhx, lhy, lhz + 23.0, 2.8, 2.8, 2.8, 16, cap_top=False)
-    add_cylinder(bm_str, lhx, lhy, lhz + 25.8, 3.1, 0.25, 2.6, 16, tile="dark_steel")
-    add_cylinder(bm_str, lhx, lhy, lhz + 28.4, 0.12, 0.05, 1.4, 6, tile="dark_steel")
+    add_cylinder(bm_conc, lhx, lhy, lhz - 2.0, 8.5, 7.6, 3.2, 24, cap_top=True)
+    add_cylinder(bm_str, lhx, lhy, lhz + 1.2, 5.2, 3.1, 21.0, 28, tile="lighthouse")
+    add_cylinder(bm_str, lhx, lhy, lhz + 22.2, 3.2, 4.1, 0.8, 24, tile="dark_steel")
+    for rk in range(12):
+        ang = 2.0 * math.pi * rk / 12.0
+        add_cylinder(bm_str, lhx + 3.95 * math.cos(ang), lhy + 3.95 * math.sin(ang), lhz + 23.0, 0.08, 0.08, 1.05, 6, tile="dark_steel")
+    add_cylinder(bm_beac, lhx, lhy, lhz + 23.2, 1.6, 1.6, 2.4, 20)
+    add_cylinder(bm_gls, lhx, lhy, lhz + 23.0, 2.8, 2.8, 2.8, 24, cap_top=False)
+    # Smooth curved hemispherical cupola dome (replaces faceted cone)
+    dome_segs, dome_rings = 24, 6
+    uv_ds = _tile_uv("dark_steel")
+    d_base_z = lhz + 25.8
+    d_prev = [(lhx + 3.1 * math.cos(2*math.pi*k/dome_segs), lhy + 3.1 * math.sin(2*math.pi*k/dome_segs), d_base_z) for k in range(dome_segs)]
+    for ri in range(1, dome_rings + 1):
+        phi = (math.pi * 0.5) * (ri / float(dome_rings))
+        rr = max(0.15, 3.1 * math.cos(phi))
+        zz = d_base_z + 2.65 * math.sin(phi)
+        d_cur = [(lhx + rr * math.cos(2*math.pi*k/dome_segs), lhy + rr * math.sin(2*math.pi*k/dome_segs), zz) for k in range(dome_segs)]
+        for k in range(dome_segs):
+            nk = (k + 1) % dome_segs
+            add_poly(bm_str, [d_prev[k], d_prev[nk], d_cur[nk], d_cur[k]], uv_ds)
+        d_prev = d_cur
+    add_cylinder(bm_str, lhx, lhy, lhz + 28.4, 0.14, 0.05, 1.4, 8, tile="dark_steel")
     add_box(bm_str, lhx + 12.0, lhy - 4.0, lhz, 10.5, 7.5, 4.2, tile="tower_stucco", cap_bottom=False)
     add_box(bm_str, lhx + 12.0, lhy - 4.0, lhz + 4.2, 11.4, 8.4, 1.2, tile="dark_steel")
     add_box(bm_atc, lhx + 12.0, lhy - 7.80, lhz + 1.4, 5.0, 0.12, 1.6)
@@ -649,7 +709,7 @@ def build_all_geometry(mats: Dict[str, bpy.types.Material]) -> Tuple[List[bpy.ty
             add_poly(bm_oc, [(x0, y0, OCEAN_Z), (x1, y0, OCEAN_Z), (x1, y1, OCEAN_Z), (x0, y1, OCEAN_Z)], [(i*4.0, j*4.0), ((i+1)*4.0, j*4.0), ((i+1)*4.0, (j+1)*4.0), (i*4.0, (j+1)*4.0)])
 
     objs = [
-        commit_bm(bm_terr,  "Terrain_Cliff_Valley",           mats["terrain"],    45.0),
+        commit_bm(bm_terr,  "Terrain_Cliff_Valley",           mats["terrain"],    45.0, weld_smooth=True),
         commit_bm(bm_rwy,   "Runway_09_27_Surface",           mats["runway"],     30.0),
         commit_bm(bm_conc,  "Apron_Concrete_And_Pads",        mats["concrete"],   16.0),
         commit_bm(bm_str,   "Airfield_Structures_And_Landmarks", mats["structures"], 8.0),

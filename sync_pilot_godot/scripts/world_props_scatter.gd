@@ -15,6 +15,11 @@ var _base_energy: Dictionary = {}
 var _rotor_mm: MultiMesh = null
 var _turbine_bases: Array[Transform3D] = []
 var _turbine_phases: Array[float] = []
+var _head_mm: MultiMesh = null
+var _tail_mm: MultiMesh = null
+var _head_mmi: MultiMeshInstance3D = null
+var _tail_mmi: MultiMeshInstance3D = null
+var _traffic_lanes: Array = [] # [axis(0=Z,1=X), fixed_coord, start, end, dir, offset, speed, y]
 var _elapsed := 0.0
 var _lighting_idx := 0
 
@@ -180,8 +185,94 @@ func build(is_hub: bool) -> void:
 	# 8. Hub urban-fabric MultiMesh infill around Tech Park & Downtown (avoids colliders, highway, metro)
 	if is_hub:
 		_build_city_infill(rng)
+		_build_night_traffic(rng)
 
 	set_lighting_mode(_lighting_idx)
+
+
+func _build_night_traffic(rng: RandomNumberGenerator) -> void:
+	_traffic_lanes.clear()
+	_head_mm = null
+	_tail_mm = null
+	if is_instance_valid(_head_mmi): _head_mmi.queue_free()
+	if is_instance_valid(_tail_mmi): _tail_mmi.queue_free()
+	_head_mmi = null
+	_tail_mmi = null
+
+	# North highway (X=0, Z in [-4150..-450]) + Cross highway (Z=-920, X in [-2750..2750])
+	for _i in 32:
+		var dir_n := -1.0 if rng.randf() < 0.5 else 1.0
+		var lane_x := (4.8 if dir_n < 0.0 else -4.8) + (2.4 if rng.randf() < 0.4 else 0.0)
+		_traffic_lanes.append([0, lane_x, -4150.0, -450.0, dir_n, rng.randf(), rng.randf_range(24.0, 34.0), 0.72])
+	for _i in 28:
+		var dir_e := -1.0 if rng.randf() < 0.5 else 1.0
+		var lane_z := -920.0 + ((5.0 if dir_e > 0.0 else -5.0) + (2.2 if rng.randf() < 0.35 else 0.0))
+		_traffic_lanes.append([1, lane_z, -2750.0, 2750.0, dir_e, rng.randf(), rng.randf_range(22.0, 32.0), 0.72])
+
+	var dot_mesh := BoxMesh.new()
+	dot_mesh.size = Vector3(1.5, 0.55, 2.2)
+
+	var hm := StandardMaterial3D.new()
+	hm.albedo_color = Color(1.0, 0.94, 0.80)
+	hm.emission_enabled = true
+	hm.emission = Color(1.0, 0.92, 0.74)
+	hm.emission_energy_multiplier = 3.2
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var tm := StandardMaterial3D.new()
+	tm.albedo_color = Color(1.0, 0.14, 0.10)
+	tm.emission_enabled = true
+	tm.emission = Color(1.0, 0.12, 0.08)
+	tm.emission_energy_multiplier = 3.6
+	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	_head_mm = MultiMesh.new()
+	_head_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_head_mm.mesh = dot_mesh
+	_head_mm.instance_count = _traffic_lanes.size()
+
+	_tail_mm = MultiMesh.new()
+	_tail_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_tail_mm.mesh = dot_mesh
+	_tail_mm.instance_count = _traffic_lanes.size()
+
+	_head_mmi = MultiMeshInstance3D.new()
+	_head_mmi.name = "MM_NightTraffic_Headlights"
+	_head_mmi.multimesh = _head_mm
+	_head_mmi.material_override = hm
+	_head_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_head_mmi.visibility_range_end = 5200.0
+	add_child(_head_mmi)
+
+	_tail_mmi = MultiMeshInstance3D.new()
+	_tail_mmi.name = "MM_NightTraffic_Taillights"
+	_tail_mmi.multimesh = _tail_mm
+	_tail_mmi.material_override = tm
+	_tail_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tail_mmi.visibility_range_end = 5200.0
+	add_child(_tail_mmi)
+	_update_traffic_transforms()
+
+
+func _update_traffic_transforms() -> void:
+	if _head_mm == null or _tail_mm == null:
+		return
+	for i in _traffic_lanes.size():
+		var row: Array = _traffic_lanes[i]
+		var axis := int(row[0])
+		var fix := float(row[1])
+		var s0 := float(row[2])
+		var s1 := float(row[3])
+		var dir := float(row[4])
+		var span := s1 - s0
+		var u := fposmod(float(row[5]) + dir * (_elapsed * float(row[6])) / span, 1.0)
+		var pos_a := s0 + u * span
+		var y := float(row[7])
+		var p_head := Vector3(fix, y, pos_a) if axis == 0 else Vector3(pos_a, y, fix)
+		var p_tail := Vector3(fix, y, pos_a - dir * 3.8) if axis == 0 else Vector3(pos_a - dir * 3.8, y, fix)
+		var b := Basis.IDENTITY if axis == 0 else Basis(Vector3.UP, PI * 0.5)
+		_head_mm.set_instance_transform(i, Transform3D(b, p_head))
+		_tail_mm.set_instance_transform(i, Transform3D(b, p_tail))
 
 
 func _build_city_infill(rng: RandomNumberGenerator) -> void:
@@ -379,6 +470,8 @@ func _is_outside_funnel(gx: float, gz: float, is_hub: bool, h_m: float) -> bool:
 
 func set_lighting_mode(idx: int) -> void:
 	_lighting_idx = idx
+	if is_instance_valid(_head_mmi): _head_mmi.visible = (idx != 0)
+	if is_instance_valid(_tail_mmi): _tail_mmi.visible = (idx != 0)
 	_apply_emissive()
 
 
@@ -422,3 +515,5 @@ func _process(delta: float) -> void:
 			_rotor_mm.set_instance_transform(i, Transform3D(b.basis * Basis(Vector3.BACK, ang), hub))
 	if light_materials.has("Lights_Aviation_Red"):
 		_apply_emissive()
+	if _lighting_idx != 0 and _head_mm != null:
+		_update_traffic_transforms()

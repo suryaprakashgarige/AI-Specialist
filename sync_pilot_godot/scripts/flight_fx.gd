@@ -17,7 +17,7 @@ const TRAIL_MAX_PTS := 30
 var skid_mesh: QuadMesh
 var skid_mat: StandardMaterial3D
 var smoke_mesh: SphereMesh
-var smoke_mat: StandardMaterial3D
+var smoke_mat: Material
 var spark_mat: StandardMaterial3D
 var skids: Array[MeshInstance3D] = []
 var skid_idx := 0
@@ -57,13 +57,20 @@ func _ready() -> void:
 	smoke_mesh = SphereMesh.new()
 	smoke_mesh.radius = 0.55
 	smoke_mesh.height = 1.1
-	smoke_mesh.radial_segments = 8
-	smoke_mesh.rings = 4
-	smoke_mat = StandardMaterial3D.new()
-	smoke_mat.albedo_color = Color(0.88, 0.88, 0.90, 0.42)
-	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke_mat.roughness = 1.0
-	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	smoke_mesh.radial_segments = 12
+	smoke_mesh.rings = 6
+	var sh_smoke := load("res://shaders/volumetric_smoke.gdshader") as Shader
+	if sh_smoke != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh_smoke
+		smoke_mat = sm
+	else:
+		var fb := StandardMaterial3D.new()
+		fb.albedo_color = Color(0.88, 0.88, 0.90, 0.42)
+		fb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fb.roughness = 1.0
+		fb.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		smoke_mat = fb
 
 	spark_mat = StandardMaterial3D.new()
 	spark_mat.albedo_color = Color(1.0, 0.62, 0.16, 1.0)
