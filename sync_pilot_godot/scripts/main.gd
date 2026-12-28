@@ -1590,12 +1590,8 @@ func _apply_transform_and_rig(dt: float) -> void:
 			if rig_nodes.has("Wheel_Main_L"): (rig_nodes["Wheel_Main_L"] as Node3D).rotation.x += (gs / 0.3525) * dt
 			if rig_nodes.has("Wheel_Main_R"): (rig_nodes["Wheel_Main_R"] as Node3D).rotation.x += (gs / 0.3525) * dt
 		if rig_nodes.has("Afterburner_Plume"):
-			var ab_node := rig_nodes["Afterburner_Plume"] as Node3D
-			var ab_amt := clampf((thr_now - 0.80) / 0.20, 0.0, 1.0)
-			if ab_amt > 0.02:
-				ab_node.scale = Vector3(0.85 + 0.20 * ab_amt, 0.85 + 0.20 * ab_amt, 0.90 + 1.45 * ab_amt)
-			else:
-				ab_node.scale = Vector3(0.001, 0.001, 0.001)
+			# Legacy GLB cone kept tucked; FlightFX renders animated shock-diamond plasma plume + tail OmniLight3D
+			(rig_nodes["Afterburner_Plume"] as Node3D).scale = Vector3(0.001, 0.001, 0.001)
 		return
 
 	var spin: float = (float(state["propRpm"]) * TAU / 60.0) * dt
@@ -1877,6 +1873,11 @@ func _update_hud_and_audio(dt: float) -> void:
 	if world_enhancer != null:
 		world_enhancer.update_papi(float(state["x"]), float(state.get("aglM", 0.0)), hdg)
 	if flight_fx != null:
-		flight_fx.update_fx(aircraft_id, aircraft_root.global_position, float(state["headingRad"]), float(state["speedMps"]), on_ground, last_lnd, ground_y)
+		flight_fx.update_fx(
+			aircraft_id, aircraft_root.global_position, float(state["headingRad"]),
+			float(state["speedMps"]), on_ground, last_lnd, ground_y,
+			aircraft_root, float(state.get("aoaDeg", 0.0)), float(state.get("nz_g", 1.0)),
+			thr_pct / 100.0, float(state.get("aglM", 0.0)), float(state.get("altM", 0.0)), airport_id
+		)
 
 	sim_audio.update_state(aircraft_id, thr_pct / 100.0, kt, agl_ft, on_ground, stall_warn, dt)

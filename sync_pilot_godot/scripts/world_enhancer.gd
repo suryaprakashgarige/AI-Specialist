@@ -1143,15 +1143,18 @@ func set_lighting_mode(idx: int) -> void:
 	var b_mult := 1.4 if idx == 0 else (3.5 if idx == 1 else 6.0)
 	for bm in city_beacon_mats:
 		bm.emission_energy_multiplier = b_mult
-	var w_sky := Color(0.56, 0.74, 0.90) if idx == 0 else (Color(0.95, 0.60, 0.36) if idx == 1 else Color(0.06, 0.09, 0.17))
-	var w_deep := Color(0.035, 0.14, 0.19) if idx == 0 else (Color(0.06, 0.10, 0.14) if idx == 1 else Color(0.01, 0.025, 0.045))
+	var w_sky := Color(0.52, 0.69, 0.86) if idx == 0 else (Color(0.86, 0.56, 0.36) if idx == 1 else Color(0.06, 0.09, 0.16))
+	var w_deep := Color(0.028, 0.105, 0.145) if idx == 0 else (Color(0.045, 0.075, 0.105) if idx == 1 else Color(0.009, 0.022, 0.040))
+	var w_nboost := 0.0 if idx == 0 else (0.04 if idx == 1 else 0.10)
 	for wm in water_mats:
 		if wm.shader == sh_ocean:
 			wm.set_shader_parameter("sky_reflect_tint", w_sky)
-			wm.set_shader_parameter("deep_ocean_color", w_deep * 0.75)
+			wm.set_shader_parameter("deep_ocean_color", w_deep * 0.72)
+			wm.set_shader_parameter("night_rough_boost", w_nboost)
 		else:
 			wm.set_shader_parameter("sky_tint", w_sky)
 			wm.set_shader_parameter("deep_color", w_deep)
+			wm.set_shader_parameter("night_rough_boost", w_nboost)
 	if props_scatter != null:
 		props_scatter.set_lighting_mode(idx)
 	if gse_fleet != null:

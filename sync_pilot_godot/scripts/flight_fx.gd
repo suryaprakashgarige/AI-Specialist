@@ -1,12 +1,18 @@
 extends Node3D
 class_name FlightFX
 
-# Physically gated visual FX (per Videos #07, #08, #05 — zero fake spam!):
+# Physically gated visual FX (zero fake spam — every cue driven by live JSBSim telemetry):
 # - Main-gear touchdown tire smoke puffs (only on airborne -> ground WOW transition)
 # - Persistent dark rubber skid mark decals on runway at touchdown (ring-buffered 24 pairs)
 # - Tailstrike amber sparks (strictly gated on real tailstrike event!)
+# - F-16C shock-diamond afterburner plasma plume + warm tail/runway OmniLight3D (thr > 0.80)
+# - Exhaust heat-haze refractive shimmer cones (F-16 nozzle & A320neo LEAP-1A, QualityGovernor-gated)
+# - Wingtip vortex ribbon trails (strictly gated on |aoaDeg| > 6.5 or nz_g > 1.8 while airborne)
+# - F-16C transonic Prandtl-Glauert condensation vapor cone (Mach 0.94..1.06)
+# - Low-altitude coastal ocean spray mist (challenge_strip_v1, x < -820, agl < 18 m, speed > 25 m/s)
 
 const MAX_SKIDS := 24
+const TRAIL_MAX_PTS := 30
 
 var skid_mesh: QuadMesh
 var skid_mat: StandardMaterial3D
@@ -17,6 +23,26 @@ var skids: Array[MeshInstance3D] = []
 var skid_idx := 0
 var prev_on_ground := true
 var last_landing_t := -1.0
+
+var _bound_aircraft: Node3D = null
+var _bound_id := ""
+var _ab_mesh: MeshInstance3D = null
+var _ab_mat: ShaderMaterial = null
+var _ab_light: OmniLight3D = null
+var _haze_nodes: Array[MeshInstance3D] = []
+var _haze_mat: ShaderMaterial = null
+var _vapor_mesh: MeshInstance3D = null
+var _vapor_mat: ShaderMaterial = null
+var _trail_l: MeshInstance3D = null
+var _trail_r: MeshInstance3D = null
+var _trail_l_im: ImmediateMesh = null
+var _trail_r_im: ImmediateMesh = null
+var _trail_pts_l: Array[Vector3] = []
+var _trail_pts_r: Array[Vector3] = []
+var _trail_mat: StandardMaterial3D = null
+var _spray_fx: CPUParticles3D = null
+var _spray_mat: StandardMaterial3D = null
+var _low_tier := false
 
 
 func _ready() -> void:
@@ -46,10 +72,185 @@ func _ready() -> void:
 	spark_mat.emission_energy_multiplier = 4.0
 	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
+	var sh_ab := load("res://shaders/afterburner_plume.gdshader") as Shader
+	if sh_ab != null:
+		_ab_mat = ShaderMaterial.new()
+		_ab_mat.shader = sh_ab
+	var sh_haze := load("res://shaders/heat_haze.gdshader") as Shader
+	if sh_haze != null:
+		_haze_mat = ShaderMaterial.new()
+		_haze_mat.shader = sh_haze
+	var sh_vap := load("res://shaders/vapor_cone.gdshader") as Shader
+	if sh_vap != null:
+		_vapor_mat = ShaderMaterial.new()
+		_vapor_mat.shader = sh_vap
+
+	_trail_mat = StandardMaterial3D.new()
+	_trail_mat.vertex_color_use_as_albedo = true
+	_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_trail_mat.no_depth_test = false
+
+	_trail_l_im = ImmediateMesh.new()
+	_trail_l = MeshInstance3D.new()
+	_trail_l.name = "WingtipTrail_L"
+	_trail_l.mesh = _trail_l_im
+	_trail_l.material_override = _trail_mat
+	_trail_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail_l.visible = false
+	add_child(_trail_l)
+
+	_trail_r_im = ImmediateMesh.new()
+	_trail_r = MeshInstance3D.new()
+	_trail_r.name = "WingtipTrail_R"
+	_trail_r.mesh = _trail_r_im
+	_trail_r.material_override = _trail_mat
+	_trail_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail_r.visible = false
+	add_child(_trail_r)
+
+	_spray_mat = StandardMaterial3D.new()
+	_spray_mat.albedo_color = Color(0.86, 0.91, 0.95, 0.28)
+	_spray_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_spray_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_spray_fx = CPUParticles3D.new()
+	_spray_fx.name = "OceanSprayMist"
+	_spray_fx.emitting = false
+	_spray_fx.amount = 24
+	_spray_fx.lifetime = 1.15
+	_spray_fx.mesh = smoke_mesh
+	_spray_fx.material_override = _spray_mat
+	_spray_fx.direction = Vector3(0.0, 1.0, 0.0)
+	_spray_fx.spread = 70.0
+	_spray_fx.initial_velocity_min = 3.0
+	_spray_fx.initial_velocity_max = 8.0
+	_spray_fx.gravity = Vector3(0.0, -4.5, 0.0)
+	_spray_fx.scale_amount_min = 1.4
+	_spray_fx.scale_amount_max = 4.2
+	add_child(_spray_fx)
+
+	var gov := get_node_or_null("/root/QualityGovernor")
+	if gov != null:
+		_low_tier = int(gov.get("tier")) == 0
+		if gov.has_signal("tier_changed"):
+			gov.connect("tier_changed", func(t: int): _low_tier = (t == 0))
+
 
 func reset_fx() -> void:
 	prev_on_ground = true
 	last_landing_t = -1.0
+	_clear_trails()
+	if _spray_fx != null:
+		_spray_fx.emitting = false
+
+
+func _clear_trails() -> void:
+	_trail_pts_l.clear()
+	_trail_pts_r.clear()
+	if _trail_l_im != null: _trail_l_im.clear_surfaces()
+	if _trail_r_im != null: _trail_r_im.clear_surfaces()
+	if _trail_l != null: _trail_l.visible = false
+	if _trail_r != null: _trail_r.visible = false
+
+
+func _unbind_aircraft_fx() -> void:
+	for n in _haze_nodes:
+		if is_instance_valid(n): n.queue_free()
+	_haze_nodes.clear()
+	if is_instance_valid(_ab_mesh): _ab_mesh.queue_free()
+	if is_instance_valid(_ab_light): _ab_light.queue_free()
+	if is_instance_valid(_vapor_mesh): _vapor_mesh.queue_free()
+	_ab_mesh = null
+	_ab_light = null
+	_vapor_mesh = null
+	_bound_aircraft = null
+	_bound_id = ""
+	_clear_trails()
+
+
+func _ensure_aircraft_fx(aircraft_node: Node3D, aircraft_id: String) -> void:
+	if aircraft_node == null or (aircraft_node == _bound_aircraft and aircraft_id == _bound_id):
+		return
+	_unbind_aircraft_fx()
+	_bound_aircraft = aircraft_node
+	_bound_id = aircraft_id
+
+	if aircraft_id == "f16":
+		# Tapered shock-diamond afterburner cone + warm tail/runway OmniLight3D
+		if _ab_mat != null:
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.08
+			cm.bottom_radius = 0.42
+			cm.height = 4.2
+			cm.radial_segments = 16
+			cm.rings = 8
+			cm.cap_top = false
+			cm.cap_bottom = false
+			_ab_mesh = MeshInstance3D.new()
+			_ab_mesh.name = "FX_F16_Afterburner"
+			_ab_mesh.mesh = cm
+			_ab_mesh.material_override = _ab_mat
+			_ab_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Rotate -90 deg X so Cylinder +Y tip points +Z aft
+			_ab_mesh.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+			_ab_mesh.position = Vector3(0.0, 1.62, 9.05)
+			_ab_mesh.visible = false
+			aircraft_node.add_child(_ab_mesh)
+		_ab_light = OmniLight3D.new()
+		_ab_light.name = "FX_F16_AfterburnerLight"
+		_ab_light.light_color = Color(1.0, 0.54, 0.16)
+		_ab_light.light_energy = 0.0
+		_ab_light.omni_range = 18.0
+		_ab_light.omni_attenuation = 1.6
+		_ab_light.shadow_enabled = false
+		_ab_light.position = Vector3(0.0, 1.62, 8.2)
+		_ab_light.visible = false
+		aircraft_node.add_child(_ab_light)
+		if _haze_mat != null:
+			_add_haze_cone(aircraft_node, Vector3(0.0, 1.62, 9.35), 0.58, 0.92, 4.6)
+		if _vapor_mat != null:
+			var vm := CylinderMesh.new()
+			vm.top_radius = 0.70
+			vm.bottom_radius = 3.55
+			vm.height = 3.8
+			vm.radial_segments = 24
+			vm.cap_top = false
+			vm.cap_bottom = false
+			_vapor_mesh = MeshInstance3D.new()
+			_vapor_mesh.name = "FX_F16_VaporCone"
+			_vapor_mesh.mesh = vm
+			_vapor_mesh.material_override = _vapor_mat
+			_vapor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_vapor_mesh.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+			_vapor_mesh.position = Vector3(0.0, 1.62, 2.25)
+			_vapor_mesh.visible = false
+			aircraft_node.add_child(_vapor_mesh)
+	elif aircraft_id == "a320" or aircraft_id == "a320neo":
+		if _haze_mat != null:
+			_add_haze_cone(aircraft_node, Vector3(-5.75, -2.26, 3.65), 0.85, 1.35, 5.2)
+			_add_haze_cone(aircraft_node, Vector3(5.75, -2.26, 3.65), 0.85, 1.35, 5.2)
+
+
+func _add_haze_cone(parent: Node3D, pos: Vector3, r_start: float, r_end: float, length: float) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_end
+	cm.bottom_radius = r_start
+	cm.height = length
+	cm.radial_segments = 12
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	var mat_dup := _haze_mat.duplicate() as ShaderMaterial
+	mat_dup.set_shader_parameter("cone_half_h", length * 0.5)
+	mi.material_override = mat_dup
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	mi.position = pos
+	mi.visible = false
+	parent.add_child(mi)
+	_haze_nodes.append(mi)
 
 
 func clear_skids() -> void:
@@ -60,9 +261,25 @@ func clear_skids() -> void:
 	skid_idx = 0
 
 
-func update_fx(aircraft_id: String, pos: Vector3, heading_rad: float, speed_mps: float, on_ground: bool, last_landing: Variant, ground_y := 0.105) -> void:
+func update_fx(
+	aircraft_id: String,
+	pos: Vector3,
+	heading_rad: float,
+	speed_mps: float,
+	on_ground: bool,
+	last_landing: Variant,
+	ground_y := 0.105,
+	aircraft_node: Node3D = null,
+	aoa_deg := 0.0,
+	nz_g := 1.0,
+	throttle01 := 0.0,
+	agl_m := 0.0,
+	alt_msl_m := 0.0,
+	airport_id := ""
+) -> void:
 	var is_airliner := (aircraft_id == "a320" or aircraft_id == "a320neo")
-	var track_half := 3.67 if is_airliner else (1.185 if aircraft_id == "f16" else 1.486)
+	var is_f16 := (aircraft_id == "f16")
+	var track_half := 3.67 if is_airliner else (1.185 if is_f16 else 1.486)
 	var is_new_touchdown := on_ground and not prev_on_ground and speed_mps > 12.0
 	prev_on_ground = on_ground
 
@@ -86,6 +303,105 @@ func update_fx(aircraft_id: String, pos: Vector3, heading_rad: float, speed_mps:
 			else:
 				var aft := Basis(Vector3.UP, heading_rad) * Vector3(0.0, 0.0, 14.0 if is_airliner else 3.6)
 				_spawn_sparks(Vector3(pos.x, ground_y + 0.14, pos.z) + aft)
+
+	# --- Physically gated jet / aero FX ---
+	_ensure_aircraft_fx(aircraft_node, aircraft_id)
+	var ab_amt := clampf((throttle01 - 0.80) / 0.20, 0.0, 1.0) if is_f16 else 0.0
+	if is_instance_valid(_ab_mesh) and _ab_mat != null:
+		_ab_mesh.visible = (ab_amt > 0.02)
+		if _ab_mesh.visible:
+			var sc_len := 0.65 + 0.72 * ab_amt
+			var sc_rad := 0.82 + 0.22 * ab_amt
+			_ab_mesh.scale = Vector3(sc_rad, sc_len, sc_rad)
+			_ab_mesh.position = Vector3(0.0, 1.62, 6.95 + 2.1 * sc_len)
+			_ab_mat.set_shader_parameter("ab_amount", ab_amt)
+			_ab_mat.set_shader_parameter("speed_flicker", clampf(speed_mps / 180.0, 0.4, 2.0))
+	if is_instance_valid(_ab_light):
+		_ab_light.visible = (ab_amt > 0.02 and not _low_tier)
+		_ab_light.light_energy = ab_amt * 14.0
+
+	var haze_amt := 0.0
+	if not _low_tier and (is_f16 or is_airliner) and throttle01 > 0.15:
+		haze_amt = clampf((throttle01 - 0.12) * 1.15, 0.0, 1.0) * (1.0 - smoothstep(45.0, 145.0, speed_mps))
+	if _haze_mat != null:
+		_haze_mat.set_shader_parameter("haze_strength", haze_amt)
+	for hn in _haze_nodes:
+		if is_instance_valid(hn):
+			hn.visible = (haze_amt > 0.02)
+			if hn.material_override is ShaderMaterial:
+				(hn.material_override as ShaderMaterial).set_shader_parameter("haze_strength", haze_amt)
+
+	# ISA speed-of-sound approximation for live Mach Prandtl-Glauert vapor cone
+	if is_instance_valid(_vapor_mesh) and _vapor_mat != null:
+		var temp_k := maxf(216.65, 288.15 - 0.0065 * clampf(alt_msl_m, 0.0, 11000.0))
+		var mach := speed_mps / sqrt(1.4 * 287.05 * temp_k)
+		var vap_w := 0.0
+		if not on_ground and mach > 0.93 and mach < 1.07:
+			vap_w = sin(clampf((mach - 0.93) / 0.14, 0.0, 1.0) * PI)
+		_vapor_mesh.visible = (vap_w > 0.03)
+		if _vapor_mesh.visible:
+			_vapor_mat.set_shader_parameter("vapor_amount", vap_w)
+
+	# AoA / G-load gated wingtip vortex ribbons
+	var trail_on := (not on_ground) and (not _low_tier) and aircraft_node != null and speed_mps > 35.0 and (is_f16 or is_airliner) and (absf(aoa_deg) > 6.5 or nz_g > 1.8)
+	if trail_on:
+		var intensity := clampf(maxf((absf(aoa_deg) - 6.5) / 10.0, (nz_g - 1.8) / 3.0), 0.0, 1.0)
+		var tip_l_loc := Vector3(-4.70, 1.60, 3.96) if is_f16 else Vector3(-17.21, 0.15, 4.75)
+		var tip_r_loc := Vector3(4.70, 1.60, 3.96) if is_f16 else Vector3(17.21, 0.15, 4.75)
+		_trail_pts_l.push_back(aircraft_node.to_global(tip_l_loc))
+		_trail_pts_r.push_back(aircraft_node.to_global(tip_r_loc))
+		while _trail_pts_l.size() > TRAIL_MAX_PTS:
+			_trail_pts_l.pop_front()
+		while _trail_pts_r.size() > TRAIL_MAX_PTS:
+			_trail_pts_r.pop_front()
+		var cam_p := get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else pos
+		_rebuild_trail_mesh(_trail_l_im, _trail_pts_l, cam_p, intensity, 0.14 if is_f16 else 0.24)
+		_rebuild_trail_mesh(_trail_r_im, _trail_pts_r, cam_p, intensity, 0.14 if is_f16 else 0.24)
+		_trail_l.visible = _trail_pts_l.size() >= 2
+		_trail_r.visible = _trail_pts_r.size() >= 2
+	elif not _trail_pts_l.is_empty():
+		_trail_pts_l.pop_front()
+		if not _trail_pts_r.is_empty():
+			_trail_pts_r.pop_front()
+		if _trail_pts_l.size() < 2:
+			_clear_trails()
+		else:
+			var cam_p2 := get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else pos
+			_rebuild_trail_mesh(_trail_l_im, _trail_pts_l, cam_p2, 0.35, 0.14 if is_f16 else 0.24)
+			_rebuild_trail_mesh(_trail_r_im, _trail_pts_r, cam_p2, 0.35, 0.14 if is_f16 else 0.24)
+
+	# Low-altitude coastal water spray mist (strictly over water on Challenge Strip)
+	if _spray_fx != null:
+		var over_water := (airport_id == "challenge_strip_v1") and pos.x < -820.0
+		var spray_on := over_water and (not on_ground) and (not _low_tier) and agl_m < 18.0 and speed_mps > 25.0
+		_spray_fx.emitting = spray_on
+		if spray_on:
+			_spray_fx.global_position = Vector3(pos.x, -47.6, pos.z)
+
+
+func _rebuild_trail_mesh(im: ImmediateMesh, pts: Array[Vector3], cam_pos: Vector3, intensity: float, half_w: float) -> void:
+	im.clear_surfaces()
+	var cnt := pts.size()
+	if cnt < 2:
+		return
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in cnt:
+		var p := pts[i]
+		var tang := (pts[min(i + 1, cnt - 1)] - pts[max(i - 1, 0)]).normalized()
+		if tang.length_squared() < 1e-4:
+			tang = Vector3.FORWARD
+		var to_cam := (cam_pos - p).normalized()
+		var side := tang.cross(to_cam).normalized()
+		if side.length_squared() < 1e-4:
+			side = Vector3.RIGHT
+		var t := float(i) / float(cnt - 1)
+		var alpha := t * t * intensity * 0.42
+		var col := Color(0.94, 0.96, 1.0, alpha)
+		im.surface_set_color(col)
+		im.surface_add_vertex(p - side * (half_w * (0.4 + 0.6 * t)))
+		im.surface_set_color(col)
+		im.surface_add_vertex(p + side * (half_w * (0.4 + 0.6 * t)))
+	im.surface_end()
 
 
 func _spawn_smoke(at: Vector3, scale_mul: float) -> void:
