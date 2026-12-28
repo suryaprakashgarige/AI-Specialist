@@ -1535,6 +1535,7 @@ func _step_local_or_controls(dt: float) -> void:
 			state["groundSpeedMps"] = 0.0
 			state["verticalSpeedFpm"] = 0.0
 			state["propRpm"] = 0.0
+			state["engineStatus"] = [0.0, 0.0] if _is_a320(aircraft_id) else [0.0]
 			state["throttle01"] = 0.0
 			state["onGround"] = true
 			state["activeFault"] = "crash_press_R"
@@ -1878,7 +1879,7 @@ func _update_hud_and_audio(dt: float) -> void:
 				crash_shake_t = 0.85
 			score_title.text = "IMPACT: %s" % str(last_lnd.get("hitObstacle", "OBSTACLE")).to_upper()
 			score_title.add_theme_color_override("font_color", rcol)
-			score_metrics.text = "Part: %s   •   Speed: %d kt   •   Press R to Reset" % [
+			score_metrics.text = "Part: %s   •   Impact: %d kt   •   Press R to Reset" % [
 				str(last_lnd.get("hitPart", "FUSELAGE")),
 				roundi(float(last_lnd.get("impactSpeedKts", 0.0))),
 			]
@@ -1890,6 +1891,17 @@ func _update_hud_and_audio(dt: float) -> void:
 				float(last_lnd.get("centerlineErrM", 0.0)),
 				float(last_lnd.get("tdzDistM", 0.0)),
 			]
+		# Keep Cockpit POV MFDs/HUD unobstructed by docking scorecard at top-center
+		if camera_mode == "cockpit":
+			scorecard_modal.anchor_top = 0.0
+			scorecard_modal.anchor_bottom = 0.0
+			scorecard_modal.offset_top = 98.0
+			scorecard_modal.offset_bottom = 226.0
+		else:
+			scorecard_modal.anchor_top = 1.0
+			scorecard_modal.anchor_bottom = 1.0
+			scorecard_modal.offset_top = -178.0
+			scorecard_modal.offset_bottom = -20.0
 		scorecard_modal.visible = true
 	else:
 		scorecard_modal.visible = false
