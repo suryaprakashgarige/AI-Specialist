@@ -78,8 +78,14 @@ func update_fx(aircraft_id: String, pos: Vector3, heading_rad: float, speed_mps:
 		var lt := float(last_landing.get("t", -1.0))
 		if lt != last_landing_t:
 			last_landing_t = lt
-			var aft := Basis(Vector3.UP, heading_rad) * Vector3(0.0, 0.0, 14.0 if is_airliner else 3.6)
-			_spawn_sparks(Vector3(pos.x, ground_y + 0.14, pos.z) + aft)
+			if str(last_landing.get("rating", "")) == "CRASH" and last_landing.has("impactPoint"):
+				var ip: Array = last_landing["impactPoint"]
+				var hit_pos := Vector3(float(ip[0]), float(ip[1]), float(ip[2]))
+				_spawn_sparks(hit_pos)
+				_spawn_smoke(hit_pos, 2.2)
+			else:
+				var aft := Basis(Vector3.UP, heading_rad) * Vector3(0.0, 0.0, 14.0 if is_airliner else 3.6)
+				_spawn_sparks(Vector3(pos.x, ground_y + 0.14, pos.z) + aft)
 
 
 func _spawn_smoke(at: Vector3, scale_mul: float) -> void:

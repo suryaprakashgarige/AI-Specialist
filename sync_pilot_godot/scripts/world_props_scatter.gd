@@ -193,7 +193,33 @@ func _build_city_infill(rng: RandomNumberGenerator) -> void:
 			cols = parsed
 
 	var apts: Array[Transform3D] = []
+	var apt_cols: Array[Color] = []
 	var wares: Array[Transform3D] = []
+	var palette: Array[Color] = [
+		Color(0.84, 0.86, 0.90), # cool concrete
+		Color(0.76, 0.80, 0.86), # steel-blue
+		Color(0.88, 0.85, 0.79), # warm limestone
+		Color(0.72, 0.73, 0.75), # muted slate
+		Color(0.92, 0.86, 0.81), # light sand
+	]
+	# Subtle urban block asphalt/concrete ground pads beneath Tech Park & Downtown
+	var pad_mat := StandardMaterial3D.new()
+	pad_mat.albedo_color = Color(0.24, 0.25, 0.27)
+	pad_mat.roughness = 0.92
+	var pads: Array = [
+		[Vector3(0.0, 0.012, -1570.0), Vector3(3050.0, 0.04, 1020.0), "TechPark_GroundPad"],
+		[Vector3(0.0, 0.012, -3230.0), Vector3(2760.0, 0.04, 1680.0), "Downtown_GroundPad"],
+	]
+	for pd: Array in pads:
+		var bm := BoxMesh.new()
+		bm.size = pd[1]
+		var pmi := MeshInstance3D.new()
+		pmi.name = String(pd[2])
+		pmi.mesh = bm
+		pmi.material_override = pad_mat
+		pmi.position = pd[0]
+		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(pmi)
 	# Grid across Tech Park (Z -1120..-2020) and Downtown (Z -2460..-3960)
 	var bands: Array = [[-2020.0, -1120.0, 1400.0, true], [-3960.0, -2460.0, 1320.0, false]]
 	for band: Array in bands:
@@ -224,10 +250,39 @@ func _build_city_infill(rng: RandomNumberGenerator) -> void:
 					wares.append(xf)
 				else:
 					apts.append(xf)
+					apt_cols.append(palette[rng.randi() % palette.size()])
 				x += 95.0
 			z += 95.0
-	_emit_mm("Prop_Apartment_Midrise", apts, 11000.0)
+	_emit_mm_tinted("Prop_Apartment_Midrise", apts, apt_cols, 11000.0)
 	_emit_mm("Prop_Warehouse_Unit_A", wares, 9000.0)
+
+
+func _emit_mm_tinted(prop_name: String, xfs: Array[Transform3D], cols: Array[Color], vis_end: float) -> MultiMeshInstance3D:
+	if xfs.is_empty() or not mesh_library.has(prop_name):
+		return null
+	var tinted_mesh := (mesh_library[prop_name] as ArrayMesh).duplicate() as ArrayMesh
+	for si in tinted_mesh.get_surface_count():
+		var mat := tinted_mesh.surface_get_material(si)
+		if mat is BaseMaterial3D and not String(mat.resource_name).begins_with("Lights_"):
+			var dup := mat.duplicate() as BaseMaterial3D
+			dup.vertex_color_use_as_albedo = true
+			tinted_mesh.surface_set_material(si, dup)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = tinted_mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "MM_" + prop_name
+	mmi.multimesh = mm
+	mmi.visibility_range_end = vis_end
+	mmi.visibility_range_end_margin = vis_end * 0.12
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	return mmi
 
 
 func _hits_city_collider(gx: float, gz: float, pad: float, cols: Array) -> bool:

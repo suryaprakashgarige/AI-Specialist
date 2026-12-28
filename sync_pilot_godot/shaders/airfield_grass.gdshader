@@ -64,7 +64,7 @@ void fragment() {
 	col *= (0.86 + n_micro * 0.24 + (n_blade - 0.5) * 0.12 + mow);
 
 	// Gentle damp darkening in low patches
-	float damp = smoothstep(0.32, 0.12, n_broad) * (1.0 - n_dirt);
+	float damp = (1.0 - smoothstep(0.12, 0.32, n_broad)) * (1.0 - n_dirt);
 	col *= (1.0 - damp * 0.22);
 
 	ALBEDO = col;

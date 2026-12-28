@@ -23,6 +23,7 @@ common/physics_ticks_per_second=120
 [autoload]
 
 FixedShots="*res://scripts/fixed_shots.gd"
+QualityGovernor="*res://scripts/quality_governor.gd"
 
 [rendering]
 

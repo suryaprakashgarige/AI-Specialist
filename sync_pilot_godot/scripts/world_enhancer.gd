@@ -75,6 +75,30 @@ func _ready() -> void:
 	tex_tuft = load("res://assets/foliage/grass_tuft.png")
 	tex_water_nrm = load("res://assets/foliage/tex_water_ripple_normal.png")
 	tex_ocean_nrm = load("res://assets/foliage/tex_ocean_wave_normal.png")
+	var gov := get_node_or_null("/root/QualityGovernor")
+	if gov != null and gov.has_signal("tier_changed"):
+		gov.connect("tier_changed", _on_quality_tier_changed)
+
+
+func _on_quality_tier_changed(tier: int) -> void:
+	if enhancer_root == null:
+		return
+	var show_tufts := tier != 0
+	var vis_mult := 0.55 if tier == 0 else (0.82 if tier == 1 else 1.0)
+	_apply_scatter_tier(enhancer_root, show_tufts, vis_mult)
+
+
+func _apply_scatter_tier(node: Node, show_tufts: bool, vis_mult: float) -> void:
+	if node is MultiMeshInstance3D:
+		var mmi := node as MultiMeshInstance3D
+		if String(mmi.name).begins_with("GrassTufts_"):
+			mmi.visible = show_tufts
+		if mmi.visibility_range_end > 0.0:
+			if not mmi.has_meta("base_vis_end"):
+				mmi.set_meta("base_vis_end", mmi.visibility_range_end)
+			mmi.visibility_range_end = float(mmi.get_meta("base_vis_end")) * vis_mult
+	for ch in node.get_children():
+		_apply_scatter_tier(ch, show_tufts, vis_mult)
 
 
 func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
@@ -130,7 +154,23 @@ func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
 	gse_fleet.name = "WorldGSEFleet"
 	enhancer_root.add_child(gse_fleet)
 	gse_fleet.build()
+	_add_apron_reflection_probe()
 	set_lighting_mode(current_lighting_idx)
+	var gov := get_node_or_null("/root/QualityGovernor")
+	if gov != null:
+		_on_quality_tier_changed(int(gov.get("tier")))
+
+
+func _add_apron_reflection_probe() -> void:
+	var rp := ReflectionProbe.new()
+	rp.name = "ApronReflectionProbe"
+	rp.position = Vector3(0.0, 14.0, 32.0)
+	rp.size = Vector3(460.0, 64.0, 180.0)
+	rp.update_mode = ReflectionProbe.UPDATE_ONCE
+	rp.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
+	rp.intensity = 0.85
+	rp.max_distance = 450.0
+	enhancer_root.add_child(rp)
 
 
 func _load_city_north() -> void:
@@ -322,6 +362,12 @@ func _apply_city_north_fixups(node: Node) -> void:
 						var gdup := mat.duplicate() as BaseMaterial3D
 						gdup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 						mi.set_surface_override_material(s, gdup)
+					elif mname == "Mat_Solar_PV":
+						var sdup := mat.duplicate() as StandardMaterial3D
+						sdup.albedo_color = Color(0.24, 0.30, 0.44)
+						sdup.metallic = 0.14
+						sdup.roughness = 0.36
+						mi.set_surface_override_material(s, sdup)
 					elif mname == "Lights_Tower_Windows" or mname == "Lights_Approach_Windows":
 						var wdup := mat.duplicate() as StandardMaterial3D
 						wdup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

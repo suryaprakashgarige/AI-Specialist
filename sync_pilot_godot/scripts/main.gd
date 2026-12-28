@@ -654,6 +654,9 @@ func _select_airport(id: String) -> void:
 	active_airport = _load_glb_into(AIRPORTS[id]["path"], airport_root)
 	if world_enhancer != null and active_airport != null:
 		world_enhancer.enhance_airport(active_airport, id)
+	var gov := get_node_or_null("/root/QualityGovernor")
+	if gov != null:
+		gov.call("apply")
 	if world_collider != null:
 		world_collider.load_airport(id)
 	if flight_fx != null:
@@ -673,7 +676,29 @@ func _select_aircraft(id: String) -> void:
 	if active_model:
 		_index_nodes(active_model)
 		_bind_cockpit_screens()
+		_apply_aircraft_clearcoat(active_model)
 	_reset_aircraft(true)
+
+
+func _apply_aircraft_clearcoat(node: Node) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mi := node as MeshInstance3D
+		var nn := String(mi.name).to_lower()
+		var skip_node := nn.contains("screen") or nn.contains("glass") or nn.contains("canopy") or nn.contains("tire") or nn.contains("wheel") or nn.contains("prop") or nn.contains("blade") or nn.contains("cockpit") or nn.contains("seat") or nn.contains("dial") or nn.contains("panel")
+		if not skip_node:
+			for s in mi.mesh.get_surface_count():
+				var mat := mi.mesh.surface_get_material(s)
+				if mat is StandardMaterial3D:
+					var sm := mat as StandardMaterial3D
+					var mn := String(sm.resource_name).to_lower()
+					if sm.metallic < 0.2 and sm.roughness >= 0.16 and sm.roughness <= 0.60 and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not mn.contains("tire") and not mn.contains("rubber") and not mn.contains("glass") and not mn.contains("screen"):
+						var dup := sm.duplicate() as StandardMaterial3D
+						dup.clearcoat_enabled = true
+						dup.clearcoat = 0.72
+						dup.clearcoat_roughness = 0.12
+						mi.set_surface_override_material(s, dup)
+	for ch in node.get_children():
+		_apply_aircraft_clearcoat(ch)
 
 
 func _index_nodes(node: Node) -> void:
@@ -1019,6 +1044,8 @@ func _configure_environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.15
 	env.ssao_intensity = 1.35
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
 	env.ssil_enabled = false
 	env.glow_enabled = true
 	env.glow_intensity = 0.18
@@ -1118,6 +1145,15 @@ func _ws_send(payload: Dictionary) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+		var gov := get_node_or_null("/root/QualityGovernor")
+		if gov != null:
+			var cur := int(gov.get("tier"))
+			var nxt := (cur + 2) % 3 # HIGH(2)->MED(1)->LOW(0)->HIGH(2)
+			gov.call("select", nxt)
+			var labels := ["LOW", "MEDIUM", "HIGH"]
+			print("Quality tier set to: %s" % labels[nxt])
+			return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			orbiting = event.pressed

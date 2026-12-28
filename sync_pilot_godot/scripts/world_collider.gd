@@ -98,6 +98,9 @@ func load_airport(aid: String) -> void:
 	loaded = false
 
 	var base_path := "res://assets/world_colliders/%s.json" % aid
+	if aid == "challenge_strip_v1" and not FileAccess.file_exists(base_path):
+		_load_challenge_strip_colliders()
+		return
 	if not FileAccess.file_exists(base_path):
 		push_warning("WorldCollider missing %s" % base_path)
 		return
@@ -115,19 +118,20 @@ func load_airport(aid: String) -> void:
 	boxes = data.get("boxes", [])
 	terrain = data.get("terrain", {})
 
-	for i in boxes.size():
-		var b: Array = boxes[i]
-		var cx0 := floori(float(b[0]) / CELL_SIZE)
-		var cx1 := floori(float(b[3]) / CELL_SIZE)
-		var cz0 := floori(float(b[2]) / CELL_SIZE)
-		var cz1 := floori(float(b[5]) / CELL_SIZE)
-		for cx in range(cx0, cx1 + 1):
-			for cz in range(cz0, cz1 + 1):
-				var key := Vector2i(cx, cz)
-				if not box_grid.has(key):
-					box_grid[key] = []
-				box_grid[key].append(i)
+	if is_hub:
+		for extra_path in ["res://assets/world_colliders/city_north_colliders.json", "res://assets/world_colliders/approaches_colliders.json"]:
+			if FileAccess.file_exists(extra_path):
+				var ef := FileAccess.open(extra_path, FileAccess.READ)
+				var edata = JSON.parse_string(ef.get_as_text())
+				ef.close()
+				if edata is Array:
+					for row: Variant in edata:
+						if row is Array and row.size() >= 6:
+							var pid := palette.size()
+							palette.append(["BUILDING", String(row[0])])
+							boxes.append([float(row[1]), 0.0, float(row[2]), float(row[3]), float(row[5]), float(row[4]), pid])
 
+	_index_boxes()
 	var tpath := "res://assets/world_colliders/%s_trees.json" % aid
 	if FileAccess.file_exists(tpath):
 		var tf := FileAccess.open(tpath, FileAccess.READ)
@@ -150,6 +154,50 @@ func load_airport(aid: String) -> void:
 						if not tree_grid.has(key):
 							tree_grid[key] = []
 						tree_grid[key].append(i)
+	loaded = true
+
+
+func _index_boxes() -> void:
+	for i in boxes.size():
+		var b: Array = boxes[i]
+		var cx0 := floori(float(b[0]) / CELL_SIZE)
+		var cx1 := floori(float(b[3]) / CELL_SIZE)
+		var cz0 := floori(float(b[2]) / CELL_SIZE)
+		var cz1 := floori(float(b[5]) / CELL_SIZE)
+		for cx in range(cx0, cx1 + 1):
+			for cz in range(cz0, cz1 + 1):
+				var key := Vector2i(cx, cz)
+				if not box_grid.has(key):
+					box_grid[key] = []
+				box_grid[key].append(i)
+
+
+func _load_challenge_strip_colliders() -> void:
+	var cpath := "res://assets/world_colliders/challenge_strip_colliders.json"
+	if not FileAccess.file_exists(cpath):
+		return
+	var cf := FileAccess.open(cpath, FileAccess.READ)
+	var arr = JSON.parse_string(cf.get_as_text())
+	cf.close()
+	if not (arr is Array):
+		return
+	pad_half_x = 800.0
+	pad_z_min = -180.0
+	pad_z_max = 60.0
+	for item: Variant in arr:
+		if item is Dictionary:
+			var pid := palette.size()
+			palette.append([String(item.get("category", "BUILDING")).to_upper(), String(item.get("name", "Obstacle"))])
+			boxes.append([
+				float(item.get("x_min", 0.0)),
+				float(item.get("y_min", 0.0)),
+				float(item.get("z_min", 0.0)),
+				float(item.get("x_max", 0.0)),
+				float(item.get("y_max", item.get("height", 10.0))),
+				float(item.get("z_max", 0.0)),
+				pid,
+			])
+	_index_boxes()
 	loaded = true
 
 
