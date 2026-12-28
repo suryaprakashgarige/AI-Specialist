@@ -180,6 +180,7 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 		active_rwy_z = float(ap_cfg.get("rwy_z", 0.0))
 		_apply_challenge_strip_fixups(airport_node)
 		_build_lighthouse_beam()
+		_build_coastal_flora_and_apron()
 		set_lighting_mode(current_lighting_idx)
 		return
 	_is_coast = false
@@ -666,17 +667,17 @@ func _ridged_fbm(x: float, z: float, octs: int) -> float:
 # --- 360-degree 3-layer distant mountain range ---
 func _build_mountains(is_hub: bool) -> void:
 	var layers := [
-		{"r_in": 4400.0, "r_out": 6400.0, "h": 240.0, "freq": 0.00075, "c_low": Color(0.18, 0.25, 0.16), "c_high": Color(0.32, 0.36, 0.35), "seed": 1.3},
-		{"r_in": 6200.0, "r_out": 9400.0, "h": 420.0, "freq": 0.00050, "c_low": Color(0.24, 0.32, 0.38), "c_high": Color(0.45, 0.52, 0.60), "seed": 5.7},
-		{"r_in": 9200.0, "r_out": 13500.0, "h": 620.0, "freq": 0.00038, "c_low": Color(0.34, 0.44, 0.56), "c_high": Color(0.64, 0.72, 0.80), "seed": 11.2},
+		{"r_in": 4400.0, "r_out": 6400.0, "h": 265.0, "freq": 0.00085, "c_low": Color(0.13, 0.19, 0.14), "c_high": Color(0.24, 0.28, 0.29), "seed": 1.3},
+		{"r_in": 6200.0, "r_out": 9400.0, "h": 465.0, "freq": 0.00058, "c_low": Color(0.17, 0.23, 0.30), "c_high": Color(0.32, 0.38, 0.46), "seed": 5.7},
+		{"r_in": 9200.0, "r_out": 13500.0, "h": 680.0, "freq": 0.00044, "c_low": Color(0.22, 0.30, 0.41), "c_high": Color(0.39, 0.47, 0.57), "seed": 11.2},
 	] if is_hub else [
-		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.18, 0.26, 0.16), "c_high": Color(0.32, 0.37, 0.35), "seed": 2.1},
-		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.25, 0.33, 0.40), "c_high": Color(0.47, 0.54, 0.62), "seed": 7.4},
-		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.36, 0.46, 0.58), "c_high": Color(0.66, 0.74, 0.83), "seed": 13.8},
+		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.15, 0.22, 0.15), "c_high": Color(0.26, 0.31, 0.30), "seed": 2.1},
+		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.19, 0.26, 0.33), "c_high": Color(0.35, 0.42, 0.50), "seed": 7.4},
+		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.24, 0.33, 0.44), "c_high": Color(0.44, 0.52, 0.62), "seed": 13.8},
 	]
 
-	var seg_a := 128
-	var seg_r := 6
+	var seg_a := 192
+	var seg_r := 10
 	for li in layers.size():
 		var L: Dictionary = layers[li]
 		var st := SurfaceTool.new()
@@ -703,10 +704,13 @@ func _build_mountains(is_hub: bool) -> void:
 				var wz := sin(ang) * r
 				# Lower ridges along the East/West runway approach valley so approaches feel realistic
 				var valley := 0.38 + 0.62 * pow(absf(sin(ang)), 0.75)
-				var n := _ridged_fbm(wx * freq + seed_off, wz * freq - seed_off, 4)
-				var h := (max_h * (0.28 + 0.92 * n) * bell * valley) - 6.0
+				var n_macro := _ridged_fbm(wx * freq + seed_off, wz * freq - seed_off, 5)
+				var n_spur := _ridged_fbm(wx * freq * 2.4 - seed_off * 1.7, wz * freq * 2.4 + seed_off * 1.1, 3)
+				var n := clampf(n_macro * 0.78 + n_spur * 0.30, 0.0, 1.15)
+				var ridge_env := pow(bell, 0.78)
+				var h := (max_h * (0.20 + 0.96 * n) * ridge_env * valley) - 6.0
 				row_v.append(Vector3(wx, h, wz))
-				var ct := clampf(h / (max_h * 0.75), 0.0, 1.0)
+				var ct := clampf(h / (max_h * 0.72), 0.0, 1.0)
 				row_c.append(c_low.lerp(c_high, ct))
 			grid.append(row_v)
 			cols.append(row_c)
@@ -1130,6 +1134,86 @@ func _make_emissive_mat(col: Color, energy: float) -> StandardMaterial3D:
 	return m
 
 
+func _build_coastal_flora_and_apron() -> void:
+	# Decorative coastal windswept pines, shrubs & apron markings/tie-down lines on Challenge Strip plateau.
+	# Zero collider changes; every instance stays outside runway, apron, and approach/departure funnels.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6109
+	var mat_p := _make_foliage_mat(tex_pine, 0.14, 0.40)
+	var mat_s := _make_foliage_mat(tex_broadleaf, 0.08, 0.42)
+	var bark_mat := StandardMaterial3D.new()
+	bark_mat.albedo_color = Color(1, 1, 1)
+	bark_mat.vertex_color_use_as_albedo = true
+	bark_mat.roughness = 0.92
+	var bark_col := Color(0.24, 0.19, 0.15)
+
+	var p_trunks: Array[Transform3D] = []
+	var p_tcols: Array[Color] = []
+	var p_xfs: Array[Transform3D] = []
+	var p_cols: Array[Color] = []
+	var s_xfs: Array[Transform3D] = []
+	var s_cols: Array[Color] = []
+
+	var clusters: Array[Vector2] = [
+		Vector2(-540, -255), Vector2(-340, -245), Vector2(-120, -265), Vector2(120, -260),
+		Vector2(340, -245), Vector2(540, -265), Vector2(-560, 185), Vector2(-330, 155),
+		Vector2(-90, 215), Vector2(165, 165), Vector2(410, 205), Vector2(610, 195),
+		Vector2(-695, -245), Vector2(-690, 220),
+	]
+	for c: Vector2 in clusters:
+		for _i in 12:
+			var x: float = c.x + rng.randf_range(-58.0, 58.0)
+			var z: float = c.y + rng.randf_range(-42.0, 42.0)
+			if x < -785.0 or x > 785.0 or (absf(z) < 85.0):
+				continue
+			if x > -275.0 and x < 275.0 and z > -195.0 and z < -25.0:
+				continue
+			var sc := rng.randf_range(0.85, 1.55)
+			var yaw := rng.randf_range(0.0, TAU)
+			var pos := Vector3(x, -0.05, z)
+			p_trunks.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), pos))
+			p_tcols.append(bark_col)
+			p_xfs.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc * 1.08, sc, sc * 1.08)), pos))
+			p_cols.append(Color.from_hsv(rng.randf_range(0.28, 0.36), rng.randf_range(0.18, 0.29), rng.randf_range(0.42, 0.62)))
+		for _j in 14:
+			var bx: float = c.x + rng.randf_range(-68.0, 68.0)
+			var bz: float = c.y + rng.randf_range(-48.0, 48.0)
+			if bx < -795.0 or bx > 795.0 or absf(bz) < 75.0:
+				continue
+			if bx > -265.0 and bx < 265.0 and bz > -188.0 and bz < -32.0:
+				continue
+			var bsc := rng.randf_range(0.75, 1.45)
+			s_xfs.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(bsc, bsc * 0.85, bsc)), Vector3(bx, -0.02, bz)))
+			s_cols.append(Color.from_hsv(rng.randf_range(0.20, 0.29), rng.randf_range(0.22, 0.32), rng.randf_range(0.46, 0.66)))
+
+	_emit_chunked_mm("Coast_Trunks_Pine", _build_trunk_mesh(8.8, 0.28, 0.08), bark_mat, p_trunks, p_tcols, 500.0, 3200.0)
+	_emit_chunked_mm("Coast_Crown_Pine", _build_pine_crown_mesh(), mat_p, p_xfs, p_cols, 500.0, 3400.0)
+	_emit_chunked_mm("Coast_Bushes", _build_bush_mesh(), mat_s, s_xfs, s_cols, 500.0, 2200.0)
+
+	# Subtle yellow apron lead-in & tie-down markings on the flat coastal concrete pad (Shot 18)
+	var line_mat := StandardMaterial3D.new()
+	line_mat.albedo_color = Color(0.84, 0.68, 0.16)
+	line_mat.roughness = 0.78
+	var lines := [
+		[Vector3(0.0, 0.095, -72.0), Vector3(440.0, 0.015, 0.65)], # main east-west apron taxi lane
+		[Vector3(-180.0, 0.095, -58.5), Vector3(0.65, 0.015, 27.0)], # west stub turnoff
+		[Vector3(180.0, 0.095, -58.5), Vector3(0.65, 0.015, 27.0)], # east stub turnoff
+		[Vector3(-145.0, 0.095, -104.0), Vector3(0.55, 0.015, 62.0)], # hangar 1 lead-in
+		[Vector3(145.0, 0.095, -104.0), Vector3(0.55, 0.015, 62.0)], # hangar 2 lead-in
+		[Vector3(0.0, 0.095, -100.0), Vector3(0.55, 0.015, 56.0)], # lodge ramp centerline
+	]
+	for li in lines.size():
+		var bm := BoxMesh.new()
+		bm.size = lines[li][1]
+		var mi := MeshInstance3D.new()
+		mi.name = "Coast_ApronLine_%d" % li
+		mi.mesh = bm
+		mi.position = lines[li][0]
+		mi.material_override = line_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		enhancer_root.add_child(mi)
+
+
 func _build_lighthouse_beam() -> void:
 	_lh_beam_pivot = Node3D.new()
 	_lh_beam_pivot.name = "LighthouseBeamPivot"
@@ -1192,7 +1276,8 @@ func set_lighting_mode(idx: int) -> void:
 	# Crisp slate-blue coastal water during Golden Hour (prevents matte salmon-brown look on Shot 17)
 	var w_sky := Color(0.50, 0.69, 0.88) if idx == 0 else (Color(0.56, 0.56, 0.64) if idx == 1 else Color(0.06, 0.10, 0.18))
 	var w_deep := Color(0.022, 0.095, 0.145) if idx == 0 else (Color(0.020, 0.062, 0.118) if idx == 1 else Color(0.008, 0.024, 0.048))
-	var w_nboost := 0.0 if idx == 0 else (0.02 if idx == 1 else 0.06)
+	var w_nboost := 0.0 if idx == 0 else (0.055 if idx == 1 else 0.06)
+	var r_nboost := 0.0 if idx == 0 else (0.11 if idx == 1 else 0.06)
 	for wm in water_mats:
 		if wm.shader == sh_ocean:
 			wm.set_shader_parameter("sky_reflect_tint", w_sky)
@@ -1201,7 +1286,7 @@ func set_lighting_mode(idx: int) -> void:
 		else:
 			wm.set_shader_parameter("sky_tint", w_sky)
 			wm.set_shader_parameter("deep_color", w_deep)
-			wm.set_shader_parameter("night_rough_boost", w_nboost)
+			wm.set_shader_parameter("night_rough_boost", r_nboost)
 	if props_scatter != null:
 		props_scatter.set_lighting_mode(idx)
 	if gse_fleet != null:

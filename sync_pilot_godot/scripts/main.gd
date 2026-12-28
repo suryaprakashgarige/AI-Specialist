@@ -1136,7 +1136,8 @@ func _apply_lighting(idx: int) -> void:
 		env.adjustment_saturation = 1.04
 		if sky_mat:
 			sky_mat.set_shader_parameter("sky_top_color", Color(0.068, 0.23, 0.62))
-			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.54, 0.72, 0.92))
+			sky_mat.set_shader_parameter("sky_mid_color", Color(0.36, 0.58, 0.84))
+			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.56, 0.74, 0.93))
 			sky_mat.set_shader_parameter("ground_color", Color(0.16, 0.19, 0.15))
 			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.94, 0.82))
 			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 1.0, 1.0))
@@ -1171,14 +1172,15 @@ func _apply_lighting(idx: int) -> void:
 		env.adjustment_contrast = 1.09
 		env.adjustment_saturation = 1.04
 		if sky_mat:
-			sky_mat.set_shader_parameter("sky_top_color", Color(0.05, 0.19, 0.56))
-			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.96, 0.64, 0.34))
+			sky_mat.set_shader_parameter("sky_top_color", Color(0.045, 0.19, 0.58))
+			sky_mat.set_shader_parameter("sky_mid_color", Color(0.46, 0.62, 0.78))
+			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.98, 0.66, 0.30))
 			sky_mat.set_shader_parameter("ground_color", Color(0.10, 0.11, 0.13))
-			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.82, 0.48))
-			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 0.88, 0.66))
-			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.22, 0.30, 0.48))
+			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.82, 0.46))
+			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 0.88, 0.64))
+			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.20, 0.30, 0.50))
 			sky_mat.set_shader_parameter("cloud_coverage", 0.44)
-			sky_mat.set_shader_parameter("horizon_pow", 0.24)
+			sky_mat.set_shader_parameter("horizon_pow", 0.34)
 			sky_mat.set_shader_parameter("cloud_slices", cloud_slices)
 			sky_mat.set_shader_parameter("star_strength", 0.0)
 			sky_mat.set_shader_parameter("sky_energy", 0.96)
@@ -1208,6 +1210,7 @@ func _apply_lighting(idx: int) -> void:
 		env.adjustment_saturation = 1.04
 		if sky_mat:
 			sky_mat.set_shader_parameter("sky_top_color", Color(0.018, 0.032, 0.085))
+			sky_mat.set_shader_parameter("sky_mid_color", Color(0.042, 0.072, 0.155))
 			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.08, 0.13, 0.24))
 			sky_mat.set_shader_parameter("ground_color", Color(0.025, 0.03, 0.045))
 			sky_mat.set_shader_parameter("sun_color", Color(0.68, 0.78, 0.98))

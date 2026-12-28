@@ -92,6 +92,6 @@ void fragment() {
 
 	ALBEDO = col;
 	METALLIC = 0.0;
-	ROUGHNESS = clamp(mix(roughness_base + 0.06, 0.14, fresnel) + night_rough_boost + foam * 0.40, 0.12, 0.78);
-	SPECULAR = 0.34;
+	ROUGHNESS = clamp(mix(roughness_base + 0.07, 0.25, fresnel) + night_rough_boost + foam * 0.40, 0.20, 0.82);
+	SPECULAR = 0.26;
 }

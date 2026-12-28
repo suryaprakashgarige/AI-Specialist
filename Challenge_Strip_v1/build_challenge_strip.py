@@ -306,10 +306,19 @@ def terrain_elevation(x: float, y: float) -> float:
     if 0.05 < cliff_t < 0.96:
         base_z += (2.6 * math.sin(cliff_t * 5.0 * math.pi) + 2.2 * n_val) * math.sin(cliff_t * math.pi)
 
-    d_lh = math.hypot(x + 1020.0, y + 290.0)
-    if d_lh < 145.0:
-        prom_t = 1.0 - _smoothstep(38.0, 140.0, d_lh)
-        base_z = max(base_z, -56.0 + 44.0 * prom_t + (2.5 * n_val * (1.0 - prom_t) * prom_t * 4.0))
+    dx_lh, dy_lh = x + 1020.0, y + 290.0
+    d_lh = math.hypot(dx_lh, dy_lh)
+    if d_lh < 155.0:
+        ang_lh = math.atan2(dy_lh, dx_lh)
+        # Asymmetric rocky headland promontory (flat -12 m top plateau for lighthouse, craggy ribs & east saddle)
+        asym = 1.0 + 0.19 * math.sin(ang_lh * 3.0 + 0.8) + 0.12 * math.cos(ang_lh * 5.0 - 0.5)
+        asym += 0.10 * (math.cos(ang_lh) * 1.0) # elongate slightly east toward cliff wall
+        eff_d = d_lh / max(0.68, asym)
+        # Keep top plateau (r < 22 m) flat at -12 m so tower & keeper house stay grounded
+        prom_t = 1.0 - _smoothstep(24.0, 128.0, eff_d)
+        rib = 4.2 * math.sin(ang_lh * 7.0 + n_val * 2.4) * prom_t * (1.0 - prom_t) * 4.0
+        shelf = 2.4 * math.sin(prom_t * 3.0 * math.pi) * (1.0 - _smoothstep(0.82, 0.99, prom_t))
+        base_z = max(base_z, -56.0 + 44.0 * prom_t + (rib + shelf + 3.2 * n_val * (1.0 - prom_t) * prom_t * 4.0) * (1.0 - _smoothstep(0.0, 26.0, d_lh) * 0.0 if d_lh > 24.0 else 0.0))
 
     d_harb = math.hypot(x + 1135.0, (y - 380.0) / 1.25)
     if d_harb < 130.0:

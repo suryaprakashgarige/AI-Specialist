@@ -65,19 +65,24 @@ void fragment() {
 	vec3 meadow_d = mix(mix(texture(grass_dry_alb, g_uv1).rgb, texture(grass_dry_alb, g_uv2).rgb, 0.50), texture(grass_dry_alb, g_uv3).rgb, 0.42);
 	vec3 meadow = mix(meadow_l * vec3(0.82, 0.88, 0.72), meadow_d * vec3(0.95, 0.90, 0.78), smoothstep(0.30, 0.75, n_macro));
 
-	// Triplanar CC0 cliff rock cooled toward slate/coastal basalt (zero horizontal zebra stripes)
+	// Triplanar CC0 cliff rock cooled toward slate/coastal basalt with vertical erosion streaks
 	float r_scale = 0.028;
 	vec3 rock_a = sample_triplanar(rock_alb, v_world_pos, n_abs, r_scale);
 	vec3 rock_b = sample_triplanar(rock_alb, v_world_pos + vec3(19.0, 7.0, -13.0), n_abs, r_scale * 0.34);
 	vec3 rock_raw = mix(rock_b, rock_a, 0.55);
 	float lum = dot(rock_raw, vec3(0.299, 0.587, 0.114));
 	vec3 rock = mix(vec3(lum), rock_raw, 0.28) * vec3(0.68, 0.70, 0.73);
+	float streak = vnoise(vec2(v_world_pos.z * 0.14 + v_world_pos.x * 0.09, v_world_pos.y * 0.04));
+	float strata = 0.88 + 0.20 * sin(v_world_pos.y * 0.42 + streak * 2.2);
+	rock *= mix(0.76, 1.08, streak) * strata;
 	float rock_r = sample_triplanar(rock_rgh, v_world_pos, n_abs, r_scale).r;
 	vec3 rock_n = sample_triplanar(rock_nrm, v_world_pos, n_abs, r_scale);
 
-	// Subtle exposed rock tint on highest ridges
+	// Subtle exposed rock tint on highest ridges + coastal lichen shelves on mid slopes
 	float ridge = smoothstep(95.0, 225.0, v_world_pos.y);
 	meadow = mix(meadow, rock * 1.15, ridge * 0.50);
+	float lichen = smoothstep(0.55, 0.78, up) * (1.0 - smoothstep(0.78, 0.90, up)) * smoothstep(0.35, 0.75, n_macro);
+	meadow = mix(meadow, meadow * vec3(0.84, 0.92, 0.74), lichen * 0.45);
 
 	// Wet dark splash line near sea level (-48 m)
 	float wet = 1.0 - smoothstep(-48.0, -39.5, v_world_pos.y);

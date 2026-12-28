@@ -2,6 +2,7 @@ shader_type sky;
 
 // Step 6 sky upgrade: 3-slice parallax volumetric cumulus cloud layer + crisp gold/blue Rayleigh-Mie.
 uniform vec3 sky_top_color : source_color = vec3(0.075, 0.24, 0.62);
+uniform vec3 sky_mid_color : source_color = vec3(0.28, 0.50, 0.80);
 uniform vec3 sky_horizon_color : source_color = vec3(0.54, 0.72, 0.92);
 uniform vec3 ground_color : source_color = vec3(0.16, 0.19, 0.15);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.94, 0.82);
@@ -82,12 +83,13 @@ void sky() {
 	vec3 col;
 	if (h >= 0.0) {
 		float t = pow(clamp(h, 0.0, 1.0), horizon_pow);
-		col = mix(sky_horizon_color, sky_top_color, t);
+		vec3 low_to_mid = mix(sky_horizon_color, sky_mid_color, smoothstep(0.0, 0.46, t));
+		col = mix(low_to_mid, sky_top_color, smoothstep(0.26, 0.94, t));
 
 		vec3 sun_dir = LIGHT0_ENABLED ? normalize(LIGHT0_DIRECTION) : normalize(vec3(0.55, 0.42, 0.72));
 		float sun_dot = max(dot(dir, sun_dir), 0.0);
-		float horizon_fade = smoothstep(0.03, 0.22, h);
-		float proj_y = max(h, 0.08);
+		float horizon_fade = smoothstep(0.08, 0.28, h);
+		float proj_y = max(h, 0.11);
 
 		// Crisp warm Mie scatter around sun azimuth (zero mauve wash across zenith)
 		float mie = pow(sun_dot, 14.0) * 0.26 + pow(sun_dot, 160.0) * 0.72;
