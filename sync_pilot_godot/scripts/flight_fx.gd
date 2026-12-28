@@ -17,6 +17,7 @@ const TRAIL_MAX_PTS := 30
 var skid_mesh: QuadMesh
 var skid_mat: StandardMaterial3D
 var smoke_mesh: SphereMesh
+var smoke_puff_mesh: QuadMesh
 var smoke_mat: Material
 var spark_mat: StandardMaterial3D
 var skids: Array[MeshInstance3D] = []
@@ -59,6 +60,8 @@ func _ready() -> void:
 	smoke_mesh.height = 1.1
 	smoke_mesh.radial_segments = 12
 	smoke_mesh.rings = 6
+	smoke_puff_mesh = QuadMesh.new()
+	smoke_puff_mesh.size = Vector2(2.6, 2.6)
 	var sh_smoke := load("res://shaders/volumetric_smoke.gdshader") as Shader
 	if sh_smoke != null:
 		var sm := ShaderMaterial.new()
@@ -292,9 +295,10 @@ func update_fx(
 
 	if is_new_touchdown:
 		var rgt := Basis(Vector3.UP, heading_rad) * Vector3(1.0, 0.0, 0.0)
+		var aft_dir := Basis(Vector3.UP, heading_rad) * Vector3(0.0, 0.0, 1.0)
 		var g_pos := Vector3(pos.x, ground_y + 0.025, pos.z)
-		_spawn_smoke(g_pos + rgt * track_half, 1.3 if is_airliner else 0.7)
-		_spawn_smoke(g_pos - rgt * track_half, 1.3 if is_airliner else 0.7)
+		_spawn_smoke(g_pos + rgt * track_half, 1.3 if is_airliner else 0.7, aft_dir)
+		_spawn_smoke(g_pos - rgt * track_half, 1.3 if is_airliner else 0.7, aft_dir)
 		_spawn_skid(g_pos + rgt * track_half, heading_rad, is_airliner)
 		_spawn_skid(g_pos - rgt * track_half, heading_rad, is_airliner)
 
@@ -411,23 +415,36 @@ func _rebuild_trail_mesh(im: ImmediateMesh, pts: Array[Vector3], cam_pos: Vector
 	im.surface_end()
 
 
-func _spawn_smoke(at: Vector3, scale_mul: float) -> void:
+func _spawn_smoke(at: Vector3, scale_mul: float, aft_dir := Vector3(0.0, 0.0, 1.0)) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
-	p.explosiveness = 0.92
-	p.amount = 14
-	p.lifetime = 1.65
-	p.mesh = smoke_mesh
+	p.explosiveness = 0.72
+	p.amount = 18
+	p.lifetime = 1.85
+	p.mesh = smoke_puff_mesh if smoke_puff_mesh != null else smoke_mesh
 	p.material_override = smoke_mat
-	p.direction = Vector3(0.0, 0.35, 0.0)
-	p.spread = 85.0
-	p.initial_velocity_min = 1.8 * scale_mul
-	p.initial_velocity_max = 4.6 * scale_mul
-	p.gravity = Vector3(0.0, 0.8, 0.0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.85 * scale_mul, 0.18, 0.85 * scale_mul)
+	p.direction = (aft_dir * 0.82 + Vector3(0.0, 0.24, 0.0)).normalized()
+	p.spread = 48.0
+	p.initial_velocity_min = 1.6 * scale_mul
+	p.initial_velocity_max = 5.4 * scale_mul
+	p.damping_min = 1.8
+	p.damping_max = 3.2
+	p.gravity = Vector3(0.0, 0.42, 0.0)
 	p.scale_amount_min = 0.65 * scale_mul
-	p.scale_amount_max = 2.4 * scale_mul
+	p.scale_amount_max = 1.35 * scale_mul
+	var sc_curve := Curve.new()
+	sc_curve.add_point(Vector2(0.0, 0.45))
+	sc_curve.add_point(Vector2(0.28, 1.0))
+	sc_curve.add_point(Vector2(1.0, 1.65))
+	p.scale_amount_curve = sc_curve
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.15, 0.55, 1.0])
+	ramp.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 0.92), Color(0.95, 0.96, 0.98, 0.74), Color(0.89, 0.91, 0.94, 0.30), Color(0.85, 0.87, 0.91, 0.0)])
+	p.color_ramp = ramp
 	add_child(p)
-	p.global_position = at
+	p.global_position = at + Vector3(0.0, 0.75 * scale_mul, 0.0)
 	p.emitting = true
 	get_tree().create_timer(2.2).timeout.connect(func():
 		if is_instance_valid(p):
