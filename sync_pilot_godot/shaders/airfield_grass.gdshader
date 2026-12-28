@@ -4,12 +4,17 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // World-space airfield terrain shader — eliminates "golf course" stripe repetition:
 // layered meadow grass + dry straw patches + dusty bare dirt + damp hollows + micro grain.
 
+#include "res://shaders/cloud_shadow.gdshaderinc"
+
 uniform vec3 grass_lush : source_color = vec3(0.18, 0.27, 0.10);
 uniform vec3 grass_olive : source_color = vec3(0.25, 0.29, 0.13);
 uniform vec3 grass_dry : source_color = vec3(0.39, 0.35, 0.19);
 uniform vec3 dirt_bare : source_color = vec3(0.31, 0.26, 0.18);
 uniform float macro_scale = 0.0085;
 uniform float detail_scale = 0.65;
+uniform float cloud_shadow_strength = 0.34;
+uniform float cloud_coverage = 0.42;
+uniform vec2 cloud_sun_xz = vec2(-0.65, -0.50);
 
 varying vec3 v_world_pos;
 
@@ -63,9 +68,10 @@ void fragment() {
 	float mow = sin(wp.x * 0.095 + n_broad * 3.5) * 0.045;
 	col *= (0.86 + n_micro * 0.24 + (n_blade - 0.5) * 0.12 + mow);
 
-	// Gentle damp darkening in low patches
+	// Gentle damp darkening in low patches + drifting cloud deck shadows
 	float damp = (1.0 - smoothstep(0.12, 0.32, n_broad)) * (1.0 - n_dirt);
 	col *= (1.0 - damp * 0.22);
+	col *= cloud_shadow_factor(wp, cloud_sun_xz, v_world_pos.y, cloud_shadow_strength, cloud_coverage);
 
 	ALBEDO = col;
 	ROUGHNESS = clamp(0.84 + n_dirt * 0.10 + (n_micro - 0.5) * 0.14 - damp * 0.12, 0.68, 0.98);

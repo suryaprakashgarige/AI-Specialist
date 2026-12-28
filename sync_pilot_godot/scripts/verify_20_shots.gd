@@ -13,7 +13,7 @@ func _process(_delta: float) -> void:
 		_camera.make_current()
 
 
-func run_manifest(manifest_path: String, out_dir: String, warmup_frames := 60, timed_frames := 300) -> void:
+func run_manifest(manifest_path: String, out_dir: String, warmup_frames := 60, timed_frames := 600) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1001
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))

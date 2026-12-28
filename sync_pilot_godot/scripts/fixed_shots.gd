@@ -22,7 +22,7 @@ func _ready() -> void:
 	var manifest := ""
 	var out := "shots"
 	var warmup := 60
-	var timed := 300
+	var timed := 600
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			file = arg.trim_prefix("--shots=")
