@@ -4,9 +4,9 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // World-space micro-aggregate weathered asphalt shader:
 // fine mineral stone speckle + longitudinal rubber wear + roughness breakup + subtle cracks.
 
-uniform vec3 base_color : source_color = vec3(0.155, 0.158, 0.165);
-uniform vec3 stone_light : source_color = vec3(0.32, 0.32, 0.31);
-uniform vec3 tire_dark : source_color = vec3(0.065, 0.066, 0.070);
+uniform vec3 base_color : source_color = vec3(0.130, 0.137, 0.150);
+uniform vec3 stone_light : source_color = vec3(0.31, 0.33, 0.36);
+uniform vec3 tire_dark : source_color = vec3(0.055, 0.058, 0.066);
 uniform float grain_scale = 18.0;
 uniform float wear_strength : hint_range(0.0, 1.0) = 0.55;
 
@@ -47,7 +47,7 @@ void fragment() {
 	float streaks = vnoise(vec2(wp.x * 0.014, wp.y * 0.34));
 
 	float speck = smoothstep(0.68, 0.90, n_fine) * fine_fade;
-	float dark_pit = smoothstep(0.28, 0.08, n_fine) * fine_fade;
+	float dark_pit = (1.0 - smoothstep(0.08, 0.28, n_fine)) * fine_fade;
 
 	vec3 col = base_color * (0.80 + macro * 0.38);
 	col = mix(col, stone_light, speck * 0.44 + smoothstep(0.55, 0.85, g2) * 0.10 * mid_fade);
@@ -60,7 +60,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + bump_view);
 
 	ALBEDO = col;
-	ROUGHNESS = clamp(0.84 + (g2 - 0.5) * 0.14 - speck * 0.16 + smoothstep(0.5, 0.85, streaks) * 0.06, 0.62, 0.96);
-	SPECULAR = 0.28;
+	ROUGHNESS = clamp(0.76 + (g2 - 0.5) * 0.16 - speck * 0.18 + smoothstep(0.5, 0.85, streaks) * 0.08, 0.56, 0.94);
+	SPECULAR = 0.42;
 	METALLIC = 0.0;
 }

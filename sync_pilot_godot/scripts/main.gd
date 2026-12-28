@@ -12,7 +12,7 @@ const AIRPORTS := {
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -410.0, "groundY": 0.105, "z": 210.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
 			"runway27": {"label": "Runway 27", "x": 410.0, "groundY": 0.105, "z": 210.0, "altOffset": 0.0, "headingDeg": 270.0, "speedMps": 0.0, "airborne": false},
-			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 28.0, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
+			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 32.0, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
 			"approach": {"label": "Final Approach (09)", "x": -1570.0, "groundY": 0.105, "z": 210.0, "altOffset": 65.0, "headingDeg": 90.0, "speedMps": 36.01, "airborne": true},
 		},
 	},
@@ -25,8 +25,21 @@ const AIRPORTS := {
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -1430.0, "groundY": 0.105, "z": 240.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
 			"runway27": {"label": "Runway 27", "x": 1430.0, "groundY": 0.105, "z": 240.0, "altOffset": 0.0, "headingDeg": 270.0, "speedMps": 0.0, "airborne": false},
-			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 28.0, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
+			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 32.0, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
 			"approach": {"label": "Final Approach (09)", "x": -2460.0, "groundY": 0.105, "z": 240.0, "altOffset": 65.0, "headingDeg": 90.0, "speedMps": 72.02, "airborne": true},
+		},
+	},
+	"challenge_strip_v1": {
+		"name": "Challenge Strip v1 (1600 m Coastal)",
+		"path": "res://assets/Challenge_Strip_v1.glb",
+		"tdz_x": -650.0,
+		"rwy_len_m": 1600.0,
+		"rwy_z": 0.0,
+		"spawns": {
+			"runway09": {"label": "Runway 09", "x": -715.0, "groundY": 0.105, "z": 0.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
+			"runway27": {"label": "Runway 27", "x": 715.0, "groundY": 0.105, "z": 0.0, "altOffset": 0.0, "headingDeg": 270.0, "speedMps": 0.0, "airborne": false},
+			"gate3": {"label": "Apron Stand 1", "x": -45.0, "groundY": 0.08, "z": -85.0, "altOffset": 0.0, "headingDeg": 180.0, "speedMps": 0.0, "airborne": false},
+			"approach": {"label": "Final Approach (09)", "x": -1900.0, "groundY": 0.105, "z": 0.0, "altOffset": 65.0, "headingDeg": 90.0, "speedMps": 36.01, "airborne": true},
 		},
 	},
 }
@@ -135,7 +148,7 @@ const FAULTS := [
 const ATC_POS := Vector3(255.0, 43.0, -35.0)
 const FLAP_STEPS := [0.0, 15.0, 30.0, 40.0]
 const SPAWN_KEYS := ["runway09", "runway27", "gate3", "approach"]
-const AIRPORT_KEYS := ["modern_airport_v2", "intl_hub_v1"]
+const AIRPORT_KEYS := ["modern_airport_v2", "intl_hub_v1", "challenge_strip_v1"]
 const CAM_KEYS := ["chase", "cockpit", "orbit", "atc"]
 const WEATHER_KEYS := ["calm", "crosswind15", "gusty", "windshear"]
 
@@ -220,7 +233,10 @@ var sync_ctrl_from_jsbsim := false
 var custom_weather: Dictionary = {}
 
 var world_enhancer: WorldEnhancer = null
+var world_collider: WorldCollider = WorldCollider.new()
 var flight_fx: FlightFX = null
+var crash_shake_t := 0.0
+var last_crash_t := -1.0
 var active_airport: Node3D = null
 var active_model: Node3D = null
 var rig_nodes: Dictionary = {}
@@ -638,6 +654,8 @@ func _select_airport(id: String) -> void:
 	active_airport = _load_glb_into(AIRPORTS[id]["path"], airport_root)
 	if world_enhancer != null and active_airport != null:
 		world_enhancer.enhance_airport(active_airport, id)
+	if world_collider != null:
+		world_collider.load_airport(id)
 	if flight_fx != null:
 		flight_fx.clear_skids()
 
@@ -723,6 +741,8 @@ func _reset_aircraft(reload_model := false, send_weather_now := true) -> void:
 	state["activeFault"] = "none"
 	state["lastLanding"] = null
 	scorecard_modal.visible = false
+	crash_shake_t = 0.0
+	last_crash_t = -1.0
 	sim_audio.reset_callouts()
 	if flight_fx != null:
 		flight_fx.reset_fx()
@@ -992,25 +1012,27 @@ func _configure_environment() -> void:
 	sky_res.sky_material = sky_sh
 	env.sky = sky_res
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.85
+	env.tonemap_exposure = 0.94
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.85
+	env.ambient_light_sky_contribution = 0.92
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ssao_enabled = true
-	env.ssao_radius = 1.0
-	env.ssao_intensity = 2.2
+	env.ssao_radius = 1.15
+	env.ssao_intensity = 1.35
 	env.ssil_enabled = false
 	env.glow_enabled = true
-	env.glow_intensity = 0.22
-	env.glow_hdr_threshold = 1.35
+	env.glow_intensity = 0.18
+	env.glow_hdr_threshold = 1.45
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.06
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.14
 	sun_light.light_angular_distance = 0.55
 	sun_light.shadow_bias = 0.025
 	sun_light.shadow_normal_bias = 1.6
+	sun_light.shadow_blur = 1.35
+	sun_light.shadow_opacity = 0.84
 	sun_light.directional_shadow_max_distance = 750.0
 	sun_light.directional_shadow_split_1 = 0.04
 	sun_light.directional_shadow_split_2 = 0.14
@@ -1024,24 +1046,24 @@ func _apply_lighting(idx: int) -> void:
 	var sky_mat := env.sky.sky_material as ShaderMaterial
 	if idx == 0:
 		lighting_btn.text = "Daylight"
-		sun_light.light_color = Color(1.0, 0.90, 0.72)
-		sun_light.light_energy = 2.35
-		sun_light.rotation_degrees = Vector3(-26, 52, 0)
-		env.tonemap_exposure = 0.85
-		env.fog_light_color = Color(0.62, 0.74, 0.88)
-		env.fog_density = 0.00024
-		env.fog_sky_affect = 0.14
-		env.ambient_light_energy = 0.74
+		sun_light.light_color = Color(1.0, 0.94, 0.83)
+		sun_light.light_energy = 1.95
+		sun_light.rotation_degrees = Vector3(-32, 52, 0)
+		env.tonemap_exposure = 0.94
+		env.fog_light_color = Color(0.64, 0.76, 0.90)
+		env.fog_density = 0.00014
+		env.fog_sky_affect = 0.12
+		env.ambient_light_energy = 1.12
 		if sky_mat:
-			sky_mat.set_shader_parameter("sky_top_color", Color(0.10, 0.29, 0.68))
-			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.56, 0.73, 0.91))
-			sky_mat.set_shader_parameter("ground_color", Color(0.16, 0.18, 0.14))
-			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.91, 0.74))
-			sky_mat.set_shader_parameter("cloud_lit_color", Color(0.96, 0.97, 1.0))
-			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.50, 0.59, 0.72))
-			sky_mat.set_shader_parameter("cloud_coverage", 0.48)
+			sky_mat.set_shader_parameter("sky_top_color", Color(0.11, 0.31, 0.70))
+			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.58, 0.75, 0.92))
+			sky_mat.set_shader_parameter("ground_color", Color(0.24, 0.26, 0.23))
+			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.93, 0.80))
+			sky_mat.set_shader_parameter("cloud_lit_color", Color(0.97, 0.98, 1.0))
+			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.56, 0.65, 0.78))
+			sky_mat.set_shader_parameter("cloud_coverage", 0.44)
 			sky_mat.set_shader_parameter("star_strength", 0.0)
-			sky_mat.set_shader_parameter("sky_energy", 0.82)
+			sky_mat.set_shader_parameter("sky_energy", 1.02)
 	elif idx == 1:
 		lighting_btn.text = "Golden Hour"
 		sun_light.light_color = Color(1.0, 0.64, 0.36)
@@ -1314,6 +1336,9 @@ func _step_local_or_controls(dt: float) -> void:
 		return
 
 	# Offline fallback when JSBSim server is not running
+	if str(state.get("activeFault", "none")) == "crash_press_R":
+		return
+	var prev_pos := Vector3(float(state["x"]), float(state["y"]), float(state["z"]))
 	var drag: float = pow(float(state["speedMps"]) / float(spec["max_mps"]), 2.0) * float(spec["accel"]) * 0.92
 	var avg_brk := 0.5 * (float(cmd["leftBrake"]) + float(cmd["rightBrake"]))
 	var brake_decel := 10.0 * avg_brk if state["onGround"] else 0.0
@@ -1350,6 +1375,46 @@ func _step_local_or_controls(dt: float) -> void:
 			state["pitchRad"] = 0.0
 			state["rollRad"] = 0.0
 			state["rollDeg"] = 0.0
+	if world_collider != null and world_collider.loaded:
+		var curr_pos := Vector3(float(state["x"]), float(state["y"]), float(state["z"]))
+		var gy_here := float(state.get("groundY", 0.105))
+		var gres := world_collider.check_ground_contact(aircraft_id, curr_pos, float(state["pitchRad"]), float(state["headingRad"]), float(state["rollRad"]), gy_here, float(state["gear01"]))
+		var min_y_allowed := float(gres["min_y"])
+		state["y"] = maxf(float(state["y"]), min_y_allowed)
+		curr_pos.y = float(state["y"])
+		var hit := world_collider.check_motion(aircraft_id, prev_pos, curr_pos, float(state["pitchRad"]), float(state["headingRad"]), float(state["rollRad"]), float(state["gear01"]))
+		if hit.is_empty() and not (gres["hit"] as Dictionary).is_empty():
+			hit = gres["hit"]
+		if not hit.is_empty():
+			var sp_safe: Vector3 = hit["safe_pos"]
+			sp_safe.y = maxf(sp_safe.y, min_y_allowed)
+			var impact_kt := float(state["speedMps"]) * 1.94384
+			state["x"] = sp_safe.x
+			state["y"] = sp_safe.y
+			state["z"] = sp_safe.z
+			state["speedMps"] = 0.0
+			state["groundSpeedMps"] = 0.0
+			state["verticalSpeedFpm"] = 0.0
+			state["propRpm"] = 0.0
+			state["throttle01"] = 0.0
+			state["onGround"] = true
+			state["activeFault"] = "crash_press_R"
+			state["lastLanding"] = {
+				"rating": "CRASH",
+				"crashCause": str(hit["category"]),
+				"hitObstacle": str(hit["obstacle_name"]),
+				"hitPart": str(hit["part"]),
+				"impactSpeedKts": snappedf(impact_kt, 0.1),
+				"impactPoint": hit["impact_point"],
+				"touchdownFpm": 0.0,
+				"centerlineErrM": snappedf(sp_safe.z - float(AIRPORTS[airport_id]["rwy_z"]), 0.1),
+				"tdzDistM": snappedf(sp_safe.x - float(AIRPORTS[airport_id]["tdz_x"]), 0.1),
+				"tailstrike": true,
+				"hardLanding": true,
+				"t": Time.get_ticks_msec() * 0.001,
+			}
+			crash_shake_t = 0.85
+			return
 	state["aglM"] = maxf(0.0, float(state["y"]) - floor_y)
 	state["groundSpeedMps"] = state["speedMps"] if state["onGround"] else 0.0
 	state["propRpm"] = lerpf(float(state["propRpm"]), float(spec["idle_rpm"]) + float(cmd["throttle01"]) * (float(spec["max_rpm"]) - float(spec["idle_rpm"])), minf(1.0, dt * 3.0))
@@ -1382,6 +1447,9 @@ func _apply_transform_and_rig(dt: float) -> void:
 	var target_quat := Quaternion.from_euler(Vector3(float(state["pitchRad"]), float(state["headingRad"]), float(state["rollRad"])))
 	if not target_pos.is_finite() or not target_quat.is_finite():
 		return
+	if world_collider != null:
+		var gr := world_collider.check_ground_contact(aircraft_id, target_pos, float(state["pitchRad"]), float(state["headingRad"]), float(state["rollRad"]), float(state.get("groundY", 0.105)), float(state["gear01"]))
+		target_pos.y = maxf(target_pos.y, float(gr["min_y"]))
 
 	if snap_next_frame:
 		render_pos = target_pos
@@ -1525,6 +1593,10 @@ func _update_camera(dt: float) -> void:
 		else:
 			cam.global_position = cam.global_position.lerp(desired, 1.0 - exp(-10.0 * dt))
 		_safe_look_at(aircraft_root.global_position + Vector3(0, 1.2, 0), Vector3.UP)
+	if crash_shake_t > 0.0:
+		crash_shake_t = maxf(0.0, crash_shake_t - dt)
+		var amp := crash_shake_t * 0.45
+		cam.global_position += Vector3(sin(Time.get_ticks_msec() * 0.071) * amp, cos(Time.get_ticks_msec() * 0.089) * amp, sin(Time.get_ticks_msec() * 0.053) * amp)
 
 
 func _update_hud_and_audio(dt: float) -> void:
@@ -1649,17 +1721,29 @@ func _update_hud_and_audio(dt: float) -> void:
 	threat_pills["ASST"].visible = (am == "ASSIST")
 	threat_pills["RECOV"].visible = (am == "AUTO_RECOVER" and autopilot_mode_idx != 3)
 
-	# Post-flight Landing Scorecard modal (shown after touchdown on ground)
-	if on_ground and last_lnd is Dictionary and not last_lnd.is_empty():
+	# Post-flight Landing / Crash Scorecard modal (shown after touchdown or obstacle impact)
+	if (on_ground or is_crash) and last_lnd is Dictionary and not last_lnd.is_empty():
 		var rating := str(last_lnd.get("rating", "UNKNOWN"))
 		var rcol := Color(0.32, 0.92, 0.56) if rating in ["BUTTER", "SMOOTH"] else (Color(1.0, 0.78, 0.25) if rating == "FIRM" else Color(1.0, 0.30, 0.26))
-		score_title.text = "LANDING: %s" % rating
-		score_title.add_theme_color_override("font_color", rcol)
-		score_metrics.text = "VS: %d fpm   •   CL: %+.1f m   •   TDZ: %+.0f m" % [
-			roundi(float(last_lnd.get("touchdownFpm", 0.0))),
-			float(last_lnd.get("centerlineErrM", 0.0)),
-			float(last_lnd.get("tdzDistM", 0.0)),
-		]
+		if rating == "CRASH" and last_lnd.has("hitObstacle"):
+			var lt := float(last_lnd.get("t", -1.0))
+			if lt != last_crash_t:
+				last_crash_t = lt
+				crash_shake_t = 0.85
+			score_title.text = "IMPACT: %s" % str(last_lnd.get("hitObstacle", "OBSTACLE")).to_upper()
+			score_title.add_theme_color_override("font_color", rcol)
+			score_metrics.text = "Part: %s   •   Speed: %d kt   •   Press R to Reset" % [
+				str(last_lnd.get("hitPart", "FUSELAGE")),
+				roundi(float(last_lnd.get("impactSpeedKts", 0.0))),
+			]
+		else:
+			score_title.text = "LANDING: %s" % rating
+			score_title.add_theme_color_override("font_color", rcol)
+			score_metrics.text = "VS: %d fpm   •   CL: %+.1f m   •   TDZ: %+.0f m" % [
+				roundi(float(last_lnd.get("touchdownFpm", 0.0))),
+				float(last_lnd.get("centerlineErrM", 0.0)),
+				float(last_lnd.get("tdzDistM", 0.0)),
+			]
 		scorecard_modal.visible = true
 	else:
 		scorecard_modal.visible = false

@@ -1,0 +1,31 @@
+{
+  "total_tris": 33442,
+  "mesh_nodes": 35,
+  "materials": 10,
+  "blender_bbox_min": [
+    -6000.0,
+    -1380.0,
+    0.0
+  ],
+  "blender_bbox_max": [
+    6000.0,
+    1180.0,
+    31.95
+  ],
+  "airport_pad_violations": 0,
+  "alsf_zone_violations": 0,
+  "icao_funnel_verts_checked": 14852,
+  "icao_funnel_violations": 0,
+  "worst_margin_m": 9.62,
+  "worst_margin_vertex_blender": [
+    2043.0,
+    -440.0,
+    0.04
+  ],
+  "glb_bytes": 3646132,
+  "glb_mb": 3.477,
+  "draco_enabled": false,
+  "bump_node_count": 0,
+  "transmission_glass_count": 0,
+  "colliders_gt_12m_count": 51
+}

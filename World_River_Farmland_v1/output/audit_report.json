@@ -1,0 +1,26 @@
+{
+  "total_tris": 11854,
+  "mesh_nodes": 9,
+  "materials": 6,
+  "farmland_parcels_count": 51,
+  "irrigation_ponds_count": 3,
+  "blender_bbox_min": [
+    -11500.0,
+    -4167.13,
+    0.0
+  ],
+  "blender_bbox_max": [
+    11500.0,
+    3283.25,
+    48.9
+  ],
+  "airport_pad_violations": 0,
+  "river_max_y_within_abs_x_2000": -1235.81,
+  "river_y_lt_minus900_violations": 0,
+  "bridge_icao_funnel_violations": 0,
+  "west_bridge_min_dist_from_rwy_m": 1554.68,
+  "glb_bytes": 2598832,
+  "glb_mb": 2.478,
+  "draco_enabled": false,
+  "bump_node_count": 0
+}

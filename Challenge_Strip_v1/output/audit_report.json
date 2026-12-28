@@ -1,0 +1,29 @@
+{
+  "total_tris": 20859,
+  "mesh_nodes": 11,
+  "materials": 10,
+  "runway_z_top_m": 0.105,
+  "runway_z_max_error_m": 0.0,
+  "ocean_z_m": -48.0,
+  "ocean_z_max_error_m": 0.0,
+  "rwy09_west_funnel_violations": 0,
+  "rwy09_west_worst_margin_m": 0.323,
+  "rwy27_east_funnel_violations": 0,
+  "rwy27_east_worst_margin_m": 1.5,
+  "blender_bbox_min": [
+    -12000.0,
+    -12000.0,
+    -56.0
+  ],
+  "blender_bbox_max": [
+    12000.0,
+    12000.0,
+    278.0
+  ],
+  "glb_bytes": 5877748,
+  "glb_mb": 5.605,
+  "draco_enabled": false,
+  "bump_node_count": 0,
+  "transmission_glass_count": 0,
+  "colliders_count": 18
+}

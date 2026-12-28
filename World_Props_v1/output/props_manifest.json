@@ -1,0 +1,307 @@
+{
+  "kit_name": "World_Props_v1",
+  "target_engine": "Godot 4.8 Forward+ (MultiMeshInstance3D)",
+  "blender_version": "5.3.1",
+  "seed": 20260408,
+  "prop_count": 16,
+  "mesh_object_count": 17,
+  "total_triangles": 13084,
+  "material_count": 8,
+  "materials": [
+    "Lights_Apt_Win",
+    "Lights_Aviation_Red",
+    "Lights_Highway_LEDs",
+    "Lights_House_Win",
+    "Lights_Vehicle_Head",
+    "Mat_Atlas_Matte",
+    "Mat_Atlas_Metal",
+    "Mat_Glass_Dark"
+  ],
+  "glb_file": "World_Props_v1.glb",
+  "glb_draco_compression": false,
+  "glb_size_mb": 1.6216,
+  "props": [
+    {
+      "name": "Prop_Streetlight_Dual",
+      "footprint_m": [
+        6.46,
+        0.72,
+        10.055
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; arms span X",
+      "triangles": 404,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Lights_Highway_LEDs"
+      ]
+    },
+    {
+      "name": "Prop_Power_Pylon",
+      "footprint_m": [
+        11.68,
+        6.45,
+        28.055
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; cross-arms span X",
+      "triangles": 1560,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal"
+      ]
+    },
+    {
+      "name": "Prop_Wind_Turbine_Tower",
+      "footprint_m": [
+        7.2,
+        9.5,
+        83.35
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Tower mast center at (0,0,0), Z=0.0; hub at (0,-3.55,80.0)",
+      "triangles": 436,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Lights_Aviation_Red"
+      ]
+    },
+    {
+      "name": "Prop_Wind_Turbine_Rotor",
+      "footprint_m": [
+        36.543,
+        3.0,
+        31.711
+      ],
+      "bbox_min_z": -10.69136,
+      "pivot": "Hub-centered at local (0,0,0); mounted at (0,-3.55,80.0) on Tower; spins around Blender Y / Godot Z axis",
+      "triangles": 432,
+      "materials": [
+        "Mat_Atlas_Metal"
+      ],
+      "parent": "Prop_Wind_Turbine_Tower",
+      "local_mount_offset_blender": [
+        0.0,
+        -3.55,
+        80.0
+      ],
+      "local_mount_offset_godot_yup": [
+        0.0,
+        80.0,
+        3.55
+      ],
+      "godot_spin_axis": "Z"
+    },
+    {
+      "name": "Prop_Cell_Tower",
+      "footprint_m": [
+        4.6,
+        4.6,
+        32.0
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0",
+      "triangles": 784,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Lights_Aviation_Red"
+      ]
+    },
+    {
+      "name": "Prop_Water_Tower",
+      "footprint_m": [
+        9.35,
+        9.3,
+        22.0
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0",
+      "triangles": 1384,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Lights_Aviation_Red"
+      ]
+    },
+    {
+      "name": "Prop_Grain_Silo_Pair",
+      "footprint_m": [
+        15.155,
+        7.0,
+        16.34
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; silos aligned along X",
+      "triangles": 964,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal"
+      ]
+    },
+    {
+      "name": "Prop_Solar_Array_Row",
+      "footprint_m": [
+        11.99,
+        3.999,
+        2.776
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; faces -Y in Blender (+Z in glTF/Godot Y-up)",
+      "triangles": 528,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal"
+      ]
+    },
+    {
+      "name": "Prop_Container_Stack",
+      "footprint_m": [
+        12.434,
+        5.345,
+        5.222
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; 2x2 ISO 40-ft stack",
+      "triangles": 816,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal"
+      ]
+    },
+    {
+      "name": "Prop_Billboard_Gantry",
+      "footprint_m": [
+        14.0,
+        2.91,
+        9.25
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; sign faces -Y in Blender (+Z in glTF/Godot Y-up)",
+      "triangles": 776,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Lights_Highway_LEDs"
+      ]
+    },
+    {
+      "name": "Prop_Warehouse_Unit_A",
+      "footprint_m": [
+        45.0,
+        26.54,
+        10.0
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; docks face -Y (Godot -Z)",
+      "triangles": 744,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Mat_Glass_Dark",
+        "Lights_Highway_LEDs"
+      ]
+    },
+    {
+      "name": "Prop_Warehouse_Unit_B",
+      "footprint_m": [
+        66.1,
+        35.438,
+        12.0
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; bays face -Y (Godot -Z)",
+      "triangles": 744,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Mat_Glass_Dark",
+        "Lights_Highway_LEDs"
+      ]
+    },
+    {
+      "name": "Prop_Suburban_House_A",
+      "footprint_m": [
+        11.9,
+        10.916,
+        6.5
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; porch faces -Y in Blender (+Z in glTF/Godot Y-up)",
+      "triangles": 380,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Lights_House_Win"
+      ]
+    },
+    {
+      "name": "Prop_Suburban_House_B",
+      "footprint_m": [
+        13.85,
+        10.85,
+        7.5
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; garage faces -Y in Blender (+Z in glTF/Godot Y-up)",
+      "triangles": 340,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Lights_House_Win"
+      ]
+    },
+    {
+      "name": "Prop_Apartment_Midrise",
+      "footprint_m": [
+        32.24,
+        21.98,
+        22.0
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; lobby faces -Y in Blender (+Z in glTF/Godot Y-up)",
+      "triangles": 1152,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Mat_Glass_Dark",
+        "Lights_Apt_Win"
+      ]
+    },
+    {
+      "name": "Prop_Highway_Car",
+      "footprint_m": [
+        2.16,
+        4.72,
+        1.443
+      ],
+      "bbox_min_z": -0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; nose faces -Y in Blender (+Z in glTF/Godot Y-up; rotate 180 deg Y for -Z forward)",
+      "triangles": 492,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Mat_Glass_Dark",
+        "Lights_Vehicle_Head"
+      ]
+    },
+    {
+      "name": "Prop_Freight_Truck",
+      "footprint_m": [
+        2.9,
+        14.08,
+        4.0
+      ],
+      "bbox_min_z": 0.0,
+      "pivot": "Bottom-center at (0,0,0), Z=0.0; tractor faces -Y in Blender (+Z in glTF/Godot Y-up; rotate 180 deg Y for -Z forward)",
+      "triangles": 1148,
+      "materials": [
+        "Mat_Atlas_Matte",
+        "Mat_Atlas_Metal",
+        "Mat_Glass_Dark",
+        "Lights_Vehicle_Head"
+      ]
+    }
+  ]
+}

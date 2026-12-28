@@ -1,0 +1,341 @@
+extends Node3D
+class_name WorldPropsScatter
+
+# Loads World_Props_v1.glb (16 low-draw-call props + hub-pivoted wind turbine rotor)
+# and scatters curated, ICAO-safe MultiMeshInstance3D clusters outside airport pads
+# and clear of the Prompt 2-4 North skyline / E-W approach / South river zones.
+
+const PROPS_GLB_PATH := "res://assets/World_Props_v1.glb"
+const TURBINE_ROTOR_OFFSET := Vector3(0.0, 80.0, 3.55) # Matches GLB translation
+const TURBINE_RPM := 14.0
+
+var mesh_library: Dictionary = {}
+var light_materials: Dictionary = {}
+var _base_energy: Dictionary = {}
+var _rotor_mm: MultiMesh = null
+var _turbine_bases: Array[Transform3D] = []
+var _turbine_phases: Array[float] = []
+var _elapsed := 0.0
+var _lighting_idx := 0
+
+
+func build(is_hub: bool) -> void:
+	if mesh_library.is_empty():
+		_load_glb()
+	if mesh_library.is_empty():
+		return
+
+	_turbine_bases.clear()
+	_turbine_phases.clear()
+	_rotor_mm = null
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261228
+
+	# Godot coords: X = East, Y = Up, Z = -Y_Blender
+	# Intl_Hub_v1: runway Z = +240, pad X in [-1750, 1750], Z in [-450, 450]
+	# North highway: X = 0, Z in [-5200, -410]; cross-highway Z = -920
+	var north_start := -450.0 if is_hub else -340.0
+	var north_end := -4200.0 if is_hub else -1800.0
+	var cross_z := -920.0 if is_hub else -620.0
+
+	# 1. Dual-arm highway streetlights along X=0 North median & cross-highway
+	var lamps: Array[Transform3D] = []
+	var z := north_start
+	while z >= north_end:
+		if absf(z - cross_z) > (150.0 if is_hub else 45.0):
+			lamps.append(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.03, z)))
+		z -= 65.0
+	var cross_span := 2800.0 if is_hub else 1200.0
+	var x := -cross_span
+	while x <= cross_span:
+		if absf(x) > 55.0:
+			lamps.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.03, cross_z)))
+		x += 80.0
+	_emit_mm("Prop_Streetlight_Dual", lamps, 2200.0)
+
+	# 2. Highway billboard gantries spanning North highway (X=0)
+	var gantries: Array[Transform3D] = []
+	var gzs: Array = [-640.0, -1420.0, -2350.0] if is_hub else [-480.0, -1080.0]
+	for gz: float in gzs:
+		gantries.append(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.03, gz)))
+	_emit_mm("Prop_Billboard_Gantry", gantries, 2600.0)
+
+	# 3. Parked/spaced traffic silhouettes on North highway (two carriageways)
+	var cars: Array[Transform3D] = []
+	var trucks: Array[Transform3D] = []
+	var tz := north_start - 30.0
+	while tz >= north_end:
+		if absf(tz - cross_z) > (150.0 if is_hub else 55.0):
+			for side: float in [-1.0, 1.0]:
+				if rng.randf() < 0.62:
+					var lane_x: float = side * rng.randf_range(4.2, 8.2)
+					# Blender -Y front -> Godot +Z; north (-Z) uses yaw=PI, south (+Z) yaw=0
+					var yaw: float = PI if side > 0.0 else 0.0
+					var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(lane_x, 0.03, tz + rng.randf_range(-16.0, 16.0)))
+					if rng.randf() < 0.24:
+						trucks.append(xf)
+					else:
+						cars.append(xf)
+		tz -= 110.0
+	_emit_mm("Prop_Highway_Car", cars, 1600.0)
+	_emit_mm("Prop_Freight_Truck", trucks, 2200.0)
+
+	# 4. High-voltage power pylon corridor on South ridge (clears runway, solar farm, East industrial, stadium & river)
+	var pylons: Array[Transform3D] = []
+	var py_z := 1110.0 if is_hub else 580.0
+	var py_span := 3600.0 if is_hub else 1600.0
+	var px := -py_span
+	while px <= py_span:
+		if absf(px) > 1900.0 or not is_hub:
+			var jitter_z := py_z + sin(px * 0.0012) * 28.0
+			var near_stadium := is_hub and Vector2(px + 3800.0, jitter_z - 1150.0).length() < 210.0
+			if not near_stadium and _is_outside_funnel(px, jitter_z, is_hub, 28.0):
+				pylons.append(Transform3D(Basis.IDENTITY, Vector3(px, 0.0, jitter_z)))
+		px += 300.0
+	_emit_mm("Prop_Power_Pylon", pylons, 5000.0)
+
+	# 5. Wind turbines on outer NW / NE flanks (spinning rotors updated in _process)
+	var turb_spots: Array = [
+		Vector3(-3400.0, 0.0, -2100.0),
+		Vector3(-3150.0, 0.0, -2420.0),
+		Vector3(-2880.0, 0.0, -2710.0),
+		Vector3(-3650.0, 0.0, -2680.0),
+		Vector3(3100.0, 0.0, -2150.0),
+		Vector3(3380.0, 0.0, -2460.0),
+		Vector3(3660.0, 0.0, -2780.0),
+		Vector3(2850.0, 0.0, -2520.0),
+	] if is_hub else [
+		Vector3(-1450.0, 0.0, -1100.0),
+		Vector3(-1220.0, 0.0, -1320.0),
+		Vector3(1280.0, 0.0, -1140.0),
+		Vector3(1540.0, 0.0, -1360.0),
+	]
+	for i in turb_spots.size():
+		var tp: Vector3 = turb_spots[i]
+		if not _is_outside_funnel(tp.x, tp.z, is_hub, 105.0):
+			continue
+		var yaw := -PI * 0.35 + rng.randf_range(-0.18, 0.18)
+		_turbine_bases.append(Transform3D(Basis(Vector3.UP, yaw), tp))
+		_turbine_phases.append(rng.randf_range(0.0, TAU))
+	if not _turbine_bases.is_empty():
+		_emit_mm("Prop_Wind_Turbine_Tower", _turbine_bases, 12000.0)
+		var rotor_xfs: Array[Transform3D] = []
+		for i in _turbine_bases.size():
+			var b := _turbine_bases[i]
+			var hub := b * TURBINE_ROTOR_OFFSET
+			rotor_xfs.append(Transform3D(b.basis * Basis(Vector3.BACK, _turbine_phases[i]), hub))
+		var rotor_mmi := _emit_mm("Prop_Wind_Turbine_Rotor", rotor_xfs, 12000.0)
+		if rotor_mmi != null:
+			_rotor_mm = rotor_mmi.multimesh
+
+	# 6. Cell & water towers (aviation red beacon landmarks outside funnel)
+	var cells: Array[Transform3D] = []
+	var waters: Array[Transform3D] = []
+	var cell_pts: Array = [
+		Vector3(-1880.0, 0.0, -760.0),
+		Vector3(1880.0, 0.0, -780.0),
+		Vector3(2420.0, 0.0, 1180.0),
+	] if is_hub else [
+		Vector3(-820.0, 0.0, -480.0),
+		Vector3(840.0, 0.0, -510.0),
+	]
+	for cp: Vector3 in cell_pts:
+		if _is_outside_funnel(cp.x, cp.z, is_hub, 32.0):
+			cells.append(Transform3D(Basis.IDENTITY, cp))
+	var water_pts: Array = [
+		Vector3(-1960.0, 0.0, -1080.0),
+		Vector3(2150.0, 0.0, -1120.0),
+	] if is_hub else [
+		Vector3(-920.0, 0.0, -760.0),
+	]
+	for wp: Vector3 in water_pts:
+		if _is_outside_funnel(wp.x, wp.z, is_hub, 22.0):
+			waters.append(Transform3D(Basis.IDENTITY, wp))
+	_emit_mm("Prop_Cell_Tower", cells, 6000.0)
+	_emit_mm("Prop_Water_Tower", waters, 6000.0)
+
+	# 7. Rural silos & solar strip accents (outer SE / SW flanks)
+	var silos: Array[Transform3D] = []
+	var solars: Array[Transform3D] = []
+	var silo_pts: Array = [
+		Vector3(-2350.0, 0.0, 1020.0),
+		Vector3(2520.0, 0.0, 1040.0),
+	] if is_hub else [
+		Vector3(-980.0, 0.0, 620.0),
+	]
+	for sp: Vector3 in silo_pts:
+		if _is_outside_funnel(sp.x, sp.z, is_hub, 17.0):
+			silos.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)), sp))
+	if not is_hub:
+		var solar_origin := Vector3(-860.0, 0.0, 480.0)
+		for row in 4:
+			for col in 6:
+				var p := solar_origin + Vector3(float(col) * 14.5, 0.0, float(row) * 7.5)
+				if _is_outside_funnel(p.x, p.z, is_hub, 3.0):
+					solars.append(Transform3D(Basis.IDENTITY, p))
+		_emit_mm("Prop_Solar_Array_Row", solars, 3500.0)
+	_emit_mm("Prop_Grain_Silo_Pair", silos, 5000.0)
+
+	# 8. Hub urban-fabric MultiMesh infill around Tech Park & Downtown (avoids colliders, highway, metro)
+	if is_hub:
+		_build_city_infill(rng)
+
+	set_lighting_mode(_lighting_idx)
+
+
+func _build_city_infill(rng: RandomNumberGenerator) -> void:
+	var cols: Array = []
+	var cpath := "res://assets/world_colliders/city_north_colliders.json"
+	if FileAccess.file_exists(cpath):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(cpath))
+		if parsed is Array:
+			cols = parsed
+
+	var apts: Array[Transform3D] = []
+	var wares: Array[Transform3D] = []
+	# Grid across Tech Park (Z -1120..-2020) and Downtown (Z -2460..-3960)
+	var bands: Array = [[-2020.0, -1120.0, 1400.0, true], [-3960.0, -2460.0, 1320.0, false]]
+	for band: Array in bands:
+		var z0: float = float(band[0])
+		var z1: float = float(band[1])
+		var half_x: float = float(band[2])
+		var is_tech: bool = bool(band[3])
+		var z := z0
+		while z <= z1:
+			var x := -half_x
+			while x <= half_x:
+				if absf(x) < 75.0 or absf(x - 160.0) < 55.0:
+					x += 95.0
+					continue
+				if rng.randf() > (0.62 if is_tech else 0.72):
+					x += 95.0
+					continue
+				var gx := x + rng.randf_range(-16.0, 16.0)
+				var gz := z + rng.randf_range(-16.0, 16.0)
+				if _hits_city_collider(gx, gz, 38.0, cols):
+					x += 95.0
+					continue
+				var yaw: float = 0.0 if rng.randf() < 0.5 else PI * 0.5
+				var sx := rng.randf_range(0.9, 1.45)
+				var sy := rng.randf_range(0.85, 1.65) if is_tech else rng.randf_range(1.15, 2.75)
+				var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sx)), Vector3(gx, 0.0, gz))
+				if is_tech and rng.randf() < 0.42:
+					wares.append(xf)
+				else:
+					apts.append(xf)
+				x += 95.0
+			z += 95.0
+	_emit_mm("Prop_Apartment_Midrise", apts, 11000.0)
+	_emit_mm("Prop_Warehouse_Unit_A", wares, 9000.0)
+
+
+func _hits_city_collider(gx: float, gz: float, pad: float, cols: Array) -> bool:
+	for row: Variant in cols:
+		if row is Array and row.size() >= 5:
+			var x0 := float(row[1]) - pad
+			var z0 := float(row[2]) - pad
+			var x1 := float(row[3]) + pad
+			var z1 := float(row[4]) + pad
+			if gx >= x0 and gx <= x1 and gz >= z0 and gz <= z1:
+				return true
+	return false
+
+
+func _load_glb() -> void:
+	if not ResourceLoader.exists(PROPS_GLB_PATH):
+		push_warning("WorldPropsScatter: missing %s" % PROPS_GLB_PATH)
+		return
+	var packed := load(PROPS_GLB_PATH) as PackedScene
+	if packed == null:
+		return
+	var root := packed.instantiate()
+	_walk_extract(root)
+	root.queue_free()
+
+
+func _walk_extract(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh is ArrayMesh:
+		var m := node.mesh.duplicate() as ArrayMesh
+		for surf_idx in m.get_surface_count():
+			var mat := m.surface_get_material(surf_idx)
+			if mat is BaseMaterial3D and mat.resource_name.begins_with("Lights_"):
+				var key := String(mat.resource_name)
+				if not light_materials.has(key):
+					var dup := mat.duplicate() as BaseMaterial3D
+					dup.emission_enabled = true
+					light_materials[key] = dup
+					_base_energy[key] = maxf(dup.emission_energy_multiplier, 0.5)
+				m.surface_set_material(surf_idx, light_materials[key])
+		mesh_library[String(node.name)] = m
+	for child in node.get_children():
+		_walk_extract(child)
+
+
+func _emit_mm(prop_name: String, xfs: Array[Transform3D], vis_end: float) -> MultiMeshInstance3D:
+	if xfs.is_empty() or not mesh_library.has(prop_name):
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh_library[prop_name]
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "MM_" + prop_name
+	mmi.multimesh = mm
+	mmi.visibility_range_end = vis_end
+	mmi.visibility_range_end_margin = vis_end * 0.12
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if vis_end <= 3000.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	return mmi
+
+
+func _is_outside_funnel(gx: float, gz: float, is_hub: bool, h_m: float) -> bool:
+	var rwy_half_x := 1500.0 if is_hub else 480.0
+	var rwy_z := 240.0 if is_hub else 210.0
+	var pad_half_x := 1750.0 if is_hub else 650.0
+	var pad_half_z := 450.0 if is_hub else 320.0
+	if absf(gx) < pad_half_x and absf(gz) < pad_half_z:
+		return false
+	if absf(gx) > rwy_half_x:
+		var dx := absf(gx) - rwy_half_x
+		if absf(gz - rwy_z) < 150.0 + 0.15 * dx:
+			var max_h := maxf(0.0, 0.02 * (dx - 60.0))
+			if h_m > max_h:
+				return false
+	return true
+
+
+func set_lighting_mode(idx: int) -> void:
+	_lighting_idx = idx
+	_apply_emissive()
+
+
+func _apply_emissive() -> void:
+	var night_factor := 0.0 if _lighting_idx == 0 else (0.55 if _lighting_idx == 1 else 1.0)
+	var beacon_pulse := 1.0 if fmod(_elapsed, 2.0) < 0.8 else 0.08
+	var regimes := {
+		"Lights_Highway_LEDs": clampf((night_factor - 0.25) * 2.2, 0.0, 1.8),
+		"Lights_Aviation_Red": maxf(0.45, night_factor * 1.4) * beacon_pulse,
+		"Lights_House_Win": clampf((night_factor - 0.30) * 1.8, 0.0, 1.2),
+		"Lights_Apt_Win": clampf((night_factor - 0.25) * 1.8, 0.0, 1.2),
+		"Lights_Vehicle_Head": clampf((night_factor - 0.15) * 1.7, 0.2, 1.4),
+	}
+	for mat_name in regimes:
+		if light_materials.has(mat_name):
+			var mat := light_materials[mat_name] as BaseMaterial3D
+			mat.emission_energy_multiplier = float(_base_energy.get(mat_name, 1.0)) * float(regimes[mat_name])
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if _rotor_mm != null:
+		var omega := (TURBINE_RPM * TAU) / 60.0
+		for i in _turbine_bases.size():
+			var b := _turbine_bases[i]
+			var hub := b * TURBINE_ROTOR_OFFSET
+			var ang := _turbine_phases[i] + _elapsed * omega
+			_rotor_mm.set_instance_transform(i, Transform3D(b.basis * Basis(Vector3.BACK, ang), hub))
+	if light_materials.has("Lights_Aviation_Red"):
+		_apply_emissive()

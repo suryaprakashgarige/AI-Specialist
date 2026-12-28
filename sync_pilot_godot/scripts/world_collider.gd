@@ -1,0 +1,401 @@
+extends RefCounted
+class_name WorldCollider
+
+# Authoritative offline 3D obstacle, forest, terrain & mountain collision engine
+# mirroring sim_core/world_collision.py and consuming the exact GLB + Godot forest
+# collider packs in res://assets/world_colliders/.
+
+const CELL_SIZE := 40.0
+
+const HIT_SPHERES := {
+	"da40": [
+		[0.0, 0.05, -2.50, 0.48, "NOSE", false],
+		[0.0, 0.25, -0.45, 0.65, "FUSELAGE", false],
+		[0.0, 0.12, 2.30, 0.42, "TAILBOOM", false],
+		[0.0, 0.85, 5.05, 0.32, "TAIL", false],
+		[-2.8, 0.05, 0.10, 0.38, "WING_L", false],
+		[-5.75, 0.18, 0.25, 0.28, "WING_L", false],
+		[2.8, 0.05, 0.10, 0.38, "WING_R", false],
+		[5.75, 0.18, 0.25, 0.28, "WING_R", false],
+		[0.0, -0.82, -1.65, 0.20, "GEAR", true],
+		[-1.25, -0.82, 0.25, 0.22, "GEAR", true],
+		[1.25, -0.82, 0.25, 0.22, "GEAR", true],
+	],
+	"a320": [
+		[0.0, -0.45, -17.3, 1.55, "NOSE", false],
+		[0.0, -0.35, -11.5, 1.95, "FUSELAGE", false],
+		[0.0, -0.35, -3.5, 2.00, "FUSELAGE", false],
+		[0.0, -0.25, 5.5, 1.95, "FUSELAGE", false],
+		[0.0, 0.40, 14.5, 1.35, "FUSELAGE", false],
+		[0.0, 7.20, 17.6, 0.70, "TAIL", false],
+		[0.0, 3.80, 17.2, 0.65, "TAIL", false],
+		[-5.80, -1.65, -4.6, 1.05, "ENGINE_L", false],
+		[5.80, -1.65, -4.6, 1.05, "ENGINE_R", false],
+		[-6.2, -0.60, -2.0, 0.75, "WING_L", false],
+		[-11.8, -0.10, 1.5, 0.60, "WING_L", false],
+		[-17.4, 0.55, 4.9, 0.45, "WING_L", false],
+		[6.2, -0.60, -2.0, 0.75, "WING_R", false],
+		[11.8, -0.10, 1.5, 0.60, "WING_R", false],
+		[17.4, 0.55, 4.9, 0.45, "WING_R", false],
+		[0.0, -3.65, -12.6, 0.40, "GEAR", true],
+		[-3.8, -3.65, -0.9, 0.45, "GEAR", true],
+		[3.8, -3.65, -0.9, 0.45, "GEAR", true],
+	],
+	"f16": [
+		[0.0, 1.56, -7.20, 0.34, "NOSE", false],
+		[0.0, 1.50, -4.70, 0.55, "FUSELAGE", false],
+		[0.0, 2.38, -3.20, 0.42, "CANOPY", false],
+		[0.0, 1.55, 0.00, 0.78, "FUSELAGE", false],
+		[0.0, 1.58, 4.20, 0.68, "FUSELAGE", false],
+		[0.0, 1.58, 7.15, 0.48, "TAIL", false],
+		[0.0, 4.80, 5.70, 0.32, "TAIL", false],
+		[-2.55, 1.58, 0.90, 0.36, "WING_L", false],
+		[-4.68, 1.60, 2.65, 0.28, "WING_L", false],
+		[2.55, 1.58, 0.90, 0.36, "WING_R", false],
+		[4.68, 1.60, 2.65, 0.28, "WING_R", false],
+		[0.0, 0.28, -1.72, 0.22, "GEAR", true],
+		[-1.18, 0.36, 2.28, 0.30, "GEAR", true],
+		[1.18, 0.36, 2.28, 0.30, "GEAR", true],
+	],
+}
+
+const MTN_LAYERS := {
+	true: [
+		{"r_in": 4400.0, "r_out": 6400.0, "h": 240.0, "freq": 0.00075, "seed": 1.3},
+		{"r_in": 6200.0, "r_out": 9400.0, "h": 420.0, "freq": 0.00050, "seed": 5.7},
+		{"r_in": 9200.0, "r_out": 13500.0, "h": 620.0, "freq": 0.00038, "seed": 11.2},
+	],
+	false: [
+		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "seed": 2.1},
+		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "seed": 7.4},
+		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "seed": 13.8},
+	],
+}
+
+var airport_id := ""
+var is_hub := false
+var pad_half_x := 585.0
+var pad_z_min := -295.0
+var pad_z_max := 295.0
+var palette: Array = []
+var boxes: Array = []
+var box_grid: Dictionary = {}
+var trees: Array = []
+var tree_grid: Dictionary = {}
+var terrain: Dictionary = {}
+var loaded := false
+
+
+func load_airport(aid: String) -> void:
+	airport_id = aid
+	is_hub = (aid == "intl_hub_v1")
+	palette.clear()
+	boxes.clear()
+	box_grid.clear()
+	trees.clear()
+	tree_grid.clear()
+	terrain.clear()
+	loaded = false
+
+	var base_path := "res://assets/world_colliders/%s.json" % aid
+	if not FileAccess.file_exists(base_path):
+		push_warning("WorldCollider missing %s" % base_path)
+		return
+	var f := FileAccess.open(base_path, FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (data is Dictionary):
+		return
+
+	var pad: Dictionary = data.get("pad", {})
+	pad_half_x = float(pad.get("halfX", 1685.0 if is_hub else 585.0))
+	pad_z_min = float(pad.get("zMin", -395.0 if is_hub else -295.0))
+	pad_z_max = float(pad.get("zMax", 395.0 if is_hub else 295.0))
+	palette = data.get("palette", [])
+	boxes = data.get("boxes", [])
+	terrain = data.get("terrain", {})
+
+	for i in boxes.size():
+		var b: Array = boxes[i]
+		var cx0 := floori(float(b[0]) / CELL_SIZE)
+		var cx1 := floori(float(b[3]) / CELL_SIZE)
+		var cz0 := floori(float(b[2]) / CELL_SIZE)
+		var cz1 := floori(float(b[5]) / CELL_SIZE)
+		for cx in range(cx0, cx1 + 1):
+			for cz in range(cz0, cz1 + 1):
+				var key := Vector2i(cx, cz)
+				if not box_grid.has(key):
+					box_grid[key] = []
+				box_grid[key].append(i)
+
+	var tpath := "res://assets/world_colliders/%s_trees.json" % aid
+	if FileAccess.file_exists(tpath):
+		var tf := FileAccess.open(tpath, FileAccess.READ)
+		var tdata = JSON.parse_string(tf.get_as_text())
+		tf.close()
+		if tdata is Dictionary:
+			trees = tdata.get("trees", [])
+			for i in trees.size():
+				var tr: Array = trees[i]
+				var tx := float(tr[0])
+				var tz := float(tr[1])
+				var rc := float(tr[3])
+				var cx0 := floori((tx - rc) / CELL_SIZE)
+				var cx1 := floori((tx + rc) / CELL_SIZE)
+				var cz0 := floori((tz - rc) / CELL_SIZE)
+				var cz1 := floori((tz + rc) / CELL_SIZE)
+				for cx in range(cx0, cx1 + 1):
+					for cz in range(cz0, cz1 + 1):
+						var key := Vector2i(cx, cz)
+						if not tree_grid.has(key):
+							tree_grid[key] = []
+						tree_grid[key].append(i)
+	loaded = true
+
+
+func _h2(x: float, z: float) -> float:
+	var s := sin(x * 127.1 + z * 311.7) * 43758.5453123
+	return s - floorf(s)
+
+
+func _vnoise(x: float, z: float) -> float:
+	var ix := floorf(x)
+	var iz := floorf(z)
+	var fx := x - ix
+	var fz := z - iz
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fz = fz * fz * (3.0 - 2.0 * fz)
+	var a := _h2(ix, iz)
+	var b := _h2(ix + 1.0, iz)
+	var c := _h2(ix, iz + 1.0)
+	var d := _h2(ix + 1.0, iz + 1.0)
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz)
+
+
+func _ridged_fbm(x: float, z: float) -> float:
+	var total := 0.0
+	var amp := 0.55
+	var freq := 1.0
+	for _i in 4:
+		var n := _vnoise(x * freq, z * freq)
+		var ridge := 1.0 - absf(n * 2.0 - 1.0)
+		total += ridge * ridge * amp
+		freq *= 2.12
+		amp *= 0.48
+	return total
+
+
+func _is_on_flat_pad(x: float, z: float) -> bool:
+	return absf(x) <= pad_half_x and z >= pad_z_min and z <= pad_z_max
+
+
+func _sample_skirt_y(x: float, z: float) -> float:
+	if terrain.is_empty():
+		return 0.0
+	var xmin := float(terrain["xMin"])
+	var xmax := float(terrain["xMax"])
+	var zmin := float(terrain["zMin"])
+	var zmax := float(terrain["zMax"])
+	if x < xmin or x > xmax or z < zmin or z > zmax:
+		return 0.0
+	var n := int(terrain["n"])
+	var u := (x - xmin) / maxf(xmax - xmin, 1.0) * float(n - 1)
+	var v := (z - zmin) / maxf(zmax - zmin, 1.0) * float(n - 1)
+	var ix := mini(n - 2, maxi(0, int(u)))
+	var iz := mini(n - 2, maxi(0, int(v)))
+	var fu := u - float(ix)
+	var fv := v - float(iz)
+	var hs: Array = terrain["heights"]
+	var h0 := lerpf(float(hs[iz * n + ix]), float(hs[iz * n + ix + 1]), fu)
+	var h1 := lerpf(float(hs[(iz + 1) * n + ix]), float(hs[(iz + 1) * n + ix + 1]), fu)
+	return lerpf(h0, h1, fv)
+
+
+func _sample_mountain_y(x: float, z: float) -> float:
+	var r := sqrt(x * x + z * z)
+	var layers: Array = MTN_LAYERS[is_hub]
+	if r < float(layers[0]["r_in"]) or r > float(layers[-1]["r_out"]):
+		return 0.0
+	var ang := atan2(z, x)
+	var valley := 0.38 + 0.62 * pow(absf(sin(ang)), 0.75)
+	var best := 0.0
+	for L in layers:
+		var r_in := float(L["r_in"])
+		var r_out := float(L["r_out"])
+		if r >= r_in and r <= r_out:
+			var u := (r - r_in) / (r_out - r_in)
+			var bell := sin(u * PI)
+			var n := _ridged_fbm(x * float(L["freq"]) + float(L["seed"]), z * float(L["freq"]) - float(L["seed"]))
+			var h := (float(L["h"]) * (0.28 + 0.92 * n) * bell * valley) - 6.0
+			if h > best:
+				best = h
+	return best
+
+
+func check_ground_contact(ac_id: String, pos: Vector3, pitch_rad: float, heading_rad: float, roll_rad: float, ground_y: float, gear01: float) -> Dictionary:
+	var key_ac := "a320" if ac_id == "a320neo" else ac_id
+	var raw_spheres: Array = HIT_SPHERES.get(key_ac, HIT_SPHERES["da40"])
+	var gear_down := gear01 > 0.35
+	var basis := Basis.from_euler(Vector3(pitch_rad, heading_rad, roll_rad))
+	var min_y_rel := 0.0
+	var strike_part := ""
+	var strike_pt := Vector3.ZERO
+	var strike_pen := -1e9
+	for sp in raw_spheres:
+		var gear_only := bool(sp[5])
+		var woff := basis * Vector3(float(sp[0]), float(sp[1]), float(sp[2]))
+		var sr := float(sp[3])
+		var bottom_rel := woff.y - sr
+		if (not gear_only) or gear_down:
+			if bottom_rel < min_y_rel:
+				min_y_rel = bottom_rel
+		if not gear_only:
+			var pen := ground_y - (pos.y + bottom_rel)
+			if pen >= -0.02 and pen > strike_pen:
+				strike_pen = pen
+				strike_part = str(sp[4])
+				strike_pt = Vector3(pos.x + woff.x, ground_y, pos.z + woff.z)
+	var min_allowed_y := ground_y - min_y_rel
+	if (not gear_down) and strike_part == "" and pos.y <= min_allowed_y + 0.08:
+		strike_part = "BELLY"
+		strike_pt = Vector3(pos.x, ground_y, pos.z)
+	if strike_part != "":
+		return {
+			"min_y": min_allowed_y,
+			"hit": {
+				"category": "GROUND_IMPACT",
+				"obstacle_name": "Runway / Ground",
+				"part": strike_part,
+				"impact_point": [strike_pt.x, strike_pt.y, strike_pt.z],
+				"safe_pos": Vector3(pos.x, maxf(pos.y, min_allowed_y), pos.z),
+			},
+		}
+	return {"min_y": min_allowed_y, "hit": {}}
+
+
+func check_motion(ac_id: String, p_prev: Vector3, p_curr: Vector3, pitch_rad: float, heading_rad: float, roll_rad: float, gear01: float) -> Dictionary:
+	if not loaded:
+		return {}
+	var key_ac := "a320" if ac_id == "a320neo" else ac_id
+	var raw_spheres: Array = HIT_SPHERES.get(key_ac, HIT_SPHERES["da40"])
+	var gear_down := gear01 > 0.35
+	var basis := Basis.from_euler(Vector3(pitch_rad, heading_rad, roll_rad))
+	var offsets: Array[Vector3] = []
+	var radii: Array[float] = []
+	var parts: Array[String] = []
+	var max_reach := 0.0
+	for sp in raw_spheres:
+		if bool(sp[5]) and not gear_down:
+			continue
+		var woff := basis * Vector3(float(sp[0]), float(sp[1]), float(sp[2]))
+		var sr := float(sp[3])
+		offsets.append(woff)
+		radii.append(sr)
+		parts.append(str(sp[4]))
+		max_reach = maxf(max_reach, sqrt(woff.x * woff.x + woff.z * woff.z) + sr)
+
+	var dist := p_prev.distance_to(p_curr)
+	var n_steps := maxi(1, mini(40, ceili(dist / 0.65)))
+	var min_x := minf(p_prev.x, p_curr.x) - max_reach
+	var max_x := maxf(p_prev.x, p_curr.x) + max_reach
+	var min_z := minf(p_prev.z, p_curr.z) - max_reach
+	var max_z := maxf(p_prev.z, p_curr.z) + max_reach
+	var cx0 := floori(min_x / CELL_SIZE)
+	var cx1 := floori(max_x / CELL_SIZE)
+	var cz0 := floori(min_z / CELL_SIZE)
+	var cz1 := floori(max_z / CELL_SIZE)
+
+	var cand_boxes := {}
+	var cand_trees := {}
+	for cx in range(cx0, cx1 + 1):
+		for cz in range(cz0, cz1 + 1):
+			var ckey := Vector2i(cx, cz)
+			if box_grid.has(ckey):
+				for bi in box_grid[ckey]:
+					cand_boxes[bi] = true
+			if tree_grid.has(ckey):
+				for ti in tree_grid[ckey]:
+					cand_trees[ti] = true
+
+	var prev_safe := p_prev
+	for si in range(1, n_steps + 1):
+		var t := float(si) / float(n_steps)
+		var p := p_prev.lerp(p_curr, t)
+
+		for bi in cand_boxes.keys():
+			var b: Array = boxes[bi]
+			var bx0 := float(b[0]); var by0 := float(b[1]); var bz0 := float(b[2])
+			var bx1 := float(b[3]); var by1 := float(b[4]); var bz1 := float(b[5])
+			for k in offsets.size():
+				var s := p + offsets[k]
+				var sr := radii[k]
+				if s.y + sr < by0 or s.y - sr > by1:
+					continue
+				var cx := clampf(s.x, bx0, bx1)
+				var cy := clampf(s.y, by0, by1)
+				var cz := clampf(s.z, bz0, bz1)
+				var dx := s.x - cx; var dy := s.y - cy; var dz := s.z - cz
+				if dx * dx + dy * dy + dz * dz <= sr * sr:
+					var pe: Array = palette[int(b[6])]
+					return {
+						"category": str(pe[0]).to_upper(),
+						"obstacle_name": str(pe[1]),
+						"part": parts[k],
+						"impact_point": [s.x, s.y, s.z],
+						"safe_pos": prev_safe,
+					}
+
+		for ti in cand_trees.keys():
+			var tr: Array = trees[ti]
+			var tx := float(tr[0]); var tz := float(tr[1])
+			var rt := float(tr[2]); var rc := float(tr[3])
+			var th := float(tr[4]); var kind := int(tr[5])
+			for k in offsets.size():
+				var s := p + offsets[k]
+				var sr := radii[k]
+				if s.y - sr > th or s.y + sr < 0.0:
+					continue
+				var dx := s.x - tx; var dz := s.z - tz
+				var dxz := sqrt(dx * dx + dz * dz)
+				if dxz > rc + sr:
+					continue
+				var trunk_h := th * (0.85 if kind == 1 else 0.48)
+				var hit_tree := false
+				if s.y <= trunk_h + sr and dxz <= rt + sr:
+					hit_tree = true
+				elif kind == 1 and s.y >= 0.16 * th:
+					var frac := clampf((s.y - 0.16 * th) / maxf(0.84 * th, 0.5), 0.0, 1.0)
+					if dxz <= rc * (1.0 - 0.88 * frac) + sr:
+						hit_tree = true
+				elif kind == 0:
+					var nx := dxz / maxf(rc + sr, 0.1)
+					var ny := (s.y - 0.62 * th) / maxf(0.40 * th + sr, 0.1)
+					if nx * nx + ny * ny <= 1.0:
+						hit_tree = true
+				if hit_tree:
+					return {
+						"category": "TREE",
+						"obstacle_name": "Pine Tree" if kind == 1 else "Broadleaf Tree",
+						"part": parts[k],
+						"impact_point": [s.x, s.y, s.z],
+						"safe_pos": prev_safe,
+					}
+
+		for k in offsets.size():
+			var s := p + offsets[k]
+			if _is_on_flat_pad(s.x, s.z):
+				continue
+			var sy := _sample_skirt_y(s.x, s.z)
+			var my := _sample_mountain_y(s.x, s.z)
+			var ty := maxf(sy, my)
+			if ty > 1.2 and s.y - radii[k] * 0.5 < ty:
+				var is_mtn := my > sy and my > 1.5
+				return {
+					"category": "MOUNTAIN" if is_mtn else "TERRAIN",
+					"obstacle_name": "Mountain Terrain" if is_mtn else "Rising Terrain",
+					"part": parts[k],
+					"impact_point": [s.x, ty, s.z],
+					"safe_pos": prev_safe,
+				}
+		prev_safe = p
+	return {}

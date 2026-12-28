@@ -1,0 +1,12 @@
+{
+  "vehicle_count": 8,
+  "total_tris": 25952,
+  "total_nodes": 54,
+  "materials": 8,
+  "max_abs_min_z_m": 0.0,
+  "glb_bytes": 3422496,
+  "glb_mb": 3.264,
+  "draco_enabled": false,
+  "bump_node_count": 0,
+  "transmission_glass_count": 0
+}

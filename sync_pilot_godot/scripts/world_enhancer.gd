@@ -19,10 +19,15 @@ var sh_grass: Shader
 var sh_asphalt: Shader
 var sh_paint: Shader
 var sh_foliage: Shader
+var sh_water: Shader
+var sh_ocean: Shader
+var sh_coast_terrain: Shader
 
 var tex_broadleaf: Texture2D
 var tex_pine: Texture2D
 var tex_tuft: Texture2D
+var tex_water_nrm: Texture2D
+var tex_ocean_nrm: Texture2D
 
 const GLB_LIGHT_PREFIXES := [
 	"Lights_Runway_",
@@ -36,8 +41,19 @@ const GLB_LIGHT_PREFIXES := [
 	"ATC_Cab_Interior_Light",
 ]
 
+const WorldPropsScatterScript := preload("res://scripts/world_props_scatter.gd")
+const WorldGSEFleetScript := preload("res://scripts/world_gse_fleet.gd")
+
 var enhancer_root: Node3D = null
+var props_scatter = null
+var gse_fleet = null
+var tree_colliders: Array = []
 var light_mats: Array[StandardMaterial3D] = []
+var city_window_mats: Array[StandardMaterial3D] = []
+var city_led_mats: Array[StandardMaterial3D] = []
+var city_beacon_mats: Array[StandardMaterial3D] = []
+var water_mats: Array[ShaderMaterial] = []
+var _river_samples: Array[Vector3] = [] # (x, z_godot, half_width + bank)
 var papi_mats: Array[StandardMaterial3D] = []
 var active_tdz_x := -380.0
 var active_papi_x := -335.64
@@ -50,17 +66,29 @@ func _ready() -> void:
 	sh_asphalt = load("res://shaders/runway_asphalt.gdshader")
 	sh_paint = load("res://shaders/weathered_paint.gdshader")
 	sh_foliage = load("res://shaders/foliage_card.gdshader")
+	sh_water = load("res://shaders/river_water.gdshader")
+	sh_ocean = load("res://shaders/ocean_coastal.gdshader")
+	sh_coast_terrain = load("res://shaders/coastal_terrain.gdshader")
 
 	tex_broadleaf = load("res://assets/foliage/broadleaf_cluster.png")
 	tex_pine = load("res://assets/foliage/pine_bough.png")
 	tex_tuft = load("res://assets/foliage/grass_tuft.png")
+	tex_water_nrm = load("res://assets/foliage/tex_water_ripple_normal.png")
+	tex_ocean_nrm = load("res://assets/foliage/tex_ocean_wave_normal.png")
 
 
 func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
 	if enhancer_root != null:
 		enhancer_root.queue_free()
 		enhancer_root = null
+	props_scatter = null
+	gse_fleet = null
 	light_mats.clear()
+	city_window_mats.clear()
+	city_led_mats.clear()
+	city_beacon_mats.clear()
+	water_mats.clear()
+	_river_samples.clear()
 	papi_mats.clear()
 	if airport_node == null:
 		return
@@ -69,9 +97,20 @@ func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
 	enhancer_root.name = "WorldEnhancerRoot"
 	add_child(enhancer_root)
 
+	if airport_id == "challenge_strip_v1":
+		active_tdz_x = -650.0
+		active_papi_x = -650.0
+		active_rwy_z = 0.0
+		_apply_challenge_strip_fixups(airport_node)
+		set_lighting_mode(current_lighting_idx)
+		return
+
 	_hide_cone_trees_and_upgrade_materials(airport_node)
 
 	var is_hub := airport_id == "intl_hub_v1"
+	if is_hub:
+		_load_river_samples()
+		_flatten_hub_skirt_basin(airport_node)
 	active_tdz_x = -1220.0 if is_hub else -380.0
 	active_papi_x = -1355.66 if is_hub else -335.64
 	active_rwy_z = 240.0 if is_hub else 210.0
@@ -79,7 +118,237 @@ func enhance_airport(airport_node: Node3D, airport_id: String) -> void:
 	_build_forest(is_hub)
 	_build_edge_grass_tufts(is_hub)
 	_build_runway_lights_and_papi(is_hub)
+	if is_hub:
+		_load_city_north()
+		_load_approaches_ew()
+		_load_river_farmland()
+	props_scatter = WorldPropsScatterScript.new()
+	props_scatter.name = "WorldPropsScatter"
+	enhancer_root.add_child(props_scatter)
+	props_scatter.build(is_hub)
+	gse_fleet = WorldGSEFleetScript.new()
+	gse_fleet.name = "WorldGSEFleet"
+	enhancer_root.add_child(gse_fleet)
+	gse_fleet.build()
 	set_lighting_mode(current_lighting_idx)
+
+
+func _load_city_north() -> void:
+	const CITY_PATH := "res://assets/World_City_North_v1.glb"
+	if not ResourceLoader.exists(CITY_PATH):
+		return
+	var packed := load(CITY_PATH) as PackedScene
+	if packed == null:
+		return
+	var inst := packed.instantiate()
+	inst.name = "World_City_North_v1"
+	enhancer_root.add_child(inst)
+	_apply_city_north_fixups(inst)
+
+
+func _load_approaches_ew() -> void:
+	const APP_PATH := "res://assets/World_Approaches_EW_v1.glb"
+	if not ResourceLoader.exists(APP_PATH):
+		return
+	var packed := load(APP_PATH) as PackedScene
+	if packed == null:
+		return
+	var inst := packed.instantiate()
+	inst.name = "World_Approaches_EW_v1"
+	enhancer_root.add_child(inst)
+	_apply_city_north_fixups(inst)
+
+
+func _apply_challenge_strip_fixups(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var n := String(mi.name)
+		if n == "Water_Ocean_Coastal" and sh_ocean != null:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var om := ShaderMaterial.new()
+			om.shader = sh_ocean
+			om.set_shader_parameter("wave_normal_map", tex_ocean_nrm)
+			mi.material_override = om
+			water_mats.append(om)
+		elif n == "Terrain_Cliff_Valley" and sh_coast_terrain != null:
+			var ctm := ShaderMaterial.new()
+			ctm.shader = sh_coast_terrain
+			mi.material_override = ctm
+		elif n == "Runway_09_27_Surface":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif n == "Airfield_Glass_Curtain" and mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				var gm := mi.mesh.surface_get_material(s)
+				if gm is BaseMaterial3D:
+					var gdup := gm.duplicate() as BaseMaterial3D
+					gdup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+					mi.set_surface_override_material(s, gdup)
+		elif n.begins_with("Lights_") and mi.mesh != null:
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			for s in mi.mesh.get_surface_count():
+				var lm := mi.mesh.surface_get_material(s)
+				if lm is BaseMaterial3D:
+					var ldup := lm.duplicate() as StandardMaterial3D
+					ldup.emission_enabled = true
+					mi.set_surface_override_material(s, ldup)
+					if n == "Lights_Beacon_White":
+						city_beacon_mats.append(ldup)
+					else:
+						light_mats.append(ldup)
+	for child in node.get_children():
+		_apply_challenge_strip_fixups(child)
+
+
+func _flatten_hub_skirt_basin(node: Node) -> void:
+	if node is MeshInstance3D and String(node.name).contains("Surroundings_Terrain_Skirt"):
+		var mi := node as MeshInstance3D
+		if mi.mesh is ArrayMesh:
+			var src := mi.mesh.duplicate() as ArrayMesh
+			var mdt := MeshDataTool.new()
+			if mdt.create_from_surface(src, 0) == OK:
+				var xform := mi.global_transform
+				var inv := xform.affine_inverse()
+				for i in mdt.get_vertex_count():
+					var wp := xform * mdt.get_vertex(i)
+					# Smooth basin covering City North, E/W Approaches, Farmland & full 23 km River Valley
+					var dx_b := maxf(0.0, absf(wp.x) - 6300.0)
+					var dz_b := 0.0
+					if wp.z < -4750.0:
+						dz_b = -4750.0 - wp.z
+					elif wp.z > 4350.0:
+						dz_b = wp.z - 4350.0
+					var d_basin := maxf(dx_b, dz_b)
+					var d_river := maxf(0.0, maxf(absf(wp.x) - 11700.0, absf(wp.z - 1800.0) - 700.0))
+					var d := minf(d_basin, d_river)
+					if d < 1400.0:
+						var t := clampf(d / 1400.0, 0.0, 1.0)
+						var blend := t * t * (3.0 - 2.0 * t)
+						wp.y = lerpf(-0.04, wp.y, blend)
+						mdt.set_vertex(i, inv * wp)
+				# Recompute smooth normals for modified valley slopes
+				var out_mesh := ArrayMesh.new()
+				mdt.commit_to_surface(out_mesh)
+				var st := SurfaceTool.new()
+				st.create_from(out_mesh, 0)
+				st.generate_normals()
+				mi.mesh = st.commit()
+		return
+	for child in node.get_children():
+		_flatten_hub_skirt_basin(child)
+
+
+func _load_river_farmland() -> void:
+	const RIVER_PATH := "res://assets/World_River_Farmland_v1.glb"
+	if not ResourceLoader.exists(RIVER_PATH):
+		return
+	var packed := load(RIVER_PATH) as PackedScene
+	if packed == null:
+		return
+	var inst := packed.instantiate()
+	inst.name = "World_River_Farmland_v1"
+	enhancer_root.add_child(inst)
+	_apply_river_fixups(inst)
+
+
+func _apply_river_fixups(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var n := String(mi.name)
+		if n.begins_with("Water_") or n == "River_Banks" or n == "Farmland_Parcels":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if n == "Farmland_Parcels" and mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				var fmat := mi.mesh.surface_get_material(s)
+				if fmat is BaseMaterial3D:
+					var fdup := fmat.duplicate() as StandardMaterial3D
+					fdup.vertex_color_use_as_albedo = true
+					fdup.vertex_color_is_srgb = true
+					fdup.roughness = 0.90
+					mi.set_surface_override_material(s, fdup)
+		if n.begins_with("Water_") and sh_water != null:
+			var wm := ShaderMaterial.new()
+			wm.shader = sh_water
+			wm.set_shader_parameter("normal_map_a", tex_water_nrm)
+			if n.begins_with("Water_Pond_"):
+				wm.set_shader_parameter("uv_tile", 1.5)
+				wm.set_shader_parameter("flow_speed", 0.008)
+			mi.material_override = wm
+			water_mats.append(wm)
+		elif n == "Lights_Bridge_LEDs":
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			if mi.mesh != null:
+				for s in mi.mesh.get_surface_count():
+					var mat := mi.mesh.surface_get_material(s)
+					if mat is BaseMaterial3D:
+						var dup := mat.duplicate() as StandardMaterial3D
+						dup.emission_enabled = true
+						mi.set_surface_override_material(s, dup)
+						city_led_mats.append(dup)
+	for child in node.get_children():
+		_apply_river_fixups(child)
+
+
+func _load_river_samples() -> void:
+	const META_PATH := "res://assets/world_colliders/water_metadata.json"
+	if not FileAccess.file_exists(META_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(META_PATH))
+	if not (parsed is Dictionary):
+		return
+	var pts: Variant = parsed.get("river_spline_godot", [])
+	if pts is Array:
+		for i in pts.size():
+			var row: Variant = pts[i]
+			if row is Dictionary:
+				var px: float = float(row.get("x", 0.0))
+				var pz: float = float(row.get("z", 0.0))
+				var hw: float = float(row.get("width_m", 160.0)) * 0.5
+				if absf(px) < 4800.0:
+					_river_samples.append(Vector3(px, pz, hw + 45.0))
+
+
+func _apply_city_north_fixups(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var n := String(mi.name)
+		if n.ends_with("_asphalt") or n.ends_with("_plaza"):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				var mat := mi.mesh.surface_get_material(s)
+				if mat is BaseMaterial3D:
+					var mname := String(mat.resource_name)
+					if mname == "Mat_Tower_Facade_Glass" or mname == "Mat_Water_Glass":
+						var gdup := mat.duplicate() as BaseMaterial3D
+						gdup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+						mi.set_surface_override_material(s, gdup)
+					elif mname == "Lights_Tower_Windows" or mname == "Lights_Approach_Windows":
+						var wdup := mat.duplicate() as StandardMaterial3D
+						wdup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						wdup.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+						wdup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						wdup.emission_enabled = true
+						mi.set_surface_override_material(s, wdup)
+						city_window_mats.append(wdup)
+					elif mname == "Lights_Aviation_Red":
+						mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+						var rdup := mat.duplicate() as StandardMaterial3D
+						rdup.emission_enabled = true
+						mi.set_surface_override_material(s, rdup)
+						city_beacon_mats.append(rdup)
+					elif mname == "Lights_Interchange_LEDs" or mname == "Lights_Road_LEDs" or mname == "Lights_Stadium_Ring":
+						mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+						var ldup := mat.duplicate() as StandardMaterial3D
+						ldup.emission_enabled = true
+						mi.set_surface_override_material(s, ldup)
+						city_led_mats.append(ldup)
+					elif mname.begins_with("Lights_"):
+						var odup := mat.duplicate() as StandardMaterial3D
+						odup.emission_enabled = true
+						mi.set_surface_override_material(s, odup)
+						light_mats.append(odup)
+	for child in node.get_children():
+		_apply_city_north_fixups(child)
 
 
 func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
@@ -105,14 +374,14 @@ func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
 		elif nname.contains("Runway_09_27_Surface"):
 			var am := ShaderMaterial.new()
 			am.shader = sh_asphalt
-			am.set_shader_parameter("base_color", Color(0.145, 0.148, 0.155))
+			am.set_shader_parameter("base_color", Color(0.125, 0.132, 0.145))
 			am.set_shader_parameter("wear_strength", 0.62)
 			mi.material_override = am
 		elif nname.contains("Taxiway_Network_Asphalt") or nname.contains("Runway_Shoulders_BlastPads"):
 			var tm := ShaderMaterial.new()
 			tm.shader = sh_asphalt
-			tm.set_shader_parameter("base_color", Color(0.175, 0.178, 0.184))
-			tm.set_shader_parameter("wear_strength", 0.32)
+			tm.set_shader_parameter("base_color", Color(0.155, 0.162, 0.174))
+			tm.set_shader_parameter("wear_strength", 0.30)
 			mi.material_override = tm
 		elif nname.contains("Runway_ICAO_Markings_White"):
 			var pm := ShaderMaterial.new()
@@ -358,6 +627,33 @@ func _is_clear_zone(x: float, z: float, is_hub: bool) -> bool:
 		# Highway corridor straight north of terminal (Blender +Y -> Godot -Z)
 		if absf(x) < 45.0 and z < -280.0 and z > -5400.0:
 			return true
+		# World_City_North_v1 zones (interchange + metro, logistics/hotels, tech park, downtown skyline)
+		if absf(x) < 220.0 and z < -430.0 and z > -1080.0:
+			return true
+		if absf(x) < 1300.0 and z < -450.0 and z > -940.0:
+			return true
+		if absf(x) < 1500.0 and z < -1050.0 and z > -2120.0:
+			return true
+		if absf(x) < 1360.0 and z < -2400.0 and z > -4250.0:
+			return true
+		# World_Approaches_EW_v1 footprints (solar farm, stadium, dist hub, industrial, clarifiers, apartments, sports)
+		if x > -2850.0 and x < -2100.0 and z > 520.0 and z < 980.0:
+			return true
+		if Vector2(x + 3800.0, z - 1150.0).length() < 160.0:
+			return true
+		if x > -4250.0 and x < -3350.0 and z > -690.0 and z < -120.0:
+			return true
+		if x > 2100.0 and x < 3350.0 and z > 500.0 and z < 1080.0:
+			return true
+		if x > 2400.0 and x < 2700.0 and z > -460.0 and z < -180.0:
+			return true
+		if x > 2850.0 and x < 4850.0 and z > -1180.0 and z < -150.0:
+			return true
+		if x > 4420.0 and x < 4780.0 and z > 820.0 and z < 1160.0:
+			return true
+		for rs in _river_samples:
+			if absf(x - rs.x) < 110.0 and absf(z - rs.y) < rs.z:
+				return true
 		return false
 	else:
 		# Modern_Airport_v2 perimeter + 960 m runway + terminal + parking
@@ -436,6 +732,7 @@ func _build_forest(is_hub: bool) -> void:
 
 	var s_xfs: Array[Transform3D] = []
 	var s_cols: Array[Color] = []
+	tree_colliders.clear()
 
 	var bark_col := Color(0.28, 0.21, 0.15)
 	for _i in attempts:
@@ -457,23 +754,27 @@ func _build_forest(is_hub: bool) -> void:
 		var pos := Vector3(x, -0.05, z)
 		if pick < 0.42:
 			var sc := rng.randf_range(0.95, 2.05)
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.2), sc)), pos)
+			var sy := sc * rng.randf_range(0.9, 1.2)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc)), pos)
 			b_xfs.append(xf)
 			b_trunks.append(xf)
-			b_cols.append(Color.from_hsv(rng.randf_range(0.21, 0.30), rng.randf_range(0.32, 0.50), rng.randf_range(0.76, 1.04)))
+			b_cols.append(Color.from_hsv(rng.randf_range(0.22, 0.31), rng.randf_range(0.24, 0.38), rng.randf_range(0.58, 0.84)))
 			b_tcols.append(bark_col)
+			tree_colliders.append([snappedf(x, 0.1), snappedf(z, 0.1), snappedf(0.35 * sc, 0.05), snappedf(3.6 * sc, 0.1), snappedf(9.2 * sy, 0.1), 0])
 		elif pick < 0.70:
 			var sc := rng.randf_range(1.0, 2.25)
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.35), sc)), pos)
+			var sy := sc * rng.randf_range(0.95, 1.35)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc)), pos)
 			p_xfs.append(xf)
 			p_trunks.append(xf)
-			p_cols.append(Color.from_hsv(rng.randf_range(0.28, 0.36), rng.randf_range(0.30, 0.48), rng.randf_range(0.72, 0.96)))
+			p_cols.append(Color.from_hsv(rng.randf_range(0.29, 0.37), rng.randf_range(0.22, 0.36), rng.randf_range(0.52, 0.76)))
 			p_tcols.append(bark_col)
+			tree_colliders.append([snappedf(x, 0.1), snappedf(z, 0.1), snappedf(0.32 * sc, 0.05), snappedf(2.9 * sc, 0.1), snappedf(11.4 * sy, 0.1), 1])
 		else:
 			var sc := rng.randf_range(0.75, 1.65)
 			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.7, 1.15), sc)), pos)
 			s_xfs.append(xf)
-			s_cols.append(Color.from_hsv(rng.randf_range(0.20, 0.31), rng.randf_range(0.30, 0.48), rng.randf_range(0.70, 0.98)))
+			s_cols.append(Color.from_hsv(rng.randf_range(0.21, 0.31), rng.randf_range(0.24, 0.36), rng.randf_range(0.56, 0.78)))
 
 	var bark_mat := StandardMaterial3D.new()
 	bark_mat.albedo_color = Color(1, 1, 1)
@@ -565,6 +866,28 @@ func set_lighting_mode(idx: int) -> void:
 	var p_mult := 2.8 if idx == 0 else (5.5 if idx == 1 else 8.5)
 	for pm in papi_mats:
 		pm.emission_energy_multiplier = p_mult
+	var w_mult := 0.0 if idx == 0 else (1.1 if idx == 1 else 2.8)
+	for wm in city_window_mats:
+		wm.emission_energy_multiplier = w_mult
+	var led_mult := 0.3 if idx == 0 else (1.4 if idx == 1 else 2.6)
+	for lm in city_led_mats:
+		lm.emission_energy_multiplier = led_mult
+	var b_mult := 1.4 if idx == 0 else (3.5 if idx == 1 else 6.0)
+	for bm in city_beacon_mats:
+		bm.emission_energy_multiplier = b_mult
+	var w_sky := Color(0.56, 0.74, 0.90) if idx == 0 else (Color(0.95, 0.60, 0.36) if idx == 1 else Color(0.06, 0.09, 0.17))
+	var w_deep := Color(0.035, 0.14, 0.19) if idx == 0 else (Color(0.06, 0.10, 0.14) if idx == 1 else Color(0.01, 0.025, 0.045))
+	for wm in water_mats:
+		if wm.shader == sh_ocean:
+			wm.set_shader_parameter("sky_reflect_tint", w_sky)
+			wm.set_shader_parameter("deep_ocean_color", w_deep * 0.75)
+		else:
+			wm.set_shader_parameter("sky_tint", w_sky)
+			wm.set_shader_parameter("deep_color", w_deep)
+	if props_scatter != null:
+		props_scatter.set_lighting_mode(idx)
+	if gse_fleet != null:
+		gse_fleet.set_lighting_mode(idx)
 
 
 func update_papi(ac_x: float, ac_agl_m: float, heading_deg: float = 90.0) -> void:

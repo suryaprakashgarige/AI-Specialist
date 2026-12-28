@@ -1,0 +1,172 @@
+{
+  "airport_id": "Challenge_Strip_v1",
+  "icao_placeholder": "SPCS",
+  "role": "Elevated Coastal-Cliff & Mountain-Valley Crosswind / Terrain-Hazard Stress Test Strip",
+  "target_aircraft": [
+    "DA40NG",
+    "Light GA / Shared-Autonomy"
+  ],
+  "datum_note": "Runway top strictly at Z_Blender = Y_Godot = +0.105 m; surrounding coastal ocean dropped to Z = -48.0 m so JSBSim flat-Earth sea-level spawn logic works with ZERO physics hacks.",
+  "coordinate_conversion": {
+    "X_godot": "X_blender",
+    "Y_godot_up": "Z_blender",
+    "Z_godot": "-Y_blender"
+  },
+  "runway": {
+    "designators": [
+      "09",
+      "27"
+    ],
+    "length_m": 1600.0,
+    "width_m": 30.0,
+    "shoulder_width_m": 10.0,
+    "center_blender": [
+      0.0,
+      0.0,
+      0.105
+    ],
+    "center_godot": [
+      0.0,
+      0.105,
+      0.0
+    ],
+    "rwy09_threshold_blender": [
+      -800.0,
+      0.0,
+      0.105
+    ],
+    "rwy09_displaced_threshold_blender": [
+      -720.0,
+      0.0,
+      0.105
+    ],
+    "rwy09_threshold_godot": [
+      -800.0,
+      0.105,
+      0.0
+    ],
+    "rwy27_threshold_blender": [
+      800.0,
+      0.0,
+      0.105
+    ],
+    "rwy27_displaced_threshold_blender": [
+      720.0,
+      0.0,
+      0.105
+    ],
+    "rwy27_threshold_godot": [
+      800.0,
+      0.105,
+      0.0
+    ],
+    "papi_rwy09_blender": [
+      -650.0,
+      -28.0,
+      0.0
+    ],
+    "papi_rwy09_godot": [
+      -650.0,
+      0.0,
+      28.0
+    ],
+    "windsock_primary_godot": [
+      -260.0,
+      0.0,
+      42.0
+    ]
+  },
+  "environment": {
+    "ocean_elevation_m": -48.0,
+    "ocean_span_m": [
+      24000.0,
+      24000.0
+    ],
+    "ocean_mesh_name": "Water_Ocean_Coastal",
+    "ocean_material_name": "Mat_Water_Ocean",
+    "west_cliff_drop_x_m": -860.0,
+    "valley_ridge_max_elevation_m": 278.0,
+    "valley_flanks_start_abs_y_m": 380.0
+  },
+  "apron": {
+    "bounds_blender_x": [
+      -240.0,
+      240.0
+    ],
+    "bounds_blender_y": [
+      45.0,
+      175.0
+    ],
+    "elevation_m": 0.08,
+    "taxiway_connectors_x": [
+      -180.0,
+      180.0
+    ],
+    "atc_tower_godot": [
+      -65.0,
+      0.08,
+      -150.0
+    ],
+    "atc_tower_height_m": 18.0,
+    "recommended_da40ng_spawns_godot": [
+      {
+        "name": "Rwy09_Threshold",
+        "pos": [
+          -715.0,
+          0.105,
+          0.0
+        ],
+        "heading_deg": 90.0
+      },
+      {
+        "name": "Rwy27_Threshold",
+        "pos": [
+          715.0,
+          0.105,
+          0.0
+        ],
+        "heading_deg": 270.0
+      },
+      {
+        "name": "Apron_Stand_1",
+        "pos": [
+          -45.0,
+          0.08,
+          -85.0
+        ],
+        "heading_deg": 180.0
+      },
+      {
+        "name": "Apron_Stand_2",
+        "pos": [
+          35.0,
+          0.08,
+          -85.0
+        ],
+        "heading_deg": 180.0
+      }
+    ]
+  },
+  "landmarks": {
+    "lighthouse_blender": [
+      -1020.0,
+      -290.0,
+      -12.0
+    ],
+    "lighthouse_godot": [
+      -1020.0,
+      -12.0,
+      290.0
+    ],
+    "fishing_harbor_blender": [
+      -1250.0,
+      380.0,
+      -48.0
+    ],
+    "fishing_harbor_godot": [
+      -1250.0,
+      -48.0,
+      -380.0
+    ]
+  }
+}

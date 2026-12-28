@@ -1,0 +1,232 @@
+[
+  {
+    "name": "GSE_Jet_Fuel_Tanker",
+    "dimensions_L_W_H_m": [
+      11.55,
+      2.855,
+      3.352
+    ],
+    "blender_bbox_min": [
+      -1.415,
+      -5.775,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.44,
+      5.775,
+      3.352
+    ],
+    "triangles": 4348,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_ML",
+      "Wheel_MR",
+      "Wheel_RL1",
+      "Wheel_RR1",
+      "Wheel_RL2",
+      "Wheel_RR2"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_Pushback_Tug",
+    "dimensions_L_W_H_m": [
+      5.295,
+      3.0,
+      1.66
+    ],
+    "blender_bbox_min": [
+      -1.5,
+      -2.65,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.5,
+      2.645,
+      1.66
+    ],
+    "triangles": 2680,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_Baggage_Tractor_Train",
+    "dimensions_L_W_H_m": [
+      11.41,
+      1.683,
+      2.1
+    ],
+    "blender_bbox_min": [
+      -0.8415,
+      -5.745,
+      0.0
+    ],
+    "blender_bbox_max": [
+      0.8415,
+      5.665,
+      2.1
+    ],
+    "triangles": 5572,
+    "wheel_nodes": [
+      "Wheel_Tug_FL",
+      "Wheel_Tug_FR",
+      "Wheel_Tug_RL",
+      "Wheel_Tug_RR",
+      "Wheel_Cart1_FL",
+      "Wheel_Cart1_FR",
+      "Wheel_Cart1_RL",
+      "Wheel_Cart1_RR",
+      "Wheel_Cart2_FL",
+      "Wheel_Cart2_FR",
+      "Wheel_Cart2_RL",
+      "Wheel_Cart2_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_Catering_Truck",
+    "dimensions_L_W_H_m": [
+      9.29,
+      2.83,
+      3.65
+    ],
+    "blender_bbox_min": [
+      -1.415,
+      -4.645,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.415,
+      4.645,
+      3.65
+    ],
+    "triangles": 2424,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_ARFF_Fire_Truck",
+    "dimensions_L_W_H_m": [
+      11.214,
+      3.38,
+      3.804
+    ],
+    "blender_bbox_min": [
+      -1.69,
+      -5.7688,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.69,
+      5.445,
+      3.8043
+    ],
+    "triangles": 3356,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_ML",
+      "Wheel_MR",
+      "Wheel_RL",
+      "Wheel_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_FollowMe_Van",
+    "dimensions_L_W_H_m": [
+      4.89,
+      2.4,
+      2.15
+    ],
+    "blender_bbox_min": [
+      -1.2,
+      -2.445,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.2,
+      2.445,
+      2.15
+    ],
+    "triangles": 2376,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_Belt_Loader",
+    "dimensions_L_W_H_m": [
+      7.81,
+      2.08,
+      2.861
+    ],
+    "blender_bbox_min": [
+      -1.04,
+      -3.9052,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.04,
+      3.9052,
+      2.8614
+    ],
+    "triangles": 2580,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  },
+  {
+    "name": "GSE_Passenger_Bus",
+    "dimensions_L_W_H_m": [
+      13.91,
+      3.48,
+      3.15
+    ],
+    "blender_bbox_min": [
+      -1.74,
+      -6.955,
+      0.0
+    ],
+    "blender_bbox_max": [
+      1.74,
+      6.955,
+      3.15
+    ],
+    "triangles": 2616,
+    "wheel_nodes": [
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR"
+    ],
+    "forward_axis_blender": "-Y",
+    "forward_axis_godot": "+Z"
+  }
+]

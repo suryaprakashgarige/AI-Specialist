@@ -1,0 +1,23 @@
+{
+  "total_tris": 23252,
+  "mesh_nodes": 35,
+  "materials": 10,
+  "bad_y_verts": 0,
+  "pad_violations": 0,
+  "blender_bbox_min": [
+    -1480.0,
+    450.0,
+    0.0
+  ],
+  "blender_bbox_max": [
+    1480.0,
+    4600.0,
+    211.05
+  ],
+  "glb_bytes": 2655804,
+  "glb_mb": 2.533,
+  "colliders_count": 68,
+  "draco_enabled": false,
+  "transmission_glass_count": 0,
+  "bump_node_count": 0
+}
