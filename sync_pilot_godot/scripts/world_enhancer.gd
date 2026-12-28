@@ -702,13 +702,19 @@ func _build_mountains(is_hub: bool) -> void:
 				var ang := (float(ai) / float(seg_a)) * TAU
 				var wx := cos(ang) * r
 				var wz := sin(ang) * r
-				# Lower ridges along the East/West runway approach valley so approaches feel realistic
+				# Lower ridges along E/W runway corridor AND carve scenic river-valley gap (z~1900) so no wall slices across the river
 				var valley := 0.38 + 0.62 * pow(absf(sin(ang)), 0.75)
+				var river_cut := 1.0
+				if is_hub and absf(wx) > 1500.0:
+					var dz_r := absf(wz - 1900.0)
+					if dz_r < 1250.0:
+						var tr := clampf((dz_r - 420.0) / 830.0, 0.0, 1.0)
+						river_cut = tr * tr * (3.0 - 2.0 * tr)
 				var n_macro := _ridged_fbm(wx * freq + seed_off, wz * freq - seed_off, 5)
 				var n_spur := _ridged_fbm(wx * freq * 2.4 - seed_off * 1.7, wz * freq * 2.4 + seed_off * 1.1, 3)
 				var n := clampf(n_macro * 0.78 + n_spur * 0.30, 0.0, 1.15)
 				var ridge_env := pow(bell, 0.78)
-				var h := (max_h * (0.20 + 0.96 * n) * ridge_env * valley) - 6.0
+				var h := (max_h * (0.20 + 0.96 * n) * ridge_env * valley * river_cut) - 6.0
 				row_v.append(Vector3(wx, h, wz))
 				var ct := clampf(h / (max_h * 0.72), 0.0, 1.0)
 				row_c.append(c_low.lerp(c_high, ct))

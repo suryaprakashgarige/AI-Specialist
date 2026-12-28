@@ -61,9 +61,9 @@ const HIT_SPHERES := {
 
 const MTN_LAYERS := {
 	true: [
-		{"r_in": 4400.0, "r_out": 6400.0, "h": 240.0, "freq": 0.00075, "seed": 1.3},
-		{"r_in": 6200.0, "r_out": 9400.0, "h": 420.0, "freq": 0.00050, "seed": 5.7},
-		{"r_in": 9200.0, "r_out": 13500.0, "h": 620.0, "freq": 0.00038, "seed": 11.2},
+		{"r_in": 4400.0, "r_out": 6400.0, "h": 265.0, "freq": 0.00085, "seed": 1.3},
+		{"r_in": 6200.0, "r_out": 9400.0, "h": 465.0, "freq": 0.00058, "seed": 5.7},
+		{"r_in": 9200.0, "r_out": 13500.0, "h": 680.0, "freq": 0.00044, "seed": 11.2},
 	],
 	false: [
 		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "seed": 2.1},
@@ -220,11 +220,11 @@ func _vnoise(x: float, z: float) -> float:
 	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz)
 
 
-func _ridged_fbm(x: float, z: float) -> float:
+func _ridged_fbm(x: float, z: float, octaves := 4) -> float:
 	var total := 0.0
 	var amp := 0.55
 	var freq := 1.0
-	for _i in 4:
+	for _i in octaves:
 		var n := _vnoise(x * freq, z * freq)
 		var ridge := 1.0 - absf(n * 2.0 - 1.0)
 		total += ridge * ridge * amp
@@ -266,6 +266,12 @@ func _sample_mountain_y(x: float, z: float) -> float:
 		return 0.0
 	var ang := atan2(z, x)
 	var valley := 0.38 + 0.62 * pow(absf(sin(ang)), 0.75)
+	var river_cut := 1.0
+	if is_hub and absf(x) > 1500.0:
+		var dz_r := absf(z - 1900.0)
+		if dz_r < 1250.0:
+			var tr := clampf((dz_r - 420.0) / 830.0, 0.0, 1.0)
+			river_cut = tr * tr * (3.0 - 2.0 * tr)
 	var best := 0.0
 	for L in layers:
 		var r_in := float(L["r_in"])
@@ -273,8 +279,12 @@ func _sample_mountain_y(x: float, z: float) -> float:
 		if r >= r_in and r <= r_out:
 			var u := (r - r_in) / (r_out - r_in)
 			var bell := sin(u * PI)
-			var n := _ridged_fbm(x * float(L["freq"]) + float(L["seed"]), z * float(L["freq"]) - float(L["seed"]))
-			var h := (float(L["h"]) * (0.28 + 0.92 * n) * bell * valley) - 6.0
+			var freq := float(L["freq"])
+			var seed_off := float(L["seed"])
+			var n_macro := _ridged_fbm(x * freq + seed_off, z * freq - seed_off, 5)
+			var n_spur := _ridged_fbm(x * freq * 2.4 - seed_off * 1.7, z * freq * 2.4 + seed_off * 1.1, 3)
+			var n := clampf(n_macro * 0.78 + n_spur * 0.30, 0.0, 1.15)
+			var h := (float(L["h"]) * (0.20 + 0.96 * n) * pow(bell, 0.78) * valley * river_cut) - 6.0
 			if h > best:
 				best = h
 	return best
