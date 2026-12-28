@@ -4,16 +4,11 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // World-space micro-aggregate weathered asphalt shader:
 // fine mineral stone speckle + longitudinal rubber wear + roughness breakup + subtle cracks.
 
-#include "res://shaders/cloud_shadow.gdshaderinc"
-
 uniform vec3 base_color : source_color = vec3(0.130, 0.137, 0.150);
 uniform vec3 stone_light : source_color = vec3(0.31, 0.33, 0.36);
 uniform vec3 tire_dark : source_color = vec3(0.055, 0.058, 0.066);
 uniform float grain_scale = 18.0;
 uniform float wear_strength : hint_range(0.0, 1.0) = 0.55;
-uniform float cloud_shadow_strength = 0.34;
-uniform float cloud_coverage = 0.42;
-uniform vec2 cloud_sun_xz = vec2(-0.65, -0.50);
 
 varying vec3 v_world_pos;
 
@@ -64,7 +59,7 @@ void fragment() {
 	vec3 bump_view = (VIEW_MATRIX * vec4(-h_x * 0.28, 0.0, -h_z * 0.28, 0.0)).xyz;
 	NORMAL = normalize(NORMAL + bump_view);
 
-	ALBEDO = col * cloud_shadow_factor(wp, cloud_sun_xz, v_world_pos.y, cloud_shadow_strength, cloud_coverage);
+	ALBEDO = col;
 	ROUGHNESS = clamp(0.76 + (g2 - 0.5) * 0.16 - speck * 0.18 + smoothstep(0.5, 0.85, streaks) * 0.08, 0.56, 0.94);
 	SPECULAR = 0.42;
 	METALLIC = 0.0;

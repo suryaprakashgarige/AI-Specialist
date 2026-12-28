@@ -79,4 +79,9 @@ func apply() -> void:
 		env.ssr_enabled = a[1] and tier == Tier.HIGH
 		env.volumetric_fog_enabled = a[2] and tier == Tier.HIGH
 		env.glow_enabled = a[3] and tier != Tier.LOW
+	# Scale directional shadow distance & split mode per tier so LOW does not render far cascades.
+	var sun := get_tree().current_scene.get_node_or_null("SunLight") as DirectionalLight3D if get_tree().current_scene != null else null
+	if sun != null:
+		sun.directional_shadow_max_distance = 250.0 if tier == Tier.LOW else (450.0 if tier == Tier.MEDIUM else 650.0)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if tier == Tier.LOW else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	tier_changed.emit(tier)

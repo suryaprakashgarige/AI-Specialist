@@ -53,8 +53,6 @@ var city_window_mats: Array[StandardMaterial3D] = []
 var city_led_mats: Array[StandardMaterial3D] = []
 var city_beacon_mats: Array[StandardMaterial3D] = []
 var water_mats: Array[ShaderMaterial] = []
-var cloud_shadow_mats: Array[ShaderMaterial] = []
-var _cloud_sun_xz := Vector2(-0.65, -0.50)
 var _river_samples: Array[Vector3] = [] # (x, z_godot, half_width + bank)
 var papi_mats: Array[StandardMaterial3D] = []
 var active_tdz_x := -380.0
@@ -115,7 +113,6 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 	city_led_mats.clear()
 	city_beacon_mats.clear()
 	water_mats.clear()
-	cloud_shadow_mats.clear()
 	_river_samples.clear()
 	papi_mats.clear()
 	if airport_node == null:
@@ -220,7 +217,6 @@ func _apply_challenge_strip_fixups(node: Node) -> void:
 			var ctm := ShaderMaterial.new()
 			ctm.shader = sh_coast_terrain
 			mi.material_override = ctm
-			cloud_shadow_mats.append(ctm)
 		elif n == "Runway_09_27_Surface":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif n == "Airfield_Glass_Curtain" and mi.mesh != null:
@@ -424,21 +420,18 @@ func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
 				gm.set_shader_parameter("grass_olive", Color(0.23, 0.27, 0.13))
 				gm.set_shader_parameter("grass_dry", Color(0.35, 0.32, 0.18))
 			mi.material_override = gm
-			cloud_shadow_mats.append(gm)
 		elif nname.contains("Runway_09_27_Surface"):
 			var am := ShaderMaterial.new()
 			am.shader = sh_asphalt
 			am.set_shader_parameter("base_color", Color(0.125, 0.132, 0.145))
 			am.set_shader_parameter("wear_strength", 0.62)
 			mi.material_override = am
-			cloud_shadow_mats.append(am)
 		elif nname.contains("Taxiway_Network_Asphalt") or nname.contains("Runway_Shoulders_BlastPads"):
 			var tm := ShaderMaterial.new()
 			tm.shader = sh_asphalt
 			tm.set_shader_parameter("base_color", Color(0.155, 0.162, 0.174))
 			tm.set_shader_parameter("wear_strength", 0.30)
 			mi.material_override = tm
-			cloud_shadow_mats.append(tm)
 		elif nname.contains("Runway_ICAO_Markings_White"):
 			var pm := ShaderMaterial.new()
 			pm.shader = sh_paint
@@ -914,20 +907,8 @@ func _make_emissive_mat(col: Color, energy: float) -> StandardMaterial3D:
 	return m
 
 
-func set_cloud_shadow_sun(sun_xz: Vector2) -> void:
-	_cloud_sun_xz = sun_xz
-	for cm in cloud_shadow_mats:
-		cm.set_shader_parameter("cloud_sun_xz", _cloud_sun_xz)
-
-
 func set_lighting_mode(idx: int) -> void:
 	current_lighting_idx = idx
-	var cs_str := 0.34 if idx == 0 else (0.24 if idx == 1 else 0.0)
-	var cs_cov := 0.42 if idx == 0 else 0.42
-	for cm in cloud_shadow_mats:
-		cm.set_shader_parameter("cloud_shadow_strength", cs_str)
-		cm.set_shader_parameter("cloud_coverage", cs_cov)
-		cm.set_shader_parameter("cloud_sun_xz", _cloud_sun_xz)
 	var mult := 2.0 if idx == 0 else (5.0 if idx == 1 else 10.5)
 	for m in light_mats:
 		m.emission_energy_multiplier = mult

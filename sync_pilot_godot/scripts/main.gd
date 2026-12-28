@@ -1080,12 +1080,13 @@ func _configure_environment() -> void:
 	env.fog_aerial_perspective = 0.44
 	env.fog_sun_scatter = 0.18
 	env.fog_sky_affect = 0.06
+	env.fog_height_density = 0.0
 	sun_light.light_angular_distance = 0.53
 	sun_light.shadow_bias = 0.018
 	sun_light.shadow_normal_bias = 0.9
-	sun_light.shadow_blur = 1.1
+	sun_light.shadow_blur = 1.45
 	sun_light.shadow_opacity = 0.94
-	sun_light.directional_shadow_max_distance = 900.0
+	sun_light.directional_shadow_max_distance = 650.0
 	sun_light.directional_shadow_split_1 = 0.04
 	sun_light.directional_shadow_split_2 = 0.13
 	sun_light.directional_shadow_split_3 = 0.38
@@ -1096,6 +1097,8 @@ func _apply_lighting(idx: int) -> void:
 	lighting_idx = idx
 	var env := world_env.environment
 	var sky_mat := env.sky.sky_material as ShaderMaterial
+	var gov := get_node_or_null("/root/QualityGovernor")
+	var is_low := gov != null and int(gov.get("tier")) == 0
 	if idx == 0:
 		lighting_btn.text = "Daylight"
 		sun_light.light_color = Color(1.0, 0.95, 0.86)
@@ -1104,11 +1107,11 @@ func _apply_lighting(idx: int) -> void:
 		env.tonemap_exposure = 0.90
 		env.fog_light_color = Color(0.60, 0.74, 0.92)
 		env.fog_density = 0.000045
-		env.fog_aerial_perspective = 0.44
-		env.fog_sun_scatter = 0.18
+		env.fog_aerial_perspective = 0.0 if is_low else 0.44
+		env.fog_sun_scatter = 0.0 if is_low else 0.18
 		env.fog_sky_affect = 0.06
 		env.fog_height = 60.0
-		env.fog_height_density = 0.00010
+		env.fog_height_density = 0.0
 		env.ambient_light_energy = 0.62
 		env.glow_intensity = 0.16
 		env.glow_hdr_threshold = 1.55
@@ -1132,11 +1135,11 @@ func _apply_lighting(idx: int) -> void:
 		env.tonemap_exposure = 0.94
 		env.fog_light_color = Color(0.66, 0.60, 0.60)
 		env.fog_density = 0.000072
-		env.fog_aerial_perspective = 0.46
-		env.fog_sun_scatter = 0.30
+		env.fog_aerial_perspective = 0.0 if is_low else 0.46
+		env.fog_sun_scatter = 0.0 if is_low else 0.30
 		env.fog_sky_affect = 0.09
 		env.fog_height = 50.0
-		env.fog_height_density = 0.00014
+		env.fog_height_density = 0.0
 		env.ambient_light_energy = 0.56
 		env.glow_intensity = 0.20
 		env.glow_hdr_threshold = 1.45
@@ -1160,11 +1163,11 @@ func _apply_lighting(idx: int) -> void:
 		env.tonemap_exposure = 1.12
 		env.fog_light_color = Color(0.04, 0.06, 0.12)
 		env.fog_density = 0.00012
-		env.fog_aerial_perspective = 0.35
-		env.fog_sun_scatter = 0.08
+		env.fog_aerial_perspective = 0.0 if is_low else 0.35
+		env.fog_sun_scatter = 0.0 if is_low else 0.08
 		env.fog_sky_affect = 0.14
 		env.fog_height = 40.0
-		env.fog_height_density = 0.00012
+		env.fog_height_density = 0.0
 		env.ambient_light_energy = 0.44
 		env.glow_intensity = 0.24
 		env.glow_hdr_threshold = 1.22
@@ -1181,8 +1184,6 @@ func _apply_lighting(idx: int) -> void:
 			sky_mat.set_shader_parameter("star_strength", 0.85)
 			sky_mat.set_shader_parameter("sky_energy", 0.68)
 	if world_enhancer != null:
-		var sdir := -sun_light.global_transform.basis.z
-		world_enhancer.set_cloud_shadow_sun(Vector2(sdir.x, sdir.z))
 		world_enhancer.set_lighting_mode(idx)
 
 

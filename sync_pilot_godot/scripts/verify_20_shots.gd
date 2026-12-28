@@ -55,6 +55,11 @@ func run_manifest(manifest_path: String, out_dir: String, warmup_frames := 60, t
 		var look_a: Array = shot["look"]
 		var switched := false
 
+		if gov != null:
+			gov.set("tier", clampi(tier, 0, 2))
+			gov.set("locked", true)
+			gov.call("apply")
+
 		if ac != "" and str(main.get("aircraft_id")) != ac:
 			main.call("_select_aircraft", ac)
 			switched = true
@@ -63,9 +68,8 @@ func run_manifest(manifest_path: String, out_dir: String, warmup_frames := 60, t
 			switched = true
 		main.call("_apply_lighting", light)
 
+		# Re-apply tier-scaled shadow distance/splits after scene/light switches
 		if gov != null:
-			gov.set("tier", clampi(tier, 0, 2))
-			gov.set("locked", true)
 			gov.call("apply")
 
 		# Keep UI dropdowns in sync with shot lighting/state (without writing saved config)
@@ -74,6 +78,21 @@ func run_manifest(manifest_path: String, out_dir: String, warmup_frames := 60, t
 		var wu := warmup_frames + (30 if switched else 0)
 		for _i in wu:
 			await get_tree().process_frame
+
+		if sid == "20_hub_rwy09_low_tier" or sid == "05_hub_rwy09_approach_west":
+			var sun_chk := main.get_node_or_null("SunLight") as DirectionalLight3D
+			var env_chk := vp.find_world_3d().environment if vp.find_world_3d() != null else null
+			print("[verify20:gov] %s tier=%s scale=%.2f msaa=%d fxaa=%d ssao=%s ssr=%s glow=%s shadow_dist=%.0f splits=%d fog_ap=%.2f" % [
+				sid,
+				str(gov.get("tier")) if gov != null else "?",
+				vp.scaling_3d_scale, vp.msaa_3d, vp.screen_space_aa,
+				str(env_chk.ssao_enabled) if env_chk != null else "?",
+				str(env_chk.ssr_enabled) if env_chk != null else "?",
+				str(env_chk.glow_enabled) if env_chk != null else "?",
+				sun_chk.directional_shadow_max_distance if sun_chk != null else -1.0,
+				sun_chk.directional_shadow_mode if sun_chk != null else -1,
+				env_chk.fog_aerial_perspective if env_chk != null else -1.0,
+			])
 
 		var ms: Array[float] = []
 		var start := Time.get_ticks_usec()

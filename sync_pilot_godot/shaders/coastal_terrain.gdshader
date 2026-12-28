@@ -4,12 +4,6 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // World-space slope-blended coastal meadow & cliff strata shader for Challenge_Strip_v1.
 // Eliminates stretched corduroy striping across hills while adding wet tide marks at Y=-48 m.
 
-#include "res://shaders/cloud_shadow.gdshaderinc"
-
-uniform float cloud_shadow_strength = 0.34;
-uniform float cloud_coverage = 0.42;
-uniform vec2 cloud_sun_xz = vec2(-0.65, -0.50);
-
 varying vec3 v_world_pos;
 varying vec3 v_world_nrm;
 
@@ -79,7 +73,7 @@ void fragment() {
 	float rock_mask = 1.0 - smoothstep(0.62, 0.86, up);
 	vec3 col = mix(meadow, rock, rock_mask);
 
-	ALBEDO = col * cloud_shadow_factor(wp, cloud_sun_xz, v_world_pos.y, cloud_shadow_strength, cloud_coverage);
+	ALBEDO = col;
 	ROUGHNESS = clamp(mix(0.90, 0.80, rock_mask) - wet * 0.42, 0.32, 0.96);
 	SPECULAR = mix(0.20, 0.48, wet);
 	METALLIC = 0.0;
