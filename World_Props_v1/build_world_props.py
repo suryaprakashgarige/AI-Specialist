@@ -201,18 +201,18 @@ def generate_atlas_and_normal_pngs(tex_dir: Path, seed: int = SEED) -> Tuple[Pat
     # pattern types: flat, concrete, corrug_v, corrug_h, brick, shingle, solar,
     #                billboard, dock, stripe, louver, win_house, win_apt, solid_emit
     tile_specs: Dict[str, Tuple[Tuple[int, int, int], str, float]] = {
-        "CONCRETE_LIGHT":     ((186, 183, 176), "concrete",   0.35),
-        "CONCRETE_DARK":      ((118, 117, 114), "concrete",   0.45),
-        "ROOF_TAR":           ((76,  78,  82),  "concrete",   0.30),
+        "CONCRETE_LIGHT":     ((146, 145, 142), "concrete",   0.35),
+        "CONCRETE_DARK":      ((96,  98,  102), "concrete",   0.45),
+        "ROOF_TAR":           ((64,  66,  70),  "concrete",   0.30),
         "ASPHALT_DARK":       ((38,  40,  44),  "flat",       0.15),
-        "BRICK_RED":          ((142, 74,  58),  "brick",      0.75),
-        "SHINGLE_CHARCOAL":   ((62,  66,  72),  "shingle",    0.65),
-        "SHINGLE_BROWN":      ((98,  80,  68),  "shingle",    0.65),
-        "STUCCO_CREAM":       ((214, 206, 192), "corrug_h",   0.22),
+        "BRICK_RED":          ((126, 72,  60),  "brick",      0.75),
+        "SHINGLE_CHARCOAL":   ((54,  58,  64),  "shingle",    0.65),
+        "SHINGLE_BROWN":      ((82,  70,  62),  "shingle",    0.65),
+        "STUCCO_CREAM":       ((176, 174, 168), "corrug_h",   0.22),
 
-        "SIDING_SAGE":        ((152, 162, 150), "corrug_h",   0.30),
-        "SIDING_TAN":         ((188, 176, 158), "concrete",   0.35),
-        "FACADE_TERRACOTTA":  ((158, 102, 82),  "concrete",   0.30),
+        "SIDING_SAGE":        ((134, 142, 134), "corrug_h",   0.30),
+        "SIDING_TAN":         ((158, 158, 155), "concrete",   0.35),
+        "FACADE_TERRACOTTA":  ((108, 112, 118), "concrete",   0.30),
         "GARAGE_DOOR":        ((212, 210, 204), "dock",       0.55),
         "WAREHOUSE_WALL":     ((198, 198, 194), "concrete",   0.40),
         "WAREHOUSE_TRIM":     ((68,  84,  102), "flat",       0.10),
@@ -432,24 +432,21 @@ def generate_atlas_and_normal_pngs(tex_dir: Path, seed: int = SEED) -> Tuple[Pat
                     h = 0.0
 
                 elif pattern == "win_apt":
-                    # 4x3 apartment window cluster with realistic lit/dim/cool variation
+                    # 4x3 apartment window cluster with floor-grouped lit rooms & dark glazing
                     gx = int(min(3, u * 4.0))
                     gy = int(min(2, v * 3.0))
                     lu = (u * 4.0) % 1.0
                     lv = (v * 3.0) % 1.0
-                    if lu < 0.12 or lu > 0.88 or lv < 0.14 or lv > 0.86:
-                        r, g, b = 22.0, 24.0, 28.0
+                    if lu < 0.14 or lu > 0.86 or lv < 0.16 or lv > 0.84:
+                        r, g, b = 30.0, 32.0, 36.0
                     else:
-                        hv = _hash2d(gx, gy, seed + 404)
-                        if hv > 0.25:
-                            # Warm lit room
-                            r, g, b = 255.0, 214.0, 145.0
-                        elif hv > -0.25:
-                            # Neutral-cool lit room
-                            r, g, b = 226.0, 232.0, 242.0
+                        hv = _hash2d(gx // 2, gy, seed + 404)
+                        if hv > 0.35:
+                            r, g, b = 248.0, 206.0, 140.0
+                        elif hv > -0.10:
+                            r, g, b = 214.0, 220.0, 230.0
                         else:
-                            # Dim/unlit occupied apartment
-                            r, g, b = 46.0, 52.0, 62.0
+                            r, g, b = 36.0, 42.0, 52.0
                     h = 0.0
 
                 elif pattern == "solid_emit":

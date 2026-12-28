@@ -130,59 +130,76 @@ def generate_all_textures(tex_dir: Path, rng: np.random.Generator) -> Dict[str, 
         tex_dir / "tex_asphalt_normal.png", non_color=True,
     )
 
-    # 3) Architectural Glass Curtain-Wall Grid (RGBA, Alpha-only glass)
+    # 3) Architectural Glass Curtain-Wall Grid (sleek blue-slate, minimal tile speckle)
     glass = np.zeros((S, S, 4), dtype=np.float32)
     cw, rh = S // 8, S // 8
     cx_mod, ry_mod = xx % cw, yy % rh
-    pv = rng.uniform(-0.04, 0.04, size=(8, 8)).astype(np.float32)[yy // rh, xx // cw]
+    pv = rng.uniform(-0.015, 0.015, size=(8, 8)).astype(np.float32)[yy // rh, xx // cw]
     is_mullion = (cx_mod < 4) | (cx_mod >= cw - 3) | (ry_mod < 5) | (ry_mod >= rh - 4)
     is_spandrel = (ry_mod >= 5) & (ry_mod < 15)
-    glass[..., 0] = np.clip(0.11 + pv, 0.04, 0.25)
-    glass[..., 1] = np.clip(0.18 + pv * 1.1, 0.08, 0.35)
-    glass[..., 2] = np.clip(0.27 + pv * 1.3, 0.14, 0.45)
-    glass[..., 3] = 0.72
-    glass[is_spandrel] = [0.08, 0.11, 0.15, 0.96]
-    glass[is_mullion] = [0.22, 0.25, 0.29, 0.99]
+    glass[..., 0] = np.clip(0.085 + pv, 0.05, 0.14)
+    glass[..., 1] = np.clip(0.135 + pv * 1.1, 0.09, 0.20)
+    glass[..., 2] = np.clip(0.205 + pv * 1.2, 0.14, 0.28)
+    glass[..., 3] = 0.88
+    glass[is_spandrel] = [0.06, 0.08, 0.11, 0.98]
+    glass[is_mullion] = [0.20, 0.22, 0.25, 1.00]
     images["tower_glass"] = _save_rgba_png(
         "Tex_Tower_Glass_RGBA", glass, tex_dir / "tex_tower_glass_rgba.png", non_color=False,
     )
 
-    # 4) Mid-Rise Office / Hotel Precast + Window Grid (RGBA)
+    # 4) Mid-Rise Office / Hotel Precast + Window Grid (RGBA, muted architectural stone)
     mid = np.zeros((S, S, 4), dtype=np.float32)
     mcw, mrh = S // 8, S // 6
     mcx, mry = xx % mcw, yy % mrh
-    m_var = rng.uniform(-0.03, 0.03, size=(6, 8)).astype(np.float32)[np.minimum(yy // mrh, 5), xx // mcw]
-    mid[..., 0] = np.clip(0.54 + m_var, 0.40, 0.68)
-    mid[..., 1] = np.clip(0.53 + m_var, 0.40, 0.66)
-    mid[..., 2] = np.clip(0.50 + m_var, 0.38, 0.64)
+    m_var = rng.uniform(-0.015, 0.015, size=(6, 8)).astype(np.float32)[np.minimum(yy // mrh, 5), xx // mcw]
+    mid[..., 0] = np.clip(0.41 + m_var, 0.32, 0.50)
+    mid[..., 1] = np.clip(0.40 + m_var, 0.31, 0.49)
+    mid[..., 2] = np.clip(0.38 + m_var, 0.29, 0.47)
     mid[..., 3] = 1.0
     in_win = (mcx >= 7) & (mcx < mcw - 7) & (mry >= 18) & (mry < mrh - 14)
-    mid[in_win] = [0.09, 0.14, 0.21, 1.0]
-    mid[in_win & (np.abs(mcx - mcw // 2) <= 1)] = [0.28, 0.30, 0.33, 1.0]
+    mid[in_win] = [0.07, 0.11, 0.17, 1.0]
+    mid[in_win & (np.abs(mcx - mcw // 2) <= 1)] = [0.22, 0.24, 0.27, 1.0]
     images["midrise_facade"] = _save_rgba_png(
         "Tex_Midrise_Facade_RGBA", mid, tex_dir / "tex_midrise_facade_rgba.png", non_color=False,
     )
 
-    # 5) Emissive Night Window Grid (RGBA for Lights_Tower_Windows)
+    # 5) Structured Floor-Aligned Night Office Window Bands (zero TV-static noise)
     lit = np.zeros((S, S, 4), dtype=np.float32)
     lcw, lrh = S // 16, S // 16
     lcx, lry = xx % lcw, yy % lrh
     lx, ly = xx // lcw, yy // lrh
-    on_mask = (rng.random((16, 16)) < 0.44)[ly, lx]
-    t_map = rng.random((16, 16))[ly, lx]
-    b_map = rng.uniform(0.55, 1.0, size=(16, 16)).astype(np.float32)[ly, lx]
-    active = (lcx >= 4) & (lcx < lcw - 4) & (lry >= 6) & (lry < lrh - 6) & on_mask
-    lit[..., 0] = 0.05
-    lit[..., 1] = 0.07
-    lit[..., 2] = 0.10
+    on_grid = np.zeros((16, 16), dtype=bool)
+    t_grid = np.zeros((16, 16), dtype=np.float32)
+    b_grid = np.ones((16, 16), dtype=np.float32)
+    for row in range(16):
+        if row in (0, 15) or rng.random() < 0.34:
+            continue
+        col = int(rng.integers(0, 3))
+        while col < 15:
+            span = int(rng.integers(2, 6))
+            if rng.random() < 0.44:
+                temp = float(rng.random())
+                bright = float(rng.uniform(0.55, 0.90))
+                for c in range(col, min(16, col + span)):
+                    on_grid[row, c] = True
+                    t_grid[row, c] = temp
+                    b_grid[row, c] = bright
+            col += span + int(rng.integers(2, 5))
+    on_mask = on_grid[ly, lx]
+    t_map = t_grid[ly, lx]
+    b_map = b_grid[ly, lx]
+    active = (lcx >= 4) & (lcx < lcw - 4) & (lry >= 7) & (lry < lrh - 7) & on_mask
+    lit[..., 0] = 0.04
+    lit[..., 1] = 0.06
+    lit[..., 2] = 0.08
     lit[..., 3] = 0.0
-    r_c = np.where(t_map < 0.55, 1.00, np.where(t_map < 0.85, 0.98, 0.80))
-    g_c = np.where(t_map < 0.55, 0.78, np.where(t_map < 0.85, 0.92, 0.91))
-    b_c = np.where(t_map < 0.55, 0.44, np.where(t_map < 0.85, 0.78, 1.00))
+    r_c = np.where(t_map < 0.62, 1.00, np.where(t_map < 0.88, 0.96, 0.82))
+    g_c = np.where(t_map < 0.62, 0.80, np.where(t_map < 0.88, 0.90, 0.90))
+    b_c = np.where(t_map < 0.62, 0.48, np.where(t_map < 0.88, 0.76, 1.00))
     lit[..., 0] = np.where(active, r_c * b_map, lit[..., 0])
     lit[..., 1] = np.where(active, g_c * b_map, lit[..., 1])
     lit[..., 2] = np.where(active, b_c * b_map, lit[..., 2])
-    lit[..., 3] = np.where(active, 0.96, 0.0)
+    lit[..., 3] = np.where(active, 0.94, 0.0)
     images["lights_windows"] = _save_rgba_png(
         "Tex_Lights_Windows_RGBA", lit, tex_dir / "tex_lights_windows_rgba.png", non_color=False,
     )
@@ -270,14 +287,14 @@ def _make_pbr_material(
 
 def create_materials(images: Dict[str, bpy.types.Image]) -> Dict[str, bpy.types.Material]:
     mats = {
-        "asphalt": _make_pbr_material("Mat_Asphalt_Road", (0.11, 0.115, 0.125, 1.0), 0.0, 0.78, normal_img=images["asphalt_normal"], normal_strength=0.65),
-        "concrete": _make_pbr_material("Mat_Concrete_Infra", (0.48, 0.47, 0.45, 1.0), 0.0, 0.76, normal_img=images["concrete_normal"], normal_strength=0.55),
-        "glass": _make_pbr_material("Mat_Tower_Facade_Glass", (0.14, 0.22, 0.30, 1.0), 0.22, 0.10, color_img=images["tower_glass"], normal_img=images["concrete_normal"], normal_strength=0.22, use_alpha_from_img=True),
-        "midrise": _make_pbr_material("Mat_Midrise_Facade", (0.55, 0.54, 0.51, 1.0), 0.05, 0.42, color_img=images["midrise_facade"], normal_img=images["concrete_normal"], normal_strength=0.40),
-        "industrial": _make_pbr_material("Mat_Industrial_Cladding", (0.36, 0.39, 0.42, 1.0), 0.32, 0.52, normal_img=images["concrete_normal"], normal_strength=0.45),
-        "plaza": _make_pbr_material("Mat_Plaza_Landscape", (0.24, 0.31, 0.23, 1.0), 0.0, 0.86, normal_img=images["concrete_normal"], normal_strength=0.35),
-        "steel": _make_pbr_material("Mat_Steel_Rail", (0.30, 0.33, 0.37, 1.0), 0.82, 0.30),
-        "lights_windows": _make_pbr_material("Lights_Tower_Windows", (0.95, 0.85, 0.65, 1.0), 0.0, 0.18, color_img=images["lights_windows"], use_alpha_from_img=True, emission_strength=3.0, emission_from_color_img=True),
+        "asphalt": _make_pbr_material("Mat_Asphalt_Road", (0.11, 0.115, 0.125, 1.0), 0.0, 0.80, normal_img=images["asphalt_normal"], normal_strength=0.65),
+        "concrete": _make_pbr_material("Mat_Concrete_Infra", (0.24, 0.235, 0.225, 1.0), 0.0, 0.82, normal_img=images["concrete_normal"], normal_strength=0.55),
+        "glass": _make_pbr_material("Mat_Tower_Facade_Glass", (0.10, 0.15, 0.22, 1.0), 0.22, 0.14, color_img=images["tower_glass"], normal_img=images["concrete_normal"], normal_strength=0.22, use_alpha_from_img=True),
+        "midrise": _make_pbr_material("Mat_Midrise_Facade", (0.41, 0.40, 0.38, 1.0), 0.05, 0.56, color_img=images["midrise_facade"], normal_img=images["concrete_normal"], normal_strength=0.40),
+        "industrial": _make_pbr_material("Mat_Industrial_Cladding", (0.26, 0.28, 0.31, 1.0), 0.30, 0.58, normal_img=images["concrete_normal"], normal_strength=0.45),
+        "plaza": _make_pbr_material("Mat_Plaza_Landscape", (0.13, 0.19, 0.13, 1.0), 0.0, 0.88, normal_img=images["concrete_normal"], normal_strength=0.35),
+        "steel": _make_pbr_material("Mat_Steel_Rail", (0.26, 0.29, 0.33, 1.0), 0.80, 0.32),
+        "lights_windows": _make_pbr_material("Lights_Tower_Windows", (0.95, 0.85, 0.65, 1.0), 0.0, 0.18, color_img=images["lights_windows"], use_alpha_from_img=True, emission_strength=2.2, emission_from_color_img=True),
         "lights_leds": _make_pbr_material("Lights_Interchange_LEDs", (1.0, 0.94, 0.82, 1.0), 0.0, 0.15, emission_color=(1.0, 0.92, 0.78, 1.0), emission_strength=5.5),
         "lights_red": _make_pbr_material("Lights_Aviation_Red", (1.0, 0.04, 0.02, 1.0), 0.0, 0.10, emission_color=(1.0, 0.03, 0.01, 1.0), emission_strength=14.0),
     }
@@ -727,7 +744,14 @@ def build_airport_hotel(bank: DistrictMeshBank, bucket: str, name: str, cx: floa
     add_box(bm_ind, cx - 22.0*flip_x, cy + 4.0, height + 1.2, 16.0, 12.0, 3.6)
     hx, hy = cx + 6.0*flip_x, cy + 4.0
     add_cylinder(bm_conc, hx, hy, height + 1.2, 8.5, 8.5, 0.65, segs=12)
-    add_cylinder(bm_led, hx, hy, height + 1.86, 7.6, 7.6, 0.12, segs=12)
+    # Dark asphalt helipad deck + subtle perimeter LED markers (fixes blown-out white glowing disc on Shot 12)
+    add_cylinder(bank.get_bm(bucket, "asphalt"), hx, hy, height + 1.85, 7.6, 7.6, 0.06, segs=16)
+    for k in range(12):
+        ang = (float(k) / 12.0) * math.tau
+        add_box(bm_led, hx + math.cos(ang) * 7.2, hy + math.sin(ang) * 7.2, height + 1.91, 0.45, 0.45, 0.10)
+    add_box(bm_conc, hx - 2.0, hy, height + 1.91, 0.65, 4.6, 0.05)
+    add_box(bm_conc, hx + 2.0, hy, height + 1.91, 0.65, 4.6, 0.05)
+    add_box(bm_conc, hx, hy, height + 1.91, 4.0, 0.65, 0.05)
     add_aviation_beacon(bank, bucket, cx - 22.0*flip_x, cy + 4.0, height + 4.8)
     bank.add_collider(name, cx - 37.0, cy - 28.0, cx + 37.0, cy + 24.0, height + 5.8)
 

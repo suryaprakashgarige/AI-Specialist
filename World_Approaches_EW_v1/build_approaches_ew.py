@@ -153,48 +153,48 @@ def generate_all_textures(tex_dir: Path, rng: np.random.Generator) -> Dict[str, 
         tex_dir / "tex_asphalt_normal.png", non_color=True,
     )
 
-    # 3) Suburban / Apartment Window-Grid Facade RGBA
+    # 3) Suburban / Apartment Window-Grid Facade RGBA (muted architectural stone/taupe)
     fac = np.zeros((S, S, 4), dtype=np.float32)
     fcw, frh = S // 8, S // 6
     fcx, fry = xx % fcw, yy % frh
-    fvar = rng.uniform(-0.03, 0.03, size=(6, 8)).astype(np.float32)[np.minimum(yy // frh, 5), xx // fcw]
-    fac[..., 0] = np.clip(0.68 + fvar, 0.55, 0.80)
-    fac[..., 1] = np.clip(0.65 + fvar, 0.52, 0.77)
-    fac[..., 2] = np.clip(0.59 + fvar, 0.48, 0.72)
+    fvar = rng.uniform(-0.018, 0.018, size=(6, 8)).astype(np.float32)[np.minimum(yy // frh, 5), xx // fcw]
+    fac[..., 0] = np.clip(0.48 + fvar, 0.36, 0.58)
+    fac[..., 1] = np.clip(0.46 + fvar, 0.35, 0.56)
+    fac[..., 2] = np.clip(0.43 + fvar, 0.32, 0.53)
     fac[..., 3] = 1.0
-    fac[fry < 5] = [0.54, 0.52, 0.49, 1.0]
-    in_win = (fcx >= 10) & (fcx < fcw - 10) & (fry >= 20) & (fry < frh - 14)
-    fac[in_win] = [0.11, 0.16, 0.24, 1.0]
-    fac[(fcx >= 8) & (fcx < fcw - 8) & (fry >= 16) & (fry < 20)] = [0.76, 0.74, 0.70, 1.0]
-    fac[in_win & (np.abs(fcx - fcw // 2) <= 1)] = [0.42, 0.44, 0.47, 1.0]
+    fac[fry < 6] = [0.36, 0.35, 0.33, 1.0]
+    in_win = (fcx >= 10) & (fcx < fcw - 10) & (fry >= 19) & (fry < frh - 13)
+    fac[in_win] = [0.08, 0.11, 0.16, 1.0]
+    fac[(fcx >= 8) & (fcx < fcw - 8) & (fry >= 15) & (fry < 19)] = [0.56, 0.54, 0.51, 1.0]
+    fac[in_win & (np.abs(fcx - fcw // 2) <= 1)] = [0.30, 0.32, 0.35, 1.0]
     images["suburban_facade"] = _save_rgba_png(
         "Tex_Suburban_Facade_RGBA", fac, tex_dir / "tex_suburban_facade_rgba.png", non_color=False,
     )
 
-    # 4) 3-Band Roof & Turf Atlas RGBA
+    # 4) 3-Band Roof & Turf Atlas RGBA (deeper weathered shingles & muted turf)
     atlas = np.zeros((S, S, 4), dtype=np.float32)
     atlas[..., 3] = 1.0
-    noise_m = _box_blur(rng.random((S, S), dtype=np.float32), passes=2) * 0.06
+    noise_m = _box_blur(rng.random((S, S), dtype=np.float32), passes=2) * 0.05
 
     b0 = yy < 171
-    tile_rib = 0.05 * np.sin((xx / 16.0) * 2.0 * np.pi)
-    tile_row = np.where((yy % 24) < 3, -0.10, 0.0)
-    atlas[..., 0] = np.where(b0, np.clip(0.58 + tile_rib + tile_row + noise_m, 0.30, 0.78), atlas[..., 0])
-    atlas[..., 1] = np.where(b0, np.clip(0.25 + tile_rib * 0.5 + tile_row * 0.6 + noise_m * 0.5, 0.12, 0.42), atlas[..., 1])
-    atlas[..., 2] = np.where(b0, np.clip(0.16 + tile_rib * 0.3 + tile_row * 0.5, 0.08, 0.30), atlas[..., 2])
+    tile_rib = 0.03 * np.sin((xx / 16.0) * 2.0 * np.pi)
+    tile_row = np.where((yy % 24) < 3, -0.07, 0.0)
+    atlas[..., 0] = np.where(b0, np.clip(0.39 + tile_rib + tile_row + noise_m, 0.22, 0.52), atlas[..., 0])
+    atlas[..., 1] = np.where(b0, np.clip(0.22 + tile_rib * 0.5 + tile_row * 0.6 + noise_m * 0.5, 0.12, 0.32), atlas[..., 1])
+    atlas[..., 2] = np.where(b0, np.clip(0.17 + tile_rib * 0.3 + tile_row * 0.5, 0.09, 0.26), atlas[..., 2])
 
     b1 = (yy >= 171) & (yy < 342)
-    shingle_row = np.where((yy % 22) < 3, -0.07, 0.0)
-    shingle_col = np.where(((xx + ((yy // 22) % 2) * 16) % 32) < 2, -0.05, 0.0)
-    atlas[..., 0] = np.where(b1, np.clip(0.21 + shingle_row + shingle_col + noise_m, 0.10, 0.34), atlas[..., 0])
-    atlas[..., 1] = np.where(b1, np.clip(0.24 + shingle_row + shingle_col + noise_m, 0.12, 0.38), atlas[..., 1])
-    atlas[..., 2] = np.where(b1, np.clip(0.29 + shingle_row + shingle_col + noise_m, 0.15, 0.44), atlas[..., 2])
+    shingle_row = np.where((yy % 22) < 3, -0.05, 0.0)
+    shingle_col = np.where(((xx + ((yy // 22) % 2) * 16) % 32) < 2, -0.04, 0.0)
+    atlas[..., 0] = np.where(b1, np.clip(0.16 + shingle_row + shingle_col + noise_m, 0.09, 0.25), atlas[..., 0])
+    atlas[..., 1] = np.where(b1, np.clip(0.17 + shingle_row + shingle_col + noise_m, 0.10, 0.26), atlas[..., 1])
+    atlas[..., 2] = np.where(b1, np.clip(0.19 + shingle_row + shingle_col + noise_m, 0.11, 0.29), atlas[..., 2])
 
     b2 = yy >= 342
-    mow_stripe = np.where(((xx // 32) % 2) == 0, 0.04, -0.03)
-    atlas[..., 0] = np.where(b2, np.clip(0.16 + mow_stripe * 0.5 + noise_m * 0.5, 0.08, 0.28), atlas[..., 0])
-    atlas[..., 1] = np.where(b2, np.clip(0.39 + mow_stripe + noise_m * 0.7, 0.24, 0.54), atlas[..., 1])
-    atlas[..., 2] = np.where(b2, np.clip(0.14 + mow_stripe * 0.4 + noise_m * 0.4, 0.06, 0.25), atlas[..., 2])
+    mow_stripe = np.where(((xx // 32) % 2) == 0, 0.025, -0.02)
+    atlas[..., 0] = np.where(b2, np.clip(0.15 + mow_stripe * 0.5 + noise_m * 0.5, 0.09, 0.22), atlas[..., 0])
+    atlas[..., 1] = np.where(b2, np.clip(0.26 + mow_stripe + noise_m * 0.6, 0.18, 0.36), atlas[..., 1])
+    atlas[..., 2] = np.where(b2, np.clip(0.12 + mow_stripe * 0.4 + noise_m * 0.4, 0.07, 0.19), atlas[..., 2])
 
     images["roof_turf_atlas"] = _save_rgba_png(
         "Tex_Roof_Turf_Atlas_RGBA", atlas, tex_dir / "tex_roof_turf_atlas_rgba.png", non_color=False,
@@ -202,39 +202,56 @@ def generate_all_textures(tex_dir: Path, rng: np.random.Generator) -> Dict[str, 
 
     # 5) Dark-Blue Photovoltaic Solar Array Grid RGBA
     pv = np.zeros((S, S, 4), dtype=np.float32)
-    cell_var = rng.uniform(-0.025, 0.025, size=(16, 8)).astype(np.float32)[yy // 32, xx // 64]
-    pv[..., 0] = np.clip(0.045 + cell_var * 0.5, 0.02, 0.10)
-    pv[..., 1] = np.clip(0.115 + cell_var * 0.8, 0.06, 0.19)
-    pv[..., 2] = np.clip(0.265 + cell_var * 1.2, 0.16, 0.38)
+    cell_var = rng.uniform(-0.015, 0.015, size=(16, 8)).astype(np.float32)[yy // 32, xx // 64]
+    pv[..., 0] = np.clip(0.035 + cell_var * 0.5, 0.02, 0.08)
+    pv[..., 1] = np.clip(0.085 + cell_var * 0.8, 0.05, 0.15)
+    pv[..., 2] = np.clip(0.215 + cell_var * 1.2, 0.13, 0.30)
     pv[..., 3] = 1.0
     busbar = ((xx % 32) < 2) | ((yy % 32) < 2)
     frame = ((xx % 128) < 4) | ((xx % 128) > 124) | ((yy % 128) < 4) | ((yy % 128) > 124)
-    pv[busbar] = [0.22, 0.29, 0.40, 1.0]
-    pv[frame] = [0.68, 0.72, 0.76, 1.0]
+    pv[busbar] = [0.16, 0.21, 0.30, 1.0]
+    pv[frame] = [0.38, 0.41, 0.45, 1.0]
     images["solar_pv"] = _save_rgba_png(
         "Tex_Solar_PV_RGBA", pv, tex_dir / "tex_solar_pv_rgba.png", non_color=False,
     )
 
-    # 6) Emissive Night Window Cutout RGBA
+    # 6) Structured Floor-Aligned Night Window Cutout RGBA (no TV-static speckle)
     lit = np.zeros((S, S, 4), dtype=np.float32)
     lcw, lrh = S // 16, S // 16
     lcx, lry = xx % lcw, yy % lrh
     lx, ly = xx // lcw, yy // lrh
-    on_mask = (rng.random((16, 16)) < 0.38)[ly, lx]
-    t_map = rng.random((16, 16))[ly, lx]
-    b_map = rng.uniform(0.55, 1.0, size=(16, 16)).astype(np.float32)[ly, lx]
-    active = (lcx >= 5) & (lcx < lcw - 5) & (lry >= 7) & (lry < lrh - 7) & on_mask
-    lit[..., 0] = 0.05
-    lit[..., 1] = 0.07
-    lit[..., 2] = 0.09
+    on_grid = np.zeros((16, 16), dtype=bool)
+    t_grid = np.zeros((16, 16), dtype=np.float32)
+    b_grid = np.ones((16, 16), dtype=np.float32)
+    for row in range(16):
+        if row in (0, 15) or rng.random() < 0.32:
+            continue
+        col = int(rng.integers(0, 4))
+        while col < 15:
+            span = int(rng.integers(2, 5))
+            if rng.random() < 0.46:
+                warm = float(rng.random())
+                bright = float(rng.uniform(0.55, 0.92))
+                for c in range(col, min(16, col + span)):
+                    on_grid[row, c] = True
+                    t_grid[row, c] = warm
+                    b_grid[row, c] = bright
+            col += span + int(rng.integers(2, 5))
+    on_mask = on_grid[ly, lx]
+    t_map = t_grid[ly, lx]
+    b_map = b_grid[ly, lx]
+    active = (lcx >= 5) & (lcx < lcw - 5) & (lry >= 8) & (lry < lrh - 8) & on_mask
+    lit[..., 0] = 0.04
+    lit[..., 1] = 0.05
+    lit[..., 2] = 0.07
     lit[..., 3] = 0.0
-    r_c = np.where(t_map < 0.65, 1.00, 0.96)
-    g_c = np.where(t_map < 0.65, 0.79, 0.91)
-    b_c = np.where(t_map < 0.65, 0.44, 0.76)
+    r_c = np.where(t_map < 0.72, 1.00, 0.95)
+    g_c = np.where(t_map < 0.72, 0.80, 0.90)
+    b_c = np.where(t_map < 0.72, 0.46, 0.74)
     lit[..., 0] = np.where(active, r_c * b_map, lit[..., 0])
     lit[..., 1] = np.where(active, g_c * b_map, lit[..., 1])
     lit[..., 2] = np.where(active, b_c * b_map, lit[..., 2])
-    lit[..., 3] = np.where(active, 0.96, 0.0)
+    lit[..., 3] = np.where(active, 0.94, 0.0)
     images["lights_windows"] = _save_rgba_png(
         "Tex_Lights_Windows_RGBA", lit, tex_dir / "tex_lights_windows_rgba.png", non_color=False,
     )
@@ -326,13 +343,13 @@ def _make_pbr_material(
 
 def create_materials(images: Dict[str, bpy.types.Image]) -> Dict[str, bpy.types.Material]:
     mats = {
-        "asphalt": _make_pbr_material("Mat_Asphalt_Road", (0.11, 0.115, 0.125, 1.0), 0.0, 0.78, normal_img=images["asphalt_normal"], normal_strength=0.65),
-        "concrete": _make_pbr_material("Mat_Concrete_Industrial", (0.52, 0.51, 0.49, 1.0), 0.0, 0.75, normal_img=images["concrete_normal"], normal_strength=0.55),
-        "facade": _make_pbr_material("Mat_Suburban_Facade", (0.68, 0.65, 0.59, 1.0), 0.04, 0.55, color_img=images["suburban_facade"], normal_img=images["concrete_normal"], normal_strength=0.35),
-        "roof_turf": _make_pbr_material("Mat_Roof_Turf_Atlas", (0.55, 0.30, 0.20, 1.0), 0.0, 0.80, color_img=images["roof_turf_atlas"], normal_img=images["concrete_normal"], normal_strength=0.30),
-        "solar": _make_pbr_material("Mat_Solar_PV", (0.05, 0.12, 0.27, 1.0), 0.35, 0.16, color_img=images["solar_pv"], normal_img=images["concrete_normal"], normal_strength=0.20),
-        "water_glass": _make_pbr_material("Mat_Water_Glass", (0.09, 0.38, 0.46, 1.0), 0.18, 0.07, alpha_scalar=0.82),
-        "lights_windows": _make_pbr_material("Lights_Approach_Windows", (0.95, 0.85, 0.65, 1.0), 0.0, 0.18, color_img=images["lights_windows"], use_alpha_from_img=True, emission_strength=2.8, emission_from_color_img=True),
+        "asphalt": _make_pbr_material("Mat_Asphalt_Road", (0.11, 0.115, 0.125, 1.0), 0.0, 0.80, normal_img=images["asphalt_normal"], normal_strength=0.65),
+        "concrete": _make_pbr_material("Mat_Concrete_Industrial", (0.26, 0.255, 0.245, 1.0), 0.0, 0.82, normal_img=images["concrete_normal"], normal_strength=0.55),
+        "facade": _make_pbr_material("Mat_Suburban_Facade", (0.48, 0.46, 0.43, 1.0), 0.04, 0.68, color_img=images["suburban_facade"], normal_img=images["concrete_normal"], normal_strength=0.35),
+        "roof_turf": _make_pbr_material("Mat_Roof_Turf_Atlas", (0.35, 0.25, 0.20, 1.0), 0.0, 0.86, color_img=images["roof_turf_atlas"], normal_img=images["concrete_normal"], normal_strength=0.35),
+        "solar": _make_pbr_material("Mat_Solar_PV", (0.04, 0.09, 0.22, 1.0), 0.28, 0.22, color_img=images["solar_pv"], normal_img=images["concrete_normal"], normal_strength=0.20),
+        "water_glass": _make_pbr_material("Mat_Water_Glass", (0.09, 0.34, 0.42, 1.0), 0.18, 0.08, alpha_scalar=0.82),
+        "lights_windows": _make_pbr_material("Lights_Approach_Windows", (0.95, 0.85, 0.65, 1.0), 0.0, 0.18, color_img=images["lights_windows"], use_alpha_from_img=True, emission_strength=2.2, emission_from_color_img=True),
         "lights_leds": _make_pbr_material("Lights_Road_LEDs", (1.0, 0.94, 0.82, 1.0), 0.0, 0.15, emission_color=(1.0, 0.92, 0.78, 1.0), emission_strength=5.5),
         "lights_stadium": _make_pbr_material("Lights_Stadium_Ring", (0.92, 0.97, 1.0, 1.0), 0.0, 0.12, emission_color=(0.90, 0.96, 1.0, 1.0), emission_strength=8.5),
         "lights_red": _make_pbr_material("Lights_Aviation_Red", (1.0, 0.04, 0.02, 1.0), 0.0, 0.10, emission_color=(1.0, 0.03, 0.01, 1.0), emission_strength=14.0),
@@ -573,24 +590,27 @@ def build_west_landmarks(bank: ApproachMeshBank) -> None:
     bm_glass = bank.get_bm(bucket, "water_glass")
     bm_turf = bank.get_bm(bucket, "roof_turf")
     bm_led = bank.get_bm(bucket, "lights_leds")
+    bm_road = bank.get_bm(bucket, "asphalt")
     bm_ring = bank.get_bm(bucket, "lights_stadium")
 
     # Solar Farm Patchwork (X in [-2800, -2150], Y in [-950, -560], 2.5 m tall)
-    add_box(bm_conc, -2475.0, -755.0, 0.0, 650.0, 390.0, Z_ROAD, cap_bottom=False)
+    # Use dark compacted gravel/asphalt yard + dual-pitched dark-blue solar arrays so north & south approaches read dark PV rows, never a white slab
+    add_box(bm_road, -2475.0, -755.0, 0.0, 650.0, 390.0, Z_ROAD, cap_bottom=False)
     for x0, x1 in [(-2785.0, -2490.0), (-2460.0, -2165.0)]:
         u_rep = (x1 - x0) / 12.0
         for y0, y1 in [(-938.0, -768.0), (-742.0, -574.0)]:
             y = y0 + 6.0
             while y <= y1 - 5.0:
-                _add_poly(bm_pv, [(x0, y - 3.2, 0.85), (x1, y - 3.2, 0.85), (x1, y + 3.2, 2.45), (x0, y + 3.2, 2.45)],
+                _add_poly(bm_pv, [(x0, y - 3.6, 0.95), (x1, y - 3.6, 0.95), (x1, y, 2.35), (x0, y, 2.35)],
                           [(0.0, 0.0), (u_rep, 0.0), (u_rep, 1.0), (0.0, 1.0)])
-                _add_poly(bm_conc, [(x1, y - 3.2, 0.77), (x0, y - 3.2, 0.77), (x0, y + 3.2, 2.37), (x1, y + 3.2, 2.37)])
-                y += 12.5
+                _add_poly(bm_pv, [(x1, y + 3.6, 0.95), (x0, y + 3.6, 0.95), (x0, y, 2.35), (x1, y, 2.35)],
+                          [(0.0, 0.0), (u_rep, 0.0), (u_rep, 1.0), (0.0, 1.0)])
+                y += 11.2
     add_box(bm_conc, -2475.0, -755.0, Z_ROAD, 22.0, 14.0, 3.8, cap_bottom=False)
     add_box(bm_led, -2475.0, -755.0, 4.0, 18.0, 0.6, 0.25)
 
     # Distribution Hub / Warehouses (X in [-4200, -3400], Y in [+150, +650], 11-14 m)
-    add_box(bm_conc, -3800.0, 400.0, 0.0, 800.0, 490.0, Z_PLAZA, cap_bottom=False)
+    add_box(bm_road, -3800.0, 400.0, 0.0, 800.0, 490.0, Z_PLAZA, cap_bottom=False)
     for name, wx, wy, wsx, wsy, wh in [
         ("West_DistHub_W1", -4040.0, 265.0, 230.0, 130.0, 12.8),
         ("West_DistHub_W2", -3765.0, 265.0, 210.0, 130.0, 13.4),
@@ -600,8 +620,9 @@ def build_west_landmarks(bank: ApproachMeshBank) -> None:
         ("West_DistHub_N3", -3495.0, 520.0, 175.0, 145.0, 13.2),
     ]:
         wh = safe_funnel_height_limit(wx - wsx*0.5, wx + wsx*0.5, wy - wsy*0.5, wy + wsy*0.5, wh)
-        add_box(bm_conc, wx, wy, Z_PLAZA, wsx, wsy, wh, cap_bottom=False)
-        add_box(bm_conc, wx, wy, Z_PLAZA + wh, wsx * 0.72, wsy * 0.24, 1.4)
+        add_box(bm_conc, wx, wy, Z_PLAZA, wsx, wsy, wh, cap_bottom=False, cap_top=False)
+        add_box(bm_turf, wx, wy, Z_PLAZA + wh - 0.15, wsx + 0.2, wsy + 0.2, 0.15, cap_bottom=False, top_band=BAND_SLATE)
+        add_box(bm_turf, wx, wy, Z_PLAZA + wh, wsx * 0.72, wsy * 0.24, 1.4, cap_bottom=False, top_band=BAND_SLATE)
         add_box(bm_glass, wx - wsx * 0.36, wy - wsy * 0.5 - 0.12, 3.2, wsx * 0.24, 0.22, 4.5)
         add_box(bm_led, wx + wsx * 0.10, wy - wsy * 0.5 - 0.35, 5.2, wsx * 0.62, 0.65, 0.30)
         bank.add_collider_if_tall(name, wx - wsx*0.5, wy - wsy*0.5, wx + wsx*0.5, wy + wsy*0.5, wh + 1.45)
@@ -708,6 +729,7 @@ def build_east_arterials(bank: ApproachMeshBank) -> None:
 def build_east_industrial(bank: ApproachMeshBank) -> None:
     bucket = "E2_Industrial"
     bm_conc = bank.get_bm(bucket, "concrete")
+    bm_roof = bank.get_bm(bucket, "roof_turf")
     bm_glass = bank.get_bm(bucket, "water_glass")
     bm_road = bank.get_bm(bucket, "asphalt")
     bm_led = bank.get_bm(bucket, "lights_leds")
@@ -727,9 +749,10 @@ def build_east_industrial(bank: ApproachMeshBank) -> None:
         ("East_CargoHall_08", 3165.0, -945.0, 190.0, 130.0, 11.4),
     ]:
         hh = safe_funnel_height_limit(hx - hsx*0.5, hx + hsx*0.5, hy - hsy*0.5, hy + hsy*0.5, hh)
-        add_box(bm_conc, hx, hy, 0.0, hsx + 24.0, hsy + 20.0, Z_PLAZA, cap_bottom=False)
-        add_box(bm_conc, hx, hy, Z_PLAZA, hsx, hsy, hh, cap_bottom=False)
-        add_box(bm_conc, hx, hy, Z_PLAZA + hh, hsx * 0.68, hsy * 0.20, 1.2)
+        add_box(bm_road, hx, hy, 0.0, hsx + 24.0, hsy + 20.0, Z_PLAZA, cap_bottom=False)
+        add_box(bm_conc, hx, hy, Z_PLAZA, hsx, hsy, hh, cap_bottom=False, cap_top=False)
+        add_box(bm_roof, hx, hy, Z_PLAZA + hh - 0.15, hsx + 0.2, hsy + 0.2, 0.15, cap_bottom=False, top_band=BAND_SLATE)
+        add_box(bm_roof, hx, hy, Z_PLAZA + hh, hsx * 0.68, hsy * 0.20, 1.2, cap_bottom=False, top_band=BAND_SLATE)
         add_box(bm_glass, hx - hsx * 0.30, hy + hsy * 0.5 + 0.12, 3.0, hsx * 0.25, 0.22, 4.2)
         add_box(bm_led, hx + hsx * 0.08, hy + hsy * 0.5 + 0.35, 5.0, hsx * 0.60, 0.65, 0.28)
         bank.add_collider_if_tall(name, hx - hsx*0.5, hy - hsy*0.5, hx + hsx*0.5, hy + hsy*0.5, hh + 1.25)
@@ -814,7 +837,7 @@ def build_east_landmarks(bank: ApproachMeshBank) -> None:
 
     # Circular Water-Treatment Clarifier Basins (X=+2550, Y=+320, low profile 3 m)
     wx, wy = 2550.0, 320.0
-    add_box(bm_conc, wx, wy, 0.0, 310.0, 210.0, Z_PLAZA, cap_bottom=False)
+    add_box(bm_road, wx, wy, 0.0, 310.0, 210.0, Z_PLAZA, cap_bottom=False)
     for tx, ty, tr in [
         (wx - 72.0, wy - 42.0, 26.0), (wx - 4.0, wy - 42.0, 26.0),
         (wx - 72.0, wy + 42.0, 26.0), (wx - 4.0, wy + 42.0, 26.0),

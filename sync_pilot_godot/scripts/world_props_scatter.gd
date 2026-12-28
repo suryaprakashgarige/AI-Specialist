@@ -196,15 +196,28 @@ func _build_city_infill(rng: RandomNumberGenerator) -> void:
 	var apt_cols: Array[Color] = []
 	var wares: Array[Transform3D] = []
 	var palette: Array[Color] = [
-		Color(0.84, 0.86, 0.90), # cool concrete
-		Color(0.76, 0.80, 0.86), # steel-blue
-		Color(0.88, 0.85, 0.79), # warm limestone
-		Color(0.72, 0.73, 0.75), # muted slate
-		Color(0.92, 0.86, 0.81), # light sand
+		Color(0.76, 0.78, 0.82), # cool concrete
+		Color(0.62, 0.67, 0.74), # steel-blue
+		Color(0.78, 0.76, 0.71), # muted limestone
+		Color(0.56, 0.58, 0.61), # charcoal slate
+		Color(0.68, 0.66, 0.63), # warm grey stone
 	]
-	# Subtle urban block asphalt/concrete ground pads beneath Tech Park & Downtown
+	# CC0 weathered asphalt/concrete urban ground pads beneath Tech Park & Downtown
 	var pad_mat := StandardMaterial3D.new()
-	pad_mat.albedo_color = Color(0.24, 0.25, 0.27)
+	pad_mat.albedo_color = Color(0.56, 0.57, 0.58)
+	var conc_tex := load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png") as Texture2D
+	var conc_nrm := load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png") as Texture2D
+	var conc_rgh := load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_rough_1k.png") as Texture2D
+	if conc_tex != null:
+		pad_mat.albedo_texture = conc_tex
+		pad_mat.normal_enabled = conc_nrm != null
+		pad_mat.normal_texture = conc_nrm
+		pad_mat.normal_scale = 0.55
+		pad_mat.roughness_texture = conc_rgh
+		pad_mat.uv1_triplanar = true
+		pad_mat.uv1_world_triplanar = true
+		pad_mat.uv1_scale = Vector3(0.035, 0.035, 0.035)
+		pad_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	pad_mat.roughness = 0.92
 	var pads: Array = [
 		[Vector3(0.0, 0.012, -1570.0), Vector3(3050.0, 0.04, 1020.0), "TechPark_GroundPad"],
@@ -319,6 +332,8 @@ func _walk_extract(node: Node) -> void:
 				if not light_materials.has(key):
 					var dup := mat.duplicate() as BaseMaterial3D
 					dup.emission_enabled = true
+					if dup.albedo_texture != null:
+						dup.set_meta("orig_alb_tex", dup.albedo_texture)
 					light_materials[key] = dup
 					_base_energy[key] = maxf(dup.emission_energy_multiplier, 0.5)
 				m.surface_set_material(surf_idx, light_materials[key])
@@ -380,7 +395,20 @@ func _apply_emissive() -> void:
 	for mat_name in regimes:
 		if light_materials.has(mat_name):
 			var mat := light_materials[mat_name] as BaseMaterial3D
-			mat.emission_energy_multiplier = float(_base_energy.get(mat_name, 1.0)) * float(regimes[mat_name])
+			var mult := float(regimes[mat_name])
+			mat.emission_energy_multiplier = float(_base_energy.get(mat_name, 1.0)) * mult
+			if mat_name == "Lights_Apt_Win" or mat_name == "Lights_House_Win":
+				if mult < 0.01:
+					mat.albedo_color = Color(0.10, 0.13, 0.18, 1.0)
+					mat.roughness = 0.22
+					mat.metallic = 0.18
+					mat.albedo_texture = null
+				else:
+					mat.albedo_color = Color(1.0, 0.92, 0.76, 1.0)
+					mat.roughness = 0.18
+					mat.metallic = 0.0
+					if mat.has_meta("orig_alb_tex"):
+						mat.albedo_texture = mat.get_meta("orig_alb_tex") as Texture2D
 
 
 func _process(delta: float) -> void:

@@ -42,6 +42,12 @@ var tex_asph_rgh: Texture2D
 var tex_cliff_alb: Texture2D
 var tex_cliff_nrm: Texture2D
 var tex_cliff_rgh: Texture2D
+var tex_dirty_conc_alb: Texture2D
+var tex_dirty_conc_nrm: Texture2D
+var tex_dirty_conc_rgh: Texture2D
+var tex_asph02_alb: Texture2D
+var tex_asph02_nrm: Texture2D
+var tex_asph02_rgh: Texture2D
 var tex_hub_ortho: Texture2D
 
 const GLB_LIGHT_PREFIXES := [
@@ -65,6 +71,7 @@ var gse_fleet = null
 var tree_colliders: Array = []
 var light_mats: Array[StandardMaterial3D] = []
 var city_window_mats: Array[StandardMaterial3D] = []
+var city_window_nodes: Array[MeshInstance3D] = []
 var city_led_mats: Array[StandardMaterial3D] = []
 var city_beacon_mats: Array[StandardMaterial3D] = []
 var water_mats: Array[ShaderMaterial] = []
@@ -105,6 +112,12 @@ func _ready() -> void:
 	tex_cliff_alb = load("res://assets/pbr_cc0/cliff_side/cliff_side_diffuse_1k.png")
 	tex_cliff_nrm = load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png")
 	tex_cliff_rgh = load("res://assets/pbr_cc0/cliff_side/cliff_side_rough_1k.png")
+	tex_dirty_conc_alb = load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png")
+	tex_dirty_conc_nrm = load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png")
+	tex_dirty_conc_rgh = load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_rough_1k.png")
+	tex_asph02_alb = load("res://assets/pbr_cc0/asphalt_02/asphalt_02_diffuse_1k.png")
+	tex_asph02_nrm = load("res://assets/pbr_cc0/asphalt_02/asphalt_02_nor_gl_1k.png")
+	tex_asph02_rgh = load("res://assets/pbr_cc0/asphalt_02/asphalt_02_rough_1k.png")
 	tex_hub_ortho = load("res://assets/terrain_data/hub_ortho_8x4km.png")
 	var gov := get_node_or_null("/root/QualityGovernor")
 	if gov != null and gov.has_signal("tier_changed"):
@@ -143,6 +156,7 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 	gse_fleet = null
 	light_mats.clear()
 	city_window_mats.clear()
+	city_window_nodes.clear()
 	city_led_mats.clear()
 	city_beacon_mats.clear()
 	water_mats.clear()
@@ -466,11 +480,39 @@ func _apply_city_north_fixups(node: Node) -> void:
 						var gdup := mat.duplicate() as BaseMaterial3D
 						gdup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 						mi.set_surface_override_material(s, gdup)
+					elif mname == "Mat_Concrete_Industrial" or mname == "Mat_Concrete_Infra":
+						var cdup := StandardMaterial3D.new()
+						cdup.albedo_color = Color(0.74, 0.73, 0.71)
+						cdup.albedo_texture = tex_dirty_conc_alb
+						cdup.normal_enabled = tex_dirty_conc_nrm != null
+						cdup.normal_texture = tex_dirty_conc_nrm
+						cdup.normal_scale = 0.60
+						cdup.roughness = 0.88
+						cdup.roughness_texture = tex_dirty_conc_rgh
+						cdup.uv1_triplanar = true
+						cdup.uv1_world_triplanar = true
+						cdup.uv1_scale = Vector3(0.055, 0.055, 0.055)
+						cdup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						mi.set_surface_override_material(s, cdup)
+					elif mname == "Mat_Asphalt_Road":
+						var adup := StandardMaterial3D.new()
+						adup.albedo_color = Color(0.78, 0.79, 0.82)
+						adup.albedo_texture = tex_asph02_alb
+						adup.normal_enabled = tex_asph02_nrm != null
+						adup.normal_texture = tex_asph02_nrm
+						adup.normal_scale = 0.50
+						adup.roughness = 0.86
+						adup.roughness_texture = tex_asph02_rgh
+						adup.uv1_triplanar = true
+						adup.uv1_world_triplanar = true
+						adup.uv1_scale = Vector3(0.075, 0.075, 0.075)
+						adup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						mi.set_surface_override_material(s, adup)
 					elif mname == "Mat_Solar_PV":
 						var sdup := mat.duplicate() as StandardMaterial3D
-						sdup.albedo_color = Color(0.24, 0.30, 0.44)
-						sdup.metallic = 0.14
-						sdup.roughness = 0.36
+						sdup.albedo_color = Color(0.14, 0.21, 0.36)
+						sdup.metallic = 0.28
+						sdup.roughness = 0.28
 						mi.set_surface_override_material(s, sdup)
 					elif mname == "Lights_Tower_Windows" or mname == "Lights_Approach_Windows":
 						var wdup := mat.duplicate() as StandardMaterial3D
@@ -480,6 +522,8 @@ func _apply_city_north_fixups(node: Node) -> void:
 						wdup.emission_enabled = true
 						mi.set_surface_override_material(s, wdup)
 						city_window_mats.append(wdup)
+						if not city_window_nodes.has(mi):
+							city_window_nodes.append(mi)
 					elif mname == "Lights_Aviation_Red":
 						mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 						var rdup := mat.duplicate() as StandardMaterial3D
@@ -873,13 +917,44 @@ func _emit_chunked_mm(prefix: String, mesh: Mesh, mat: Material, xforms: Array[T
 		enhancer_root.add_child(mmi)
 
 
+func _sample_ortho_wood_score(img: Image, x: float, z: float) -> float:
+	if img == null:
+		return 0.0
+	var u := clampf((x + 4096.0) / 8192.0, 0.002, 0.998)
+	var v := clampf((z + 2048.0) / 5120.0, 0.002, 0.998)
+	var iw := img.get_width()
+	var ih := img.get_height()
+	var px := clampi(int(u * float(iw)), 2, iw - 3)
+	var py := clampi(int(v * float(ih)), 2, ih - 3)
+	var c := img.get_pixel(px, py)
+	var lum := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+	# Dark green woodlots & natural vegetation pockets
+	var exg := c.g - 0.5 * (c.r + c.b)
+	var wood := clampf((exg - 0.012) * 8.0, 0.0, 1.0) * (1.0 - smoothstep(0.28, 0.44, lum))
+	# Field-boundary hedgerow / windbreak edges from real ortho gradient
+	var cx := img.get_pixel(px + 2, py)
+	var cy := img.get_pixel(px, py + 2)
+	var lx := 0.299 * cx.r + 0.587 * cx.g + 0.114 * cx.b
+	var ly := 0.299 * cy.r + 0.587 * cy.g + 0.114 * cy.b
+	var edge := smoothstep(0.032, 0.095, Vector2(lx - lum, ly - lum).length())
+	return clampf(maxf(wood * 0.92, edge * 0.85), 0.0, 1.0)
+
+
 func _build_forest(is_hub: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 202612
 
 	var max_r := 4200.0 if is_hub else 2200.0
-	var attempts := 22000 if is_hub else 17500
+	var cluster_seeds := 6800 if is_hub else 4400
 	var cell_sz := 1100.0 if is_hub else 650.0
+
+	var ortho_img: Image = null
+	if is_hub and tex_hub_ortho != null:
+		var raw_img := tex_hub_ortho.get_image()
+		if raw_img != null:
+			ortho_img = raw_img.duplicate() as Image
+			if ortho_img.is_compressed():
+				ortho_img.decompress()
 
 	var b_xfs: Array[Transform3D] = []
 	var b_cols: Array[Color] = []
@@ -895,47 +970,76 @@ func _build_forest(is_hub: bool) -> void:
 	var s_cols: Array[Color] = []
 	tree_colliders.clear()
 
-	var bark_col := Color(0.28, 0.21, 0.15)
-	for _i in attempts:
-		# Concentrate more lush forest density closer to the airport perimeter & ridges
+	var bark_col := Color(0.24, 0.19, 0.14)
+	# Seed imagery-driven woodlot clumps, hedgerows & riparian strips (zero lone dotty farmland trees)
+	for _s in cluster_seeds:
 		var u := pow(rng.randf(), 0.72)
-		var r := lerpf(280.0 if not is_hub else 350.0, max_r, u)
+		var r := lerpf(320.0 if not is_hub else 430.0, max_r, u)
 		var ang := rng.randf_range(0.0, TAU)
-		var x := cos(ang) * r
-		var z := sin(ang) * r
-		if _is_clear_zone(x, z, is_hub):
-			continue
-		# Natural grove clustering via fBm density mask (leaving meadows & clearings!)
-		var grove := _vnoise(x * 0.0045 + 3.1, z * 0.0045 - 1.9)
-		if grove < 0.30 and rng.randf() > 0.22:
+		var cx := cos(ang) * r
+		var cz := sin(ang) * r
+		if _is_clear_zone(cx, cz, is_hub):
 			continue
 
-		var pick := rng.randf()
-		var yaw := rng.randf_range(0.0, TAU)
-		var pos := Vector3(x, -0.05, z)
-		if pick < 0.42:
-			var sc := rng.randf_range(0.95, 2.05)
-			var sy := sc * rng.randf_range(0.9, 1.2)
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc)), pos)
-			b_xfs.append(xf)
-			b_trunks.append(xf)
-			b_cols.append(Color.from_hsv(rng.randf_range(0.22, 0.31), rng.randf_range(0.24, 0.38), rng.randf_range(0.58, 0.84)))
-			b_tcols.append(bark_col)
-			tree_colliders.append([snappedf(x, 0.1), snappedf(z, 0.1), snappedf(0.35 * sc, 0.05), snappedf(3.6 * sc, 0.1), snappedf(9.2 * sy, 0.1), 0])
-		elif pick < 0.70:
-			var sc := rng.randf_range(1.0, 2.25)
-			var sy := sc * rng.randf_range(0.95, 1.35)
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc)), pos)
-			p_xfs.append(xf)
-			p_trunks.append(xf)
-			p_cols.append(Color.from_hsv(rng.randf_range(0.29, 0.37), rng.randf_range(0.22, 0.36), rng.randf_range(0.52, 0.76)))
-			p_tcols.append(bark_col)
-			tree_colliders.append([snappedf(x, 0.1), snappedf(z, 0.1), snappedf(0.32 * sc, 0.05), snappedf(2.9 * sc, 0.1), snappedf(11.4 * sy, 0.1), 1])
+		var density := 0.0
+		if is_hub:
+			var near_river := false
+			for rs in _river_samples:
+				if absf(cx - rs.x) < 160.0 and absf(cz - rs.y) < rs.z + 115.0:
+					near_river = true
+					break
+			var in_tile := absf(cx) < 4050.0 and cz > -2000.0 and cz < 3000.0
+			var ortho_w := _sample_ortho_wood_score(ortho_img, cx, cz) if in_tile else 0.0
+			var grove_n := _vnoise(cx * 0.0038 + 3.1, cz * 0.0038 - 1.9)
+			var hedge_band := 1.0 if (absf(cz - 52.0) < 58.0 or absf(cz - 440.0) < 58.0) and absf(cx) < 4050.0 else 0.0
+			var park_belt := 0.82 if (cz < -2120.0 and cz > -2410.0 and absf(cx) < 1450.0 and grove_n > 0.34) else 0.0
+			density = maxf(maxf(ortho_w, park_belt), 0.92 if near_river else (0.78 * hedge_band))
+			if not in_tile:
+				density = maxf(density, smoothstep(0.36, 0.68, grove_n))
+			if density < 0.24:
+				continue
 		else:
-			var sc := rng.randf_range(0.75, 1.65)
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.7, 1.15), sc)), pos)
-			s_xfs.append(xf)
-			s_cols.append(Color.from_hsv(rng.randf_range(0.21, 0.31), rng.randf_range(0.24, 0.36), rng.randf_range(0.56, 0.78)))
+			var grove_g := _vnoise(cx * 0.0055 + 2.3, cz * 0.0055 - 1.4)
+			if grove_g < 0.34:
+				continue
+			density = clampf((grove_g - 0.25) * 1.5, 0.38, 1.0)
+
+		var trees_in_clump := rng.randi_range(4, 7 if density > 0.60 else 5)
+		var spread := rng.randf_range(12.0, 26.0)
+		var clump_pine := rng.randf() < 0.34
+		for k in trees_in_clump:
+			var a := rng.randf_range(0.0, TAU)
+			var d := sqrt(rng.randf()) * spread
+			var x := cx + cos(a) * d
+			var z := cz + sin(a) * d
+			if _is_clear_zone(x, z, is_hub):
+				continue
+			var pos := Vector3(x, -0.05, z)
+			var yaw := rng.randf_range(0.0, TAU)
+			var pick := rng.randf()
+			var is_edge := k >= trees_in_clump - 2
+			if is_edge and pick < 0.58:
+				var sc_b := rng.randf_range(0.85, 1.75)
+				s_xfs.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc_b, sc_b * rng.randf_range(0.68, 1.1), sc_b)), pos))
+				s_cols.append(Color.from_hsv(rng.randf_range(0.20, 0.29), rng.randf_range(0.22, 0.32), rng.randf_range(0.46, 0.66)))
+			elif not clump_pine and pick < 0.78:
+				var sc := rng.randf_range(1.05, 2.20)
+				var sy := sc * rng.randf_range(0.88, 1.24)
+				var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc)), pos)
+				b_xfs.append(xf)
+				b_trunks.append(xf)
+				b_cols.append(Color.from_hsv(rng.randf_range(0.19, 0.30), rng.randf_range(0.20, 0.32), rng.randf_range(0.48, 0.70)))
+				b_tcols.append(bark_col)
+				tree_colliders.append([snappedf(x, 0.1), snappedf(z, 0.1), snappedf(0.35 * sc, 0.05), snappedf(3.6 * sc, 0.1), snappedf(9.2 * sy, 0.1), 0])
+			else:
+				var sc := rng.randf_range(1.05, 2.35)
+				var sy := sc * rng.randf_range(0.95, 1.38)
+				var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc)), pos)
+				p_xfs.append(xf)
+				p_trunks.append(xf)
+				p_cols.append(Color.from_hsv(rng.randf_range(0.28, 0.36), rng.randf_range(0.18, 0.29), rng.randf_range(0.42, 0.62)))
+				p_tcols.append(bark_col)
+				tree_colliders.append([snappedf(x, 0.1), snappedf(z, 0.1), snappedf(0.32 * sc, 0.05), snappedf(2.9 * sc, 0.1), snappedf(11.4 * sy, 0.1), 1])
 
 	var bark_mat := StandardMaterial3D.new()
 	bark_mat.albedo_color = Color(1, 1, 1)
@@ -1027,7 +1131,10 @@ func set_lighting_mode(idx: int) -> void:
 	var p_mult := 2.8 if idx == 0 else (5.5 if idx == 1 else 8.5)
 	for pm in papi_mats:
 		pm.emission_energy_multiplier = p_mult
-	var w_mult := 0.0 if idx == 0 else (1.1 if idx == 1 else 2.8)
+	var w_mult := 0.0 if idx == 0 else (1.1 if idx == 1 else 2.2)
+	for wn in city_window_nodes:
+		if is_instance_valid(wn):
+			wn.visible = (idx != 0)
 	for wm in city_window_mats:
 		wm.emission_energy_multiplier = w_mult
 	var led_mult := 0.3 if idx == 0 else (1.4 if idx == 1 else 2.6)

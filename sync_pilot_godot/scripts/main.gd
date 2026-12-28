@@ -1128,7 +1128,7 @@ func _apply_lighting(idx: int) -> void:
 			sky_mat.set_shader_parameter("star_strength", 0.0)
 			sky_mat.set_shader_parameter("sky_energy", 1.12)
 	elif idx == 1:
-		lighting_btn.text = "Golden Hour"
+		lighting_btn.text = "Golden"
 		sun_light.light_color = Color(1.0, 0.78, 0.52)
 		sun_light.light_energy = 2.65
 		sun_light.rotation_degrees = Vector3(-11, 36, 0)
