@@ -65,7 +65,7 @@ const AIRCRAFT_SPECS := {
 		"path": "res://assets/DA40NG_Trainer_v4.glb",
 		"default_airport": "modern_airport_v2",
 		"gear_h": 1.02,
-		"rest_agl": 0.9044,
+		"rest_agl": 0.9282,
 		"cockpit_offset": Vector3(-0.28, 0.62, -0.15),
 		"chase_dist": 14.0,
 		"chase_height": 4.5,
@@ -696,7 +696,20 @@ func _select_aircraft(id: String) -> void:
 		_index_nodes(active_model)
 		_bind_cockpit_screens()
 		_apply_aircraft_clearcoat(active_model)
+		_apply_da40_gear_clearance(id)
 	_reset_aircraft(true)
+
+
+func _apply_da40_gear_clearance(id: String) -> void:
+	if id != "da40":
+		return
+	# Eliminate -2.3 cm main / -3.6 cm nose tire-to-pant intersections inside DA40NG_Trainer_v4.glb
+	for nm in ["WheelPant_Main_L", "WheelPant_Main_L_WellTrim", "WheelPant_Main_R", "WheelPant_Main_R_WellTrim"]:
+		if rig_nodes.has(nm):
+			(rig_nodes[nm] as Node3D).position.y += 0.032
+	for nm in ["WheelPant_Nose", "WheelPant_Nose_WellTrim"]:
+		if rig_nodes.has(nm):
+			(rig_nodes[nm] as Node3D).position.y += 0.038
 
 
 func _apply_aircraft_clearcoat(node: Node) -> void:

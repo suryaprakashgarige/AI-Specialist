@@ -69,7 +69,7 @@ AIRCRAFT_SPECS: dict[str, dict[str, Any]] = {
         "local_xml": True,
         "local_engine": True,
         "gear_h": 1.02,
-        "rest_agl": 0.9044,
+        "rest_agl": 0.9282,
         "num_engines": 1,
         "rpm_scale": 1.0,
         "retractable_gear": False,
