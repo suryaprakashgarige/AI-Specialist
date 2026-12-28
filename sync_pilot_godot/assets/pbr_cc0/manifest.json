@@ -1,0 +1,234 @@
+[
+  {
+    "id": "grass_ground",
+    "role": "grass",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/grass_ground",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\grass_ground\\grass_ground_diffuse_1k.png",
+        "bytes": 5696034
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\grass_ground\\grass_ground_nor_gl_1k.png",
+        "bytes": 6072059
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\grass_ground\\grass_ground_rough_1k.png",
+        "bytes": 1648048
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\grass_ground\\grass_ground_ao_1k.png",
+        "bytes": 2000077
+      }
+    }
+  },
+  {
+    "id": "farm_soil",
+    "role": "soil",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/farm_soil",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/farm_soil/farm_soil_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\farm_soil\\farm_soil_diffuse_1k.png",
+        "bytes": 6236841
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/farm_soil/farm_soil_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\farm_soil\\farm_soil_nor_gl_1k.png",
+        "bytes": 7129440
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/farm_soil/farm_soil_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\farm_soil\\farm_soil_rough_1k.png",
+        "bytes": 1603831
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/farm_soil/farm_soil_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\farm_soil\\farm_soil_ao_1k.png",
+        "bytes": 1769846
+      }
+    }
+  },
+  {
+    "id": "asphalt_02",
+    "role": "asphalt",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/asphalt_02",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\asphalt_02\\asphalt_02_diffuse_1k.png",
+        "bytes": 2485545
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\asphalt_02\\asphalt_02_nor_gl_1k.png",
+        "bytes": 2323825
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\asphalt_02\\asphalt_02_rough_1k.png",
+        "bytes": 732747
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\asphalt_02\\asphalt_02_ao_1k.png",
+        "bytes": 733585
+      }
+    }
+  },
+  {
+    "id": "dirty_concrete",
+    "role": "concrete",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/dirty_concrete",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirty_concrete/dirty_concrete_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\dirty_concrete\\dirty_concrete_diffuse_1k.png",
+        "bytes": 2168986
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirty_concrete/dirty_concrete_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\dirty_concrete\\dirty_concrete_nor_gl_1k.png",
+        "bytes": 2809688
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirty_concrete/dirty_concrete_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\dirty_concrete\\dirty_concrete_rough_1k.png",
+        "bytes": 492266
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/dirty_concrete/dirty_concrete_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\dirty_concrete\\dirty_concrete_ao_1k.png",
+        "bytes": 459770
+      }
+    }
+  },
+  {
+    "id": "cliff_side",
+    "role": "rock",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/cliff_side",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/cliff_side/cliff_side_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\cliff_side\\cliff_side_diffuse_1k.png",
+        "bytes": 5608489
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/cliff_side/cliff_side_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\cliff_side\\cliff_side_nor_gl_1k.png",
+        "bytes": 5658685
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/cliff_side/cliff_side_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\cliff_side\\cliff_side_rough_1k.png",
+        "bytes": 1719311
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/cliff_side/cliff_side_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\cliff_side\\cliff_side_ao_1k.png",
+        "bytes": 1624862
+      }
+    }
+  },
+  {
+    "id": "aerial_asphalt_01",
+    "role": "asphalt_clean",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/aerial_asphalt_01",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_asphalt_01/aerial_asphalt_01_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\aerial_asphalt_01\\aerial_asphalt_01_diffuse_1k.png",
+        "bytes": 2337475
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_asphalt_01/aerial_asphalt_01_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\aerial_asphalt_01\\aerial_asphalt_01_nor_gl_1k.png",
+        "bytes": 1671509
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_asphalt_01/aerial_asphalt_01_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\aerial_asphalt_01\\aerial_asphalt_01_rough_1k.png",
+        "bytes": 525889
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/aerial_asphalt_01/aerial_asphalt_01_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\aerial_asphalt_01\\aerial_asphalt_01_ao_1k.png",
+        "bytes": 640881
+      }
+    }
+  },
+  {
+    "id": "brushed_concrete",
+    "role": "concrete_clean",
+    "provider": "Poly Haven",
+    "license": "CC0 1.0",
+    "page": "https://polyhaven.com/a/brushed_concrete",
+    "files": {
+      "Diffuse": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brushed_concrete/brushed_concrete_diff_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\brushed_concrete\\brushed_concrete_diffuse_1k.png",
+        "bytes": 5707708
+      },
+      "nor_gl": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brushed_concrete/brushed_concrete_nor_gl_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\brushed_concrete\\brushed_concrete_nor_gl_1k.png",
+        "bytes": 5486315
+      },
+      "Rough": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brushed_concrete/brushed_concrete_rough_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\brushed_concrete\\brushed_concrete_rough_1k.png",
+        "bytes": 2553272
+      },
+      "AO": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brushed_concrete/brushed_concrete_ao_1k.png",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\brushed_concrete\\brushed_concrete_ao_1k.png",
+        "bytes": 1898023
+      }
+    }
+  },
+  {
+    "id": "Grass004",
+    "role": "grass_lush",
+    "provider": "ambientCG",
+    "license": "CC0 1.0",
+    "page": "https://ambientcg.com/view?id=Grass004",
+    "files": {
+      "Grass004_1K-PNG_AmbientOcclusion.png": {
+        "url": "https://ambientcg.com/get?file=Grass004_1K-PNG.zip",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\Grass004\\Grass004_1K-PNG_AmbientOcclusion.png",
+        "bytes": 880694
+      },
+      "Grass004_1K-PNG_Color.png": {
+        "url": "https://ambientcg.com/get?file=Grass004_1K-PNG.zip",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\Grass004\\Grass004_1K-PNG_Color.png",
+        "bytes": 2233725
+      },
+      "Grass004_1K-PNG_NormalGL.png": {
+        "url": "https://ambientcg.com/get?file=Grass004_1K-PNG.zip",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\Grass004\\Grass004_1K-PNG_NormalGL.png",
+        "bytes": 5986739
+      },
+      "Grass004_1K-PNG_Roughness.png": {
+        "url": "https://ambientcg.com/get?file=Grass004_1K-PNG.zip",
+        "path": "sync_pilot_godot\\assets\\pbr_cc0\\Grass004\\Grass004_1K-PNG_Roughness.png",
+        "bytes": 826778
+      }
+    }
+  }
+]

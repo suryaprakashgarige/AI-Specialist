@@ -22,12 +22,27 @@ var sh_foliage: Shader
 var sh_water: Shader
 var sh_ocean: Shader
 var sh_coast_terrain: Shader
+var sh_t3d_hub: Shader
 
 var tex_broadleaf: Texture2D
 var tex_pine: Texture2D
 var tex_tuft: Texture2D
 var tex_water_nrm: Texture2D
 var tex_ocean_nrm: Texture2D
+var tex_grass_lush_alb: Texture2D
+var tex_grass_lush_nrm: Texture2D
+var tex_grass_lush_rgh: Texture2D
+var tex_grass_dry_alb: Texture2D
+var tex_grass_dry_nrm: Texture2D
+var tex_soil_alb: Texture2D
+var tex_soil_nrm: Texture2D
+var tex_asph_alb: Texture2D
+var tex_asph_nrm: Texture2D
+var tex_asph_rgh: Texture2D
+var tex_cliff_alb: Texture2D
+var tex_cliff_nrm: Texture2D
+var tex_cliff_rgh: Texture2D
+var tex_hub_ortho: Texture2D
 
 const GLB_LIGHT_PREFIXES := [
 	"Lights_Runway_",
@@ -70,12 +85,27 @@ func _ready() -> void:
 	sh_water = load("res://shaders/river_water.gdshader")
 	sh_ocean = load("res://shaders/ocean_coastal.gdshader")
 	sh_coast_terrain = load("res://shaders/coastal_terrain.gdshader")
+	sh_t3d_hub = load("res://shaders/terrain3d_hub.gdshader")
 
 	tex_broadleaf = load("res://assets/foliage/broadleaf_cluster.png")
 	tex_pine = load("res://assets/foliage/pine_bough.png")
 	tex_tuft = load("res://assets/foliage/grass_tuft.png")
 	tex_water_nrm = load("res://assets/foliage/tex_water_ripple_normal.png")
 	tex_ocean_nrm = load("res://assets/foliage/tex_ocean_wave_normal.png")
+	tex_grass_lush_alb = load("res://assets/pbr_cc0/Grass004/Grass004_1K-PNG_Color.png")
+	tex_grass_lush_nrm = load("res://assets/pbr_cc0/Grass004/Grass004_1K-PNG_NormalGL.png")
+	tex_grass_lush_rgh = load("res://assets/pbr_cc0/Grass004/Grass004_1K-PNG_Roughness.png")
+	tex_grass_dry_alb = load("res://assets/pbr_cc0/grass_ground/grass_ground_diffuse_1k.png")
+	tex_grass_dry_nrm = load("res://assets/pbr_cc0/grass_ground/grass_ground_nor_gl_1k.png")
+	tex_soil_alb = load("res://assets/pbr_cc0/farm_soil/farm_soil_diffuse_1k.png")
+	tex_soil_nrm = load("res://assets/pbr_cc0/farm_soil/farm_soil_nor_gl_1k.png")
+	tex_asph_alb = load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_diffuse_1k.png")
+	tex_asph_nrm = load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_nor_gl_1k.png")
+	tex_asph_rgh = load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_rough_1k.png")
+	tex_cliff_alb = load("res://assets/pbr_cc0/cliff_side/cliff_side_diffuse_1k.png")
+	tex_cliff_nrm = load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png")
+	tex_cliff_rgh = load("res://assets/pbr_cc0/cliff_side/cliff_side_rough_1k.png")
+	tex_hub_ortho = load("res://assets/terrain_data/hub_ortho_8x4km.png")
 	var gov := get_node_or_null("/root/QualityGovernor")
 	if gov != null and gov.has_signal("tier_changed"):
 		gov.connect("tier_changed", _on_quality_tier_changed)
@@ -84,6 +114,9 @@ func _ready() -> void:
 func _on_quality_tier_changed(tier: int) -> void:
 	if enhancer_root == null:
 		return
+	var t3d := enhancer_root.get_node_or_null("HubTerrain3D")
+	if t3d != null:
+		t3d.set("mesh_size", 32 if tier == 0 else 48)
 	var show_tufts := tier != 0
 	var vis_mult := 0.55 if tier == 0 else (0.82 if tier == 1 else 1.0)
 	_apply_scatter_tier(enhancer_root, show_tufts, vis_mult)
@@ -137,6 +170,7 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 	if is_hub:
 		_load_river_samples()
 		_flatten_hub_skirt_basin(airport_node)
+		_attach_hub_terrain3d(airport_node)
 	active_rwy_cx = float(ap_cfg.get("rwy_cx", 0.0))
 	active_tdz_x = float(ap_cfg.get("tdz_x", -1220.0 if is_hub else -380.0))
 	active_papi_x = float(ap_cfg.get("papi_x", -1355.66 if is_hub else -335.64))
@@ -216,6 +250,12 @@ func _apply_challenge_strip_fixups(node: Node) -> void:
 		elif n == "Terrain_Cliff_Valley" and sh_coast_terrain != null:
 			var ctm := ShaderMaterial.new()
 			ctm.shader = sh_coast_terrain
+			ctm.set_shader_parameter("grass_lush_alb", tex_grass_lush_alb)
+			ctm.set_shader_parameter("grass_dry_alb", tex_grass_dry_alb)
+			ctm.set_shader_parameter("grass_dry_nrm", tex_grass_dry_nrm)
+			ctm.set_shader_parameter("rock_alb", tex_cliff_alb)
+			ctm.set_shader_parameter("rock_nrm", tex_cliff_nrm)
+			ctm.set_shader_parameter("rock_rgh", tex_cliff_rgh)
 			mi.material_override = ctm
 		elif n == "Runway_09_27_Surface":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -242,6 +282,60 @@ func _apply_challenge_strip_fixups(node: Node) -> void:
 		_apply_challenge_strip_fixups(child)
 
 
+func _attach_hub_terrain3d(airport_node: Node) -> void:
+	const T3D_DIR := "res://assets/terrain_data/hub_t3d"
+	if not ClassDB.class_exists("Terrain3D") or not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(T3D_DIR)):
+		return
+	var t3d = ClassDB.instantiate("Terrain3D")
+	t3d.name = "HubTerrain3D"
+	t3d.set("region_size", 256)
+	t3d.set("vertex_spacing", 4.0)
+	t3d.set("collision_mode", 0) # Frozen WorldCollider owns all ground/obstacle collision
+	t3d.set("cast_shadows", 0) # Flat terrain does not need to render into directional shadow atlas
+	t3d.set("free_editor_textures", false)
+	t3d.set("mesh_size", 48)
+	t3d.set("mesh_lods", 7)
+	t3d.set("data_directory", T3D_DIR)
+
+	var assets = ClassDB.instantiate("Terrain3DAssets")
+	var ta = ClassDB.instantiate("Terrain3DTextureAsset")
+	ta.set("name", "Grass004")
+	ta.set("albedo_texture", tex_grass_lush_alb)
+	ta.set("normal_texture", tex_grass_lush_nrm)
+	ta.set("uv_scale", 0.08)
+	assets.call("set_texture_asset", 0, ta)
+	t3d.set("assets", assets)
+
+	var tmat = ClassDB.instantiate("Terrain3DMaterial")
+	tmat.set("world_background", 0) # NONE — outer Surroundings_Terrain_Skirt continues beyond 8x5 km
+	tmat.set("show_checkered", false)
+	tmat.set("shader_override_enabled", true)
+	tmat.set("shader_override", sh_t3d_hub)
+	t3d.set("material", tmat)
+	enhancer_root.add_child(t3d)
+
+	tmat.call("set_shader_param", "ortho_map", tex_hub_ortho)
+	tmat.call("set_shader_param", "grass_lush_alb", tex_grass_lush_alb)
+	tmat.call("set_shader_param", "grass_lush_nrm", tex_grass_lush_nrm)
+	tmat.call("set_shader_param", "grass_lush_rgh", tex_grass_lush_rgh)
+	tmat.call("set_shader_param", "grass_dry_alb", tex_grass_dry_alb)
+	tmat.call("set_shader_param", "grass_dry_nrm", tex_grass_dry_nrm)
+	tmat.call("set_shader_param", "soil_alb", tex_soil_alb)
+	tmat.call("set_shader_param", "soil_nrm", tex_soil_nrm)
+	tmat.call("set_shader_param", "tile_min_xz", Vector2(-4096.0, -2048.0))
+	tmat.call("set_shader_param", "tile_size_xz", Vector2(8192.0, 5120.0))
+	tmat.call("update")
+	_hide_node_matching(airport_node, "Site_Terrain_Pad")
+
+
+func _hide_node_matching(node: Node, substr: String) -> void:
+	if node is MeshInstance3D and String(node.name).contains(substr):
+		(node as MeshInstance3D).visible = false
+		return
+	for ch in node.get_children():
+		_hide_node_matching(ch, substr)
+
+
 func _flatten_hub_skirt_basin(node: Node) -> void:
 	if node is MeshInstance3D and String(node.name).contains("Surroundings_Terrain_Skirt"):
 		var mi := node as MeshInstance3D
@@ -251,6 +345,7 @@ func _flatten_hub_skirt_basin(node: Node) -> void:
 			if mdt.create_from_surface(src, 0) == OK:
 				var xform := mi.global_transform
 				var inv := xform.affine_inverse()
+				var has_t3d := ClassDB.class_exists("Terrain3D") and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://assets/terrain_data/hub_t3d"))
 				for i in mdt.get_vertex_count():
 					var wp := xform * mdt.get_vertex(i)
 					# Smooth basin covering City North, E/W Approaches, Farmland & full 23 km River Valley
@@ -267,8 +362,10 @@ func _flatten_hub_skirt_basin(node: Node) -> void:
 						var t := clampf(d / 1400.0, 0.0, 1.0)
 						var blend := t * t * (3.0 - 2.0 * t)
 						wp.y = lerpf(-0.04, wp.y, blend)
-						mdt.set_vertex(i, inv * wp)
-				# Recompute smooth normals for modified valley slopes
+					# Recess old flat skirt safely beneath Terrain3D inside the 8x5 km tile
+					if has_t3d and absf(wp.x) < 3860.0 and wp.z > -1820.0 and wp.z < 2840.0:
+						wp.y = -2.8
+					mdt.set_vertex(i, inv * wp)
 				var out_mesh := ArrayMesh.new()
 				mdt.commit_to_surface(out_mesh)
 				var st := SurfaceTool.new()
@@ -299,6 +396,10 @@ func _apply_river_fixups(node: Node) -> void:
 		var n := String(mi.name)
 		if n.begins_with("Water_") or n == "River_Banks" or n == "Farmland_Parcels":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if n == "Farmland_Parcels":
+			# Real USGS orthoimagery on HubTerrain3D replaces flat pastel quads
+			mi.visible = false
+			return
 		if n == "Farmland_Parcels" and mi.mesh != null:
 			for s in mi.mesh.get_surface_count():
 				var fmat := mi.mesh.surface_get_material(s)
@@ -413,23 +514,34 @@ func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
 		if nname.contains("Site_Terrain_Pad") or nname.contains("Surroundings_Terrain_Skirt"):
 			var gm := ShaderMaterial.new()
 			gm.shader = sh_grass
+			gm.set_shader_parameter("grass_lush_alb", tex_grass_lush_alb)
+			gm.set_shader_parameter("grass_lush_nrm", tex_grass_lush_nrm)
+			gm.set_shader_parameter("grass_lush_rgh", tex_grass_lush_rgh)
+			gm.set_shader_parameter("grass_dry_alb", tex_grass_dry_alb)
+			gm.set_shader_parameter("grass_dry_nrm", tex_grass_dry_nrm)
+			gm.set_shader_parameter("soil_alb", tex_soil_alb)
 			if nname.contains("Skirt"):
 				gm.set_shader_parameter("macro_scale", 0.0022)
-				gm.set_shader_parameter("detail_scale", 0.16)
-				gm.set_shader_parameter("grass_lush", Color(0.16, 0.24, 0.10))
-				gm.set_shader_parameter("grass_olive", Color(0.23, 0.27, 0.13))
-				gm.set_shader_parameter("grass_dry", Color(0.35, 0.32, 0.18))
+				gm.set_shader_parameter("detail_scale", 0.032)
+				gm.set_shader_parameter("macro_tint_lush", Color(0.80, 0.88, 0.72))
+				gm.set_shader_parameter("macro_tint_dry", Color(0.92, 0.86, 0.72))
 			mi.material_override = gm
 		elif nname.contains("Runway_09_27_Surface"):
 			var am := ShaderMaterial.new()
 			am.shader = sh_asphalt
-			am.set_shader_parameter("base_color", Color(0.125, 0.132, 0.145))
+			am.set_shader_parameter("asphalt_alb", tex_asph_alb)
+			am.set_shader_parameter("asphalt_nrm", tex_asph_nrm)
+			am.set_shader_parameter("asphalt_rgh", tex_asph_rgh)
+			am.set_shader_parameter("base_color", Color(0.14, 0.148, 0.162))
 			am.set_shader_parameter("wear_strength", 0.62)
 			mi.material_override = am
 		elif nname.contains("Taxiway_Network_Asphalt") or nname.contains("Runway_Shoulders_BlastPads"):
 			var tm := ShaderMaterial.new()
 			tm.shader = sh_asphalt
-			tm.set_shader_parameter("base_color", Color(0.155, 0.162, 0.174))
+			tm.set_shader_parameter("asphalt_alb", tex_asph_alb)
+			tm.set_shader_parameter("asphalt_nrm", tex_asph_nrm)
+			tm.set_shader_parameter("asphalt_rgh", tex_asph_rgh)
+			tm.set_shader_parameter("base_color", Color(0.17, 0.178, 0.192))
 			tm.set_shader_parameter("wear_strength", 0.30)
 			mi.material_override = tm
 		elif nname.contains("Runway_ICAO_Markings_White"):

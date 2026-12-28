@@ -1,17 +1,23 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// World-space airfield terrain shader — eliminates "golf course" stripe repetition:
-// layered meadow grass + dry straw patches + dusty bare dirt + damp hollows + micro grain.
+// Anti-tiled CC0 scanned PBR airfield grass & outer countryside shader
+// (Grass004 ambientCG + grass_ground + farm_soil Poly Haven — zero noise-only ground).
 
-uniform vec3 grass_lush : source_color = vec3(0.18, 0.27, 0.10);
-uniform vec3 grass_olive : source_color = vec3(0.25, 0.29, 0.13);
-uniform vec3 grass_dry : source_color = vec3(0.39, 0.35, 0.19);
-uniform vec3 dirt_bare : source_color = vec3(0.31, 0.26, 0.18);
+uniform sampler2D grass_lush_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_lush_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_lush_rgh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_dry_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_dry_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D soil_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+
+uniform vec3 macro_tint_lush : source_color = vec3(0.84, 0.92, 0.78);
+uniform vec3 macro_tint_dry : source_color = vec3(0.96, 0.91, 0.80);
 uniform float macro_scale = 0.0085;
-uniform float detail_scale = 0.65;
+uniform float detail_scale = 0.095;
 
 varying vec3 v_world_pos;
+varying vec3 v_cam_pos;
 
 float hash21(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -30,45 +36,54 @@ float vnoise(vec2 p) {
 	);
 }
 
-float fbm3(vec2 p) {
-	float v = 0.0;
-	float a = 0.5;
-	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-	for (int i = 0; i < 3; i++) {
-		v += a * vnoise(p);
-		p = rot * p * 2.03 + vec2(11.3, 5.7);
-		a *= 0.5;
-	}
-	return v;
-}
-
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_cam_pos = INV_VIEW_MATRIX[3].xyz;
+}
+
+vec3 unpack_nrm(vec3 rgb) {
+	vec2 xy = rgb.xy * 2.0 - 1.0;
+	return vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.001)));
 }
 
 void fragment() {
 	vec2 wp = v_world_pos.xz;
-	float n_broad = fbm3(wp * macro_scale);
-	float n_patch = fbm3(wp * macro_scale * 4.1 + vec2(7.3, -3.1));
-	float n_dirt = smoothstep(0.66, 0.82, fbm3(wp * macro_scale * 7.8 + vec2(-15.2, 9.4)));
-	float n_micro = vnoise(wp * detail_scale) * 0.6 + vnoise(wp * detail_scale * 4.2) * 0.4;
-	float n_blade = vnoise(wp * 6.5);
+	float dist = length(v_cam_pos - v_world_pos);
+	float near_w = 1.0 - smoothstep(140.0, 620.0, dist);
 
-	// Blend lush, olive, dry straw & occasional bare earth spots
-	vec3 col = mix(grass_lush, grass_olive, smoothstep(0.28, 0.72, n_broad));
-	col = mix(col, grass_dry, smoothstep(0.48, 0.80, n_patch) * 0.82);
-	col = mix(col, dirt_bare, n_dirt * 0.78);
+	float n_broad = vnoise(wp * macro_scale) * 0.65 + vnoise(wp * macro_scale * 2.3 + vec2(7.3, -3.1)) * 0.35;
+	float n_patch = vnoise(wp * macro_scale * 4.4 + vec2(-11.2, 5.7));
+	float n_dirt = smoothstep(0.68, 0.88, vnoise(wp * macro_scale * 6.5 + vec2(-15.2, 9.4)));
 
-	// Subtle worn earth & darker grass near edges, never crisp golf stripes
-	float mow = sin(wp.x * 0.095 + n_broad * 3.5) * 0.045;
-	col *= (0.86 + n_micro * 0.24 + (n_blade - 0.5) * 0.12 + mow);
+	// Rotated dual-scale CC0 sampling prevents visible repeating grid at all altitudes
+	mat2 rot_b = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
+	mat2 rot_c = mat2(vec2(0.54, 0.84), vec2(-0.84, 0.54));
+	vec2 uv_a = wp * detail_scale;
+	vec2 uv_b = (rot_b * wp) * (detail_scale * 0.37) + vec2(0.31, 0.17);
+	vec2 uv_c = (rot_c * wp) * (detail_scale * 0.085) + vec2(0.53, 0.71);
+
+	vec3 lush = mix(texture(grass_lush_alb, uv_a).rgb, texture(grass_lush_alb, uv_b).rgb, 0.50);
+	vec3 lush_far = texture(grass_lush_alb, uv_c).rgb;
+	vec3 dry = mix(texture(grass_dry_alb, uv_b).rgb, texture(grass_dry_alb, uv_c).rgb, 0.50);
+	vec3 soil = texture(soil_alb, uv_b * 1.4).rgb;
+
+	vec3 grass = mix(lush_far, lush, near_w * 0.75 + 0.25) * macro_tint_lush;
+	vec3 col = mix(grass, dry * macro_tint_dry, smoothstep(0.42, 0.88, n_broad) * 0.38 + smoothstep(0.55, 0.88, n_patch) * 0.18);
+	col = mix(col, soil * 0.88, n_dirt * 0.34);
 
 	// Gentle damp darkening in low patches
-	float damp = (1.0 - smoothstep(0.12, 0.32, n_broad)) * (1.0 - n_dirt);
-	col *= (1.0 - damp * 0.22);
+	float damp = (1.0 - smoothstep(0.14, 0.34, n_broad)) * (1.0 - n_dirt);
+	col *= (1.0 - damp * 0.16);
+
+	vec3 n_lush = unpack_nrm(texture(grass_lush_nrm, uv_a).rgb);
+	vec3 n_dry = unpack_nrm(texture(grass_dry_nrm, uv_b).rgb);
+	float r_lush = texture(grass_lush_rgh, uv_a).r;
+	vec3 blended_n = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(mix(n_lush, n_dry, 0.45)), 0.16 + near_w * 0.52));
 
 	ALBEDO = col;
-	ROUGHNESS = clamp(0.84 + n_dirt * 0.10 + (n_micro - 0.5) * 0.14 - damp * 0.12, 0.68, 0.98);
-	SPECULAR = 0.22;
+	NORMAL_MAP = blended_n * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = mix(0.22, 0.72, near_w);
+	ROUGHNESS = clamp(mix(0.88, r_lush, near_w * 0.65) + n_dirt * 0.05 - damp * 0.08, 0.70, 0.98);
+	SPECULAR = 0.18;
 	METALLIC = 0.0;
 }
