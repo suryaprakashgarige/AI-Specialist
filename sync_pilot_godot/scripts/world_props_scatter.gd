@@ -492,10 +492,11 @@ func _apply_emissive() -> void:
 			mat.emission_energy_multiplier = float(_base_energy.get(mat_name, 1.0)) * mult
 			if mat_name == "Lights_Apt_Win" or mat_name == "Lights_House_Win":
 				if mult < 0.01:
-					mat.albedo_color = Color(0.10, 0.13, 0.18, 1.0)
-					mat.roughness = 0.22
-					mat.metallic = 0.18
-					mat.albedo_texture = null
+					mat.albedo_color = Color(0.18, 0.22, 0.28, 1.0)
+					mat.roughness = 0.16
+					mat.metallic = 0.30
+					if mat.has_meta("orig_alb_tex"):
+						mat.albedo_texture = mat.get_meta("orig_alb_tex") as Texture2D
 				else:
 					mat.albedo_color = Color(1.0, 0.92, 0.76, 1.0)
 					mat.roughness = 0.18

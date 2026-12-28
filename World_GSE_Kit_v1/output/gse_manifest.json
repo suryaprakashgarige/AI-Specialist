@@ -16,15 +16,15 @@
       5.775,
       3.352
     ],
-    "triangles": 4348,
+    "triangles": 4940,
     "wheel_nodes": [
       "Wheel_FL",
       "Wheel_FR",
       "Wheel_ML",
       "Wheel_MR",
       "Wheel_RL1",
-      "Wheel_RR1",
       "Wheel_RL2",
+      "Wheel_RR1",
       "Wheel_RR2"
     ],
     "forward_axis_blender": "-Y",
@@ -49,8 +49,8 @@
     ],
     "triangles": 2680,
     "wheel_nodes": [
-      "Wheel_FL",
-      "Wheel_FR",
+      "Wheel_FL.001",
+      "Wheel_FR.001",
       "Wheel_RL",
       "Wheel_RR"
     ],
@@ -76,10 +76,6 @@
     ],
     "triangles": 5572,
     "wheel_nodes": [
-      "Wheel_Tug_FL",
-      "Wheel_Tug_FR",
-      "Wheel_Tug_RL",
-      "Wheel_Tug_RR",
       "Wheel_Cart1_FL",
       "Wheel_Cart1_FR",
       "Wheel_Cart1_RL",
@@ -87,7 +83,11 @@
       "Wheel_Cart2_FL",
       "Wheel_Cart2_FR",
       "Wheel_Cart2_RL",
-      "Wheel_Cart2_RR"
+      "Wheel_Cart2_RR",
+      "Wheel_Tug_FL",
+      "Wheel_Tug_FR",
+      "Wheel_Tug_RL",
+      "Wheel_Tug_RR"
     ],
     "forward_axis_blender": "-Y",
     "forward_axis_godot": "+Z"
@@ -111,10 +111,10 @@
     ],
     "triangles": 2424,
     "wheel_nodes": [
-      "Wheel_FL",
-      "Wheel_FR",
-      "Wheel_RL",
-      "Wheel_RR"
+      "Wheel_FL.002",
+      "Wheel_FR.002",
+      "Wheel_RL.001",
+      "Wheel_RR.001"
     ],
     "forward_axis_blender": "-Y",
     "forward_axis_godot": "+Z"
@@ -138,12 +138,12 @@
     ],
     "triangles": 3356,
     "wheel_nodes": [
-      "Wheel_FL",
-      "Wheel_FR",
-      "Wheel_ML",
-      "Wheel_MR",
-      "Wheel_RL",
-      "Wheel_RR"
+      "Wheel_FL.003",
+      "Wheel_FR.003",
+      "Wheel_ML.001",
+      "Wheel_MR.001",
+      "Wheel_RL.002",
+      "Wheel_RR.002"
     ],
     "forward_axis_blender": "-Y",
     "forward_axis_godot": "+Z"
@@ -167,10 +167,10 @@
     ],
     "triangles": 2376,
     "wheel_nodes": [
-      "Wheel_FL",
-      "Wheel_FR",
-      "Wheel_RL",
-      "Wheel_RR"
+      "Wheel_FL.004",
+      "Wheel_FR.004",
+      "Wheel_RL.003",
+      "Wheel_RR.003"
     ],
     "forward_axis_blender": "-Y",
     "forward_axis_godot": "+Z"
@@ -194,10 +194,10 @@
     ],
     "triangles": 2580,
     "wheel_nodes": [
-      "Wheel_FL",
-      "Wheel_FR",
-      "Wheel_RL",
-      "Wheel_RR"
+      "Wheel_FL.005",
+      "Wheel_FR.005",
+      "Wheel_RL.004",
+      "Wheel_RR.004"
     ],
     "forward_axis_blender": "-Y",
     "forward_axis_godot": "+Z"
@@ -221,10 +221,10 @@
     ],
     "triangles": 2616,
     "wheel_nodes": [
-      "Wheel_FL",
-      "Wheel_FR",
-      "Wheel_RL",
-      "Wheel_RR"
+      "Wheel_FL.006",
+      "Wheel_FR.006",
+      "Wheel_RL.005",
+      "Wheel_RR.005"
     ],
     "forward_axis_blender": "-Y",
     "forward_axis_godot": "+Z"

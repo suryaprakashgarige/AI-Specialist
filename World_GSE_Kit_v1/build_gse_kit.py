@@ -187,14 +187,14 @@ def generate_all_textures(tex_dir: Path, rng: np.random.Generator) -> Dict[str, 
     p_h = _box_blur(np.where(((xx % 128) < 2) | ((yy % 128) < 2), p_h - 0.18, p_h), passes=1)
     images["panel_normal"] = _save_rgba_png("Tex_Vehicle_Panel_Normal", _height_to_normal_rgba(p_h, 2.2), tex_dir / "tex_vehicle_panel_normal.png", True)
 
-    # 3) Brushed Aluminum / Bare Metal Albedo + Normal Map
-    streak = _box_blur(rng.random((S, S), dtype=np.float32), passes=1)
-    brushed = (streak + np.roll(streak, 1, 1) + np.roll(streak, 2, 1) + np.roll(streak, -1, 1) + np.roll(streak, -2, 1)) / 5.0
+    # 3) Brushed Aluminum / Bare Metal Albedo + Normal Map (fine directional satin grain, no pebbled foil noise)
+    streak = _box_blur(rng.random((S, S), dtype=np.float32), passes=2)
+    brushed = sum(np.roll(streak, k, 1) for k in range(-7, 8)) / 15.0
     m_rgba = np.ones((S, S, 4), dtype=np.float32)
-    val = np.clip(0.76 + (brushed - 0.5) * 0.14, 0.58, 0.90)
+    val = np.clip(0.78 + (brushed - 0.5) * 0.10, 0.64, 0.90)
     m_rgba[..., 0], m_rgba[..., 1], m_rgba[..., 2] = val, val*1.01, val*1.03
     images["metal_albedo"] = _save_rgba_png("Tex_Metal_Brushed_RGBA", m_rgba, tex_dir / "tex_metal_brushed_rgba.png", False)
-    images["metal_normal"] = _save_rgba_png("Tex_Metal_Brushed_Normal", _height_to_normal_rgba(brushed, 2.6), tex_dir / "tex_metal_brushed_normal.png", True)
+    images["metal_normal"] = _save_rgba_png("Tex_Metal_Brushed_Normal", _height_to_normal_rgba(brushed, 0.70), tex_dir / "tex_metal_brushed_normal.png", True)
 
     # 4) Rubber Tire Tread Albedo + Normal Map
     rubber = np.ones((S, S, 4), dtype=np.float32)
@@ -251,7 +251,7 @@ def _make_mat(name, base_color, metallic, roughness, color_img=None, normal_img=
 def create_materials(images: Dict[str, bpy.types.Image]) -> List[bpy.types.Material]:
     mats = [
         _make_mat("Mat_GSE_Livery",      (0.90, 0.91, 0.92, 1.0), 0.12, 0.36, color_img=images["livery_atlas"], normal_img=images["panel_normal"], normal_strength=0.35),
-        _make_mat("Mat_Bare_Metal",      (0.76, 0.77, 0.79, 1.0), 0.86, 0.24, color_img=images["metal_albedo"], normal_img=images["metal_normal"], normal_strength=0.35),
+        _make_mat("Mat_Bare_Metal",      (0.76, 0.77, 0.79, 1.0), 0.86, 0.24, color_img=images["metal_albedo"], normal_img=images["metal_normal"], normal_strength=0.14),
         _make_mat("Mat_Rubber_Tire",     (0.11, 0.11, 0.12, 1.0), 0.00, 0.84, color_img=images["tire_albedo"],  normal_img=images["tire_normal"],  normal_strength=0.65),
         _make_mat("Mat_Vehicle_Glass",   (0.06, 0.11, 0.16, 1.0), 0.15, 0.06, alpha=0.68),
         _make_mat("Lights_Vehicle_Head", (0.96, 0.98, 1.00, 1.0), 0.00, 0.12, emission_color=(0.95, 0.98, 1.00, 1.0), emission_strength=8.0),
@@ -274,11 +274,23 @@ class VehicleBuilder:
         self.bm.loops.layers.uv.verify()
         self.wheels: List[Tuple[str, Tuple[float, float, float], bmesh.types.BMesh]] = []
 
-    def add_poly(self, mat_key: str, pts, custom_uvs=None, target_bm=None):
+    def add_poly(self, mat_key: str, pts, custom_uvs=None, target_bm=None, smooth: bool = False):
         bm = self.bm if target_bm is None else target_bm
         verts = [bm.verts.new(p) for p in pts]
         face = bm.faces.new(verts)
         face.material_index = MAT_TO_SLOT[mat_key]
+        face.smooth = smooth
+        if custom_uvs is not None:
+            uv_layer = bm.loops.layers.uv.verify()
+            for loop, uv in zip(face.loops, custom_uvs):
+                loop[uv_layer].uv = uv
+            face.tag = True
+
+    def add_face_verts(self, mat_key: str, verts, custom_uvs=None, target_bm=None, smooth: bool = True):
+        bm = self.bm if target_bm is None else target_bm
+        face = bm.faces.new(verts)
+        face.material_index = MAT_TO_SLOT[mat_key]
+        face.smooth = smooth
         if custom_uvs is not None:
             uv_layer = bm.loops.layers.uv.verify()
             for loop, uv in zip(face.loops, custom_uvs):
@@ -403,18 +415,22 @@ def add_cylinder_z(vb, mat_key, cx, cy, z0, r_bot, r_top, height, segs=12, tile=
     z1 = z0 + height
     bot = [(cx + r_bot*math.cos(2*math.pi*i/segs), cy + r_bot*math.sin(2*math.pi*i/segs), z0) for i in range(segs)]
     top = [(cx + r_top*math.cos(2*math.pi*i/segs), cy + r_top*math.sin(2*math.pi*i/segs), z1) for i in range(segs)]
+    bot_v = [vb.bm.verts.new(p) for p in bot]
+    top_v = [vb.bm.verts.new(p) for p in top]
     uv = _quad_uv(tile)
     for i in range(segs):
         ni = (i + 1) % segs
-        vb.add_poly(mat_key, [bot[i], bot[ni], top[ni], top[i]], uv)
+        vb.add_face_verts(mat_key, [bot_v[i], bot_v[ni], top_v[ni], top_v[i]], uv, smooth=True)
     c_uv = [(0.5*(tile_uv_rect(tile)[0]+tile_uv_rect(tile)[2]), 0.5*(tile_uv_rect(tile)[1]+tile_uv_rect(tile)[3]))]*segs if tile else None
-    vb.add_poly(mat_key, list(reversed(bot)), c_uv)
-    vb.add_poly(mat_key, top, c_uv)
+    vb.add_poly(mat_key, list(reversed(bot)), c_uv, smooth=False)
+    vb.add_poly(mat_key, top, c_uv, smooth=False)
 
 
 def add_cylinder_y(vb, mat_key, cx, y0, y1, cz, rx, rz, segs=20, tile=None, dome_end=0.0):
     r0 = [(cx + rx*math.cos(2*math.pi*i/segs), y0, cz + rz*math.sin(2*math.pi*i/segs)) for i in range(segs)]
     r1 = [(cx + rx*math.cos(2*math.pi*i/segs), y1, cz + rz*math.sin(2*math.pi*i/segs)) for i in range(segs)]
+    r0_v = [vb.bm.verts.new(p) for p in r0]
+    r1_v = [vb.bm.verts.new(p) for p in r1]
     uv_rect = tile_uv_rect(tile) if tile else None
     for i in range(segs):
         ni = (i + 1) % segs
@@ -424,22 +440,33 @@ def add_cylinder_y(vb, mat_key, cx, y0, y1, cz, rx, rz, segs=20, tile=None, dome
             uvs = [(ua, v0), (ub, v0), (ub, v1), (ua, v1)]
         else:
             uvs = [(i/segs*2.0, 0.0), ((i+1)/segs*2.0, 0.0), ((i+1)/segs*2.0, 2.0), (i/segs*2.0, 2.0)]
-        vb.add_poly(mat_key, [r0[i], r1[i], r1[ni], r0[ni]], uvs)
+        vb.add_face_verts(mat_key, [r0_v[i], r1_v[i], r1_v[ni], r0_v[ni]], uvs, smooth=True)
     if dome_end > 0.01:
-        for end_y, ring, sign in [(y0, r0, -1.0), (y1, r1, +1.0)]:
-            rm = [(cx + rx*0.62*math.cos(2*math.pi*i/segs), end_y + sign*dome_end*0.65, cz + rz*0.62*math.sin(2*math.pi*i/segs)) for i in range(segs)]
-            tip = (cx, end_y + sign*dome_end, cz)
+        # Multi-ring smooth ellipsoidal dished heads sharing boundary vertices with the barrel.
+        # Use uniform planar (x, z) UVs so brushed-metal normal maps never pinch or dimple at the dome.
+        thetas = (math.radians(20.0), math.radians(40.0), math.radians(60.0), math.radians(76.0))
+        def _dome_uv(v):
+            co = v.co
+            return ((co.x - cx) * 0.28, (co.z - cz) * 0.28)
+        for end_y, base_rv, sign in [(y0, r0_v, -1.0), (y1, r1_v, +1.0)]:
+            prev_rv = base_rv
+            for th in thetas:
+                ct, st = math.cos(th), math.sin(th)
+                curr_y = end_y + sign * dome_end * st
+                curr_rv = [vb.bm.verts.new((cx + rx*ct*math.cos(2*math.pi*i/segs), curr_y, cz + rz*ct*math.sin(2*math.pi*i/segs))) for i in range(segs)]
+                for i in range(segs):
+                    ni = (i + 1) % segs
+                    vs = [prev_rv[i], curr_rv[i], curr_rv[ni], prev_rv[ni]] if sign > 0 else [prev_rv[ni], curr_rv[ni], curr_rv[i], prev_rv[i]]
+                    vb.add_face_verts(mat_key, vs, [_dome_uv(v) for v in vs], smooth=True)
+                prev_rv = curr_rv
+            tip_v = vb.bm.verts.new((cx, end_y + sign*dome_end, cz))
             for i in range(segs):
                 ni = (i + 1) % segs
-                if sign > 0:
-                    vb.add_poly(mat_key, [ring[i], rm[i], rm[ni], ring[ni]])
-                    vb.add_poly(mat_key, [rm[i], tip, rm[ni]])
-                else:
-                    vb.add_poly(mat_key, [ring[ni], rm[ni], rm[i], ring[i]])
-                    vb.add_poly(mat_key, [rm[ni], tip, rm[i]])
+                vs = [prev_rv[i], tip_v, prev_rv[ni]] if sign > 0 else [prev_rv[ni], tip_v, prev_rv[i]]
+                vb.add_face_verts(mat_key, vs, [_dome_uv(v) for v in vs], smooth=True)
     else:
-        vb.add_poly(mat_key, list(reversed(r1)))
-        vb.add_poly(mat_key, r0)
+        vb.add_poly(mat_key, list(reversed(r1)), smooth=False)
+        vb.add_poly(mat_key, r0, smooth=False)
 
 
 def add_strut(vb, mat_key, p0, p1, radius=0.05, tile=None):
@@ -463,13 +490,13 @@ def add_wheel_child(vb: VehicleBuilder, wname, wx, wy, radius, width, segs=20, o
     wbm = bmesh.new(); wbm.loops.layers.uv.verify()
     hw, r_sh, r_rim, r_hub, x_tr = width*0.5, radius*0.92, radius*0.56, radius*0.24, width*0.40
     prof = [(-hw*0.78, r_rim), (-hw, r_sh), (-x_tr, radius), (+x_tr, radius), (+hw, r_sh), (+hw*0.78, r_rim)]
-    rings = [[(xp, rp*math.cos(2*math.pi*i/segs), rp*math.sin(2*math.pi*i/segs)) for i in range(segs)] for xp, rp in prof]
+    rings = [[wbm.verts.new((xp, rp*math.cos(2*math.pi*i/segs), rp*math.sin(2*math.pi*i/segs))) for i in range(segs)] for xp, rp in prof]
     for p_i in range(len(prof) - 1):
         ra, rb = rings[p_i], rings[p_i+1]
         for i in range(segs):
             ni = (i + 1) % segs
             ua, ub = i/segs*2.0, (i+1)/segs*2.0
-            vb.add_poly("rubber", [ra[i], ra[ni], rb[ni], rb[i]], [(ua, p_i*0.25), (ub, p_i*0.25), (ub, (p_i+1)*0.25), (ua, (p_i+1)*0.25)], target_bm=wbm)
+            vb.add_face_verts("rubber", [ra[i], ra[ni], rb[ni], rb[i]], [(ua, p_i*0.25), (ub, p_i*0.25), (ub, (p_i+1)*0.25), (ua, (p_i+1)*0.25)], target_bm=wbm, smooth=True)
     for side in (-1.0, 1.0):
         xe = side*hw*0.78
         xd = side*(hw*0.44 if side*outward_sign > 0 else hw*0.62)
@@ -541,7 +568,7 @@ def build_1_jet_fuel_tanker(mats):
     add_side_panels(vb, "glass", hw-0.06, -4.45, 1.84, 1.35, 0.80, 0.03)
     add_mirrors_and_wipers(vb, hw-0.05, -5.58, 1.84, 2.24)
     add_beacon(vb, "amber", 0.0, -4.45, 2.86, 0.11, 0.20)
-    add_cylinder_y(vb, "metal", 0.0, -2.55, +5.15, 2.12, 1.22, 0.95, 20, dome_end=0.32)
+    add_cylinder_y(vb, "metal", 0.0, -2.55, +5.15, 2.12, 1.22, 0.95, 36, dome_end=0.32)
     add_side_panels(vb, "livery", 1.22, +1.30, 1.94, 7.10, 0.36, 0.03, tile="hazard_band")
     for sy in (-1.20, 0.80, 2.60, 4.40):
         add_box(vb, "livery", 0.0, sy, 1.15, 1.85, 0.24, 0.42, tile="dark_trim")
@@ -552,7 +579,7 @@ def build_1_jet_fuel_tanker(mats):
             add_strut(vb, "metal", (side*0.42, py, 3.04), (side*0.42, py, 3.33), 0.020)
     add_beveled_box(vb, "livery", 0.0, +0.55, 0.46, 2.42, 2.65, 1.02, 0.04, "gse_orange", "gse_orange")
     add_box(vb, "metal", +1.22, +0.15, 0.62, 0.06, 1.25, 0.72)
-    add_cylinder_y(vb, "rubber", +1.10, +0.95, +1.55, 0.92, 0.34, 0.34, 12)
+    add_cylinder_y(vb, "rubber", +1.10, +0.95, +1.55, 0.92, 0.34, 0.34, 20)
     add_box(vb, "livery", 0.0, +5.58, 0.46, 2.48, 0.28, 0.38, tile="dark_trim")
     add_beacon(vb, "amber", 0.0, +5.10, 3.08, 0.10, 0.18)
     add_head_tail_lights(vb, hw-0.08, -5.73, +5.73, 0.62, 0.60)

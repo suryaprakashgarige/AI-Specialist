@@ -5,7 +5,7 @@
   "seed": 20260408,
   "prop_count": 16,
   "mesh_object_count": 17,
-  "total_triangles": 13084,
+  "total_triangles": 13804,
   "material_count": 8,
   "materials": [
     "Lights_Apt_Win",
@@ -19,7 +19,7 @@
   ],
   "glb_file": "World_Props_v1.glb",
   "glb_draco_compression": false,
-  "glb_size_mb": 1.6216,
+  "glb_size_mb": 1.6914,
   "props": [
     {
       "name": "Prop_Streetlight_Dual",
@@ -256,12 +256,12 @@
       "name": "Prop_Apartment_Midrise",
       "footprint_m": [
         32.24,
-        21.98,
+        21.99,
         22.0
       ],
       "bbox_min_z": 0.0,
       "pivot": "Bottom-center at (0,0,0), Z=0.0; lobby faces -Y in Blender (+Z in glTF/Godot Y-up)",
-      "triangles": 1152,
+      "triangles": 1872,
       "materials": [
         "Mat_Atlas_Matte",
         "Mat_Atlas_Metal",

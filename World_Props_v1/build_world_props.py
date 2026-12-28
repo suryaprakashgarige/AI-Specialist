@@ -1781,15 +1781,18 @@ def build_prop_14_apartment_midrise(bm, uv):
             # Two wide horizontal lit apartment window bays flanking central stair core
             for wx in (-7.4, 7.4):
                 add_box(bm, uv, (wx, y_wall, zf + 1.68), (11.20, 0.14, 1.85), MAT_LIGHTS_APT, "EMIT_APT_WIN")
-            # Twin projecting balconies per floor (concrete deck + tinted balustrade)
+            # Twin projecting balconies per floor (anchored into facade + solid side wing walls + metal handrail cap)
             for bx in balc_xs:
-                by = sy * (d * 0.5 + 0.78)
-                add_box(bm, uv, (bx, by, zf + 0.12), (5.20, 1.50, 0.22), MAT_ATLAS_MATTE, "CONCRETE_LIGHT")
-                add_box(bm, uv, (bx, sy * (d * 0.5 + 1.48), zf + 0.68), (5.20, 0.10, 0.96), MAT_GLASS_DARK, "BALCONY_RAIL")
-            # Alternating central Juliet balcony on odd floors for rich facade rhythm
+                by = sy * (d * 0.5 + 0.68)
+                add_box(bm, uv, (bx, by, zf + 0.12), (5.20, 1.66, 0.22), MAT_ATLAS_MATTE, "CONCRETE_LIGHT")
+                for side_x in (-1.0, 1.0):
+                    add_box(bm, uv, (bx + side_x * 2.51, by, zf + 0.58), (0.18, 1.66, 1.12), MAT_ATLAS_MATTE, "CONCRETE_LIGHT")
+                add_box(bm, uv, (bx, sy * (d * 0.5 + 1.46), zf + 0.66), (4.84, 0.10, 0.90), MAT_GLASS_DARK, "BALCONY_RAIL")
+                add_box(bm, uv, (bx, sy * (d * 0.5 + 1.46), zf + 1.14), (5.20, 0.16, 0.08), MAT_ATLAS_METAL, "STEEL_DARK")
+            # Alternating central French Juliet balcony (anchored flush into stair core, zero air gap)
             if fl % 2 == 1:
-                add_box(bm, uv, (0.0, sy * (d * 0.5 + 0.55), zf + 0.12), (3.40, 1.00, 0.20), MAT_ATLAS_MATTE, "CONCRETE_LIGHT")
-                add_box(bm, uv, (0.0, sy * (d * 0.5 + 1.00), zf + 0.66), (3.40, 0.08, 0.90), MAT_GLASS_DARK, "BALCONY_RAIL")
+                add_box(bm, uv, (0.0, sy * (d * 0.5 + 0.14), zf + 0.12), (3.40, 0.44, 0.20), MAT_ATLAS_MATTE, "CONCRETE_LIGHT")
+                add_box(bm, uv, (0.0, sy * (d * 0.5 + 0.30), zf + 0.66), (3.40, 0.08, 0.90), MAT_GLASS_DARK, "BALCONY_RAIL")
         # Side (-X and +X) apartment window bands
         for sx in (-1.0, 1.0):
             x_wall = sx * (w * 0.5 + 0.05)
