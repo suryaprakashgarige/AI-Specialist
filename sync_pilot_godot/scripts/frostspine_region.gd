@@ -112,6 +112,9 @@ func build(
 	var vc: Array = meta.get("volcano_crater", [18800.0, 950.0, 17720.0])
 	_build_volcano_plume(Vector3(float(vc[0]), float(vc[1]), float(vc[2])))
 
+	# 4B. Concrete + granite riprap wave-breakers grounding Great Bridge tower footings
+	_build_great_bridge_footings()
+
 	# 5. Instanced forest clumps (MultiMesh using existing photoreal foliage cards)
 	_build_forests(tex_pine, tex_broadleaf, sh_foliage)
 
@@ -141,6 +144,8 @@ func _apply_landmark_fixups(node: Node) -> void:
 			_apply_floating_isle_pbr(mi)
 		elif nm == "dam" and mi.mesh != null:
 			_apply_dam_pbr(mi)
+		elif nm == "great_bridge" and mi.mesh != null:
+			_apply_great_bridge_pbr(mi)
 		elif nm.begins_with("airfield_"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_apply_airfield_pbr(mi)
@@ -263,6 +268,104 @@ func _apply_dam_pbr(mi: MeshInstance3D) -> void:
 			mi.set_surface_override_material(si, _rwy_conc_mat)
 		elif rn == "FS_WetConcrete" and _dam_wet_mat != null:
 			mi.set_surface_override_material(si, _dam_wet_mat)
+
+
+func _apply_great_bridge_pbr(mi: MeshInstance3D) -> void:
+	_ensure_airfield_pbr_mats()
+	var red_m := StandardMaterial3D.new()
+	red_m.albedo_color = Color(0.64, 0.20, 0.14)
+	red_m.metallic = 0.28
+	red_m.roughness = 0.50
+	var steel_m := StandardMaterial3D.new()
+	steel_m.albedo_color = Color(0.36, 0.39, 0.42)
+	steel_m.metallic = 0.65
+	steel_m.roughness = 0.42
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "FS_Concrete" and _rwy_conc_mat != null:
+			mi.set_surface_override_material(si, _rwy_conc_mat)
+		elif rn == "FS_Asphalt" and _rwy_asphalt_mat != null:
+			mi.set_surface_override_material(si, _rwy_asphalt_mat)
+		elif rn == "FS_BridgeRed":
+			mi.set_surface_override_material(si, red_m)
+		elif rn == "FS_Steel":
+			mi.set_surface_override_material(si, steel_m)
+
+
+func _build_great_bridge_footings() -> void:
+	_ensure_airfield_pbr_mats()
+	var wc := WorldCollider.new()
+	wc.load_airport("intl_hub_v1")
+	var grp := Node3D.new()
+	grp.name = "GreatBridgeFootings"
+	add_child(grp)
+	var sh_wet := Shader.new()
+	sh_wet.code = """
+shader_type spatial;
+uniform sampler2D conc_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D conc_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec3 v_wn;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 wn = abs(normalize(v_wn));
+	vec3 w = pow(wn, vec3(3.0)); w /= max(w.x + w.y + w.z, 0.0001);
+	vec2 ux1 = v_wp.zy * 0.018; vec2 ux2 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * (v_wp.zy * 0.0061);
+	vec2 uy1 = v_wp.xz * 0.018; vec2 uy2 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * (v_wp.xz * 0.0061);
+	vec2 uz1 = v_wp.xy * 0.018; vec2 uz2 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * (v_wp.xy * 0.0061);
+	vec3 c1 = texture(conc_alb, ux1).rgb * w.x + texture(conc_alb, uy1).rgb * w.y + texture(conc_alb, uz1).rgb * w.z;
+	vec3 c2 = texture(conc_alb, ux2).rgb * w.x + texture(conc_alb, uy2).rgb * w.y + texture(conc_alb, uz2).rgb * w.z;
+	float l1 = dot(c1, vec3(0.2126, 0.7152, 0.0722));
+	float l2 = dot(c2, vec3(0.2126, 0.7152, 0.0722));
+	float m = clamp(0.84 + (mix(l1, l2, 0.54) - 0.55) * 0.62, 0.62, 1.12);
+	float wet = 1.0 - smoothstep(1.2, 4.5, v_wp.y);
+	float seam = smoothstep(0.95, 0.995, abs(sin((v_wp.x + v_wp.z) * 0.14)));
+	vec3 dry_c = vec3(0.49, 0.50, 0.49) * m;
+	dry_c = mix(dry_c, dry_c * 0.72, seam * 0.32);
+	ALBEDO = mix(dry_c, dry_c * 0.42 * vec3(0.85, 0.96, 0.87), wet);
+	vec2 n = (texture(conc_nrm, ux1).xy * 2.0 - 1.0) * w.x
+		+ (texture(conc_nrm, uy1).xy * 2.0 - 1.0) * w.y
+		+ (texture(conc_nrm, uz1).xy * 2.0 - 1.0) * w.z;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n.x * 0.65, 0.0, n.y * 0.65, 0.0)).xyz);
+	ROUGHNESS = mix(0.90, 0.35, wet);
+}
+"""
+	var rock_mat := ShaderMaterial.new()
+	rock_mat.shader = sh_wet
+	rock_mat.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+	rock_mat.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+	# Exact Great Bridge main suspension tower coordinates (verified from FS_LampRed x=25340, 27360, z=-3130)
+	for tx in [25340.0, 27360.0]:
+		var gy := maxf(wc.sample_frostspine_y(tx, -3130.0), 0.0)
+		var fender := CylinderMesh.new()
+		fender.top_radius = 48.0
+		fender.bottom_radius = 76.0
+		fender.height = gy + 26.0
+		fender.radial_segments = 16
+		var fmi := MeshInstance3D.new()
+		fmi.name = "TowerFender_%d" % int(tx)
+		fmi.mesh = fender
+		fmi.position = Vector3(tx, gy - 6.0, -3130.0)
+		fmi.material_override = rock_mat
+		grp.add_child(fmi)
+		# Stepped concrete plinth cap collar crowning the caisson footing
+		var plinth := CylinderMesh.new()
+		plinth.top_radius = 50.0
+		plinth.bottom_radius = 53.0
+		plinth.height = 3.8
+		plinth.radial_segments = 16
+		var pmi := MeshInstance3D.new()
+		pmi.name = "TowerPlinthCap_%d" % int(tx)
+		pmi.mesh = plinth
+		pmi.position = Vector3(tx, gy + 7.2, -3130.0)
+		pmi.material_override = rock_mat
+		grp.add_child(pmi)
 
 
 func _ensure_airfield_pbr_mats() -> void:

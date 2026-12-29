@@ -85,6 +85,9 @@ func build(
 	# 2C. Sculpted glacial icebergs replacing flat square tofu slabs in Aegis Arctic channel
 	_build_sculpted_icebergs()
 
+	# 2D. Sloped rock-armor riprap seawalls & concrete coping curbs on Bay Intl, Container Port, and Downtown Heliport
+	_build_riprap_seawalls()
+
 	# 3. Flush sea plane covering Aegis [-12800..+107200] x [+50000..+170000] + non-overlapping aprons
 	if sh_sea != null:
 		ocean_mat = ShaderMaterial.new()
@@ -1048,3 +1051,335 @@ func _build_flat_runway_lights() -> void:
 		mmi.material_override = pm_mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		grp.add_child(mmi)
+
+
+func _build_riprap_seawalls() -> void:
+	_ensure_airfield_pbr_mats()
+	var grp := Node3D.new()
+	grp.name = "AegisRiprapSeawalls"
+	add_child(grp)
+
+	var sh_rip := Shader.new()
+	sh_rip.code = """
+shader_type spatial;
+uniform sampler2D rock_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec3 v_wn;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 wn = abs(normalize(v_wn));
+	vec3 w = pow(wn, vec3(3.0)); w /= max(w.x + w.y + w.z, 0.0001);
+	vec2 ux = v_wp.zy * 0.16;
+	vec2 uy = v_wp.xz * 0.16;
+	vec2 uz = v_wp.xy * 0.16;
+	vec3 c = texture(rock_alb, ux).rgb * w.x + texture(rock_alb, uy).rgb * w.y + texture(rock_alb, uz).rgb * w.z;
+	float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	float m = clamp(0.76 + (lum - 0.145) * 4.5, 0.28, 1.52);
+	// Wet dark algae tide band along ocean waterline (-2.0..+2.2 m)
+	float wet = 1.0 - smoothstep(0.4, 2.5, v_wp.y);
+	vec3 dry_rock = vec3(0.30, 0.30, 0.28);
+	vec3 wet_rock = vec3(0.08, 0.11, 0.09);
+	ALBEDO = mix(dry_rock, wet_rock, wet) * m;
+	vec2 n = (texture(rock_nrm, ux).xy * 2.0 - 1.0) * w.x
+		+ (texture(rock_nrm, uy).xy * 2.0 - 1.0) * w.y
+		+ (texture(rock_nrm, uz).xy * 2.0 - 1.0) * w.z;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n.x * 1.65, n.y * 0.60, n.y * 1.15, 0.0)).xyz);
+	ROUGHNESS = mix(0.92, 0.32, wet);
+	SPECULAR = mix(0.18, 0.58, wet);
+}
+"""
+	var rip_mat := ShaderMaterial.new()
+	rip_mat.shader = sh_rip
+	rip_mat.set_shader_parameter("rock_alb", load("res://assets/pbr_cc0/cliff_side/cliff_side_diffuse_1k.png"))
+	rip_mat.set_shader_parameter("rock_nrm", load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png"))
+
+	var sh_conc_wet := Shader.new()
+	sh_conc_wet.code = """
+shader_type spatial;
+uniform sampler2D conc_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D conc_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec3 v_wn;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 wn = abs(normalize(v_wn));
+	vec3 w = pow(wn, vec3(3.0)); w /= max(w.x + w.y + w.z, 0.0001);
+	vec2 ux = v_wp.zy * 0.08;
+	vec2 uy = v_wp.xz * 0.08;
+	vec2 uz = v_wp.xy * 0.08;
+	vec3 c = texture(conc_alb, ux).rgb * w.x + texture(conc_alb, uy).rgb * w.y + texture(conc_alb, uz).rgb * w.z;
+	float wet = 1.0 - smoothstep(1.2, 3.8, v_wp.y);
+	// Subtle vertical joint lines every 16 m along quay wall
+	float joint = smoothstep(0.96, 0.995, abs(sin((v_wp.x + v_wp.z) * 0.19635)));
+	vec3 base_c = mix(c * 1.18, c * 0.48, wet);
+	ALBEDO = mix(base_c, base_c * 0.62, joint * 0.45);
+	vec2 n = (texture(conc_nrm, ux).xy * 2.0 - 1.0) * w.x
+		+ (texture(conc_nrm, uy).xy * 2.0 - 1.0) * w.y
+		+ (texture(conc_nrm, uz).xy * 2.0 - 1.0) * w.z;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n.x * 0.7, 0.0, n.y * 0.7, 0.0)).xyz);
+	ROUGHNESS = mix(0.86, 0.42, wet);
+}
+"""
+	var wall_mat := ShaderMaterial.new()
+	wall_mat.shader = sh_conc_wet
+	wall_mat.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+	wall_mat.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+
+	var st_rip := SurfaceTool.new()
+	st_rip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_curb := SurfaceTool.new()
+	st_curb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var boulder_xfs: Array[Transform3D] = []
+	var bollard_xfs: Array[Transform3D] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42081
+
+	var wc := WorldCollider.new()
+	wc.load_airport("intl_hub_v1")
+
+	# Exact marching-squares shoreline contour extraction (no hardcoded stale rectangles!)
+	# [x0, x1, z0, z1, step_m, iso_y, top_y, curb_h, berm_out_m, seabed_out_m, north_only]
+	var specs := [
+		[13500.0, 18200.0, 70700.0, 76300.0, 60.0, 4.6, 5.05, 1.35, 18.0, 38.0, false], # Bay Intl
+		[2200.0, 11800.0, 81600.0, 82600.0, 60.0, 4.3, 4.85, 1.05, 12.0, 28.0, true],   # Container Port north quay
+		[17600.0, 18850.0, 91300.0, 92350.0, 24.0, 2.2, 2.65, 0.45, 11.0, 24.0, false], # Downtown Bay Heliport (low edge berm)
+	]
+	var seg_count := 0
+	for sp in specs:
+		seg_count += _emit_contour_seawall(wc, st_curb, st_rip, boulder_xfs, bollard_xfs, rng, sp)
+
+	st_rip.generate_normals()
+	var rip_mi := MeshInstance3D.new()
+	rip_mi.name = "RiprapEmbankment"
+	rip_mi.mesh = st_rip.commit()
+	rip_mi.material_override = rip_mat
+	rip_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	grp.add_child(rip_mi)
+
+	st_curb.generate_normals()
+	var curb_mi := MeshInstance3D.new()
+	curb_mi.name = "SeawallCopingCurb"
+	curb_mi.mesh = st_curb.commit()
+	curb_mi.material_override = wall_mat
+	curb_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	grp.add_child(curb_mi)
+
+	# Instanced 3D angular granite armor boulders along the waterline riprap berm
+	if not boulder_xfs.is_empty():
+		var b_mesh := _make_armor_boulder_mesh(7731)
+		var b_mm := MultiMesh.new()
+		b_mm.transform_format = MultiMesh.TRANSFORM_3D
+		b_mm.mesh = b_mesh
+		b_mm.instance_count = boulder_xfs.size()
+		for i in boulder_xfs.size():
+			b_mm.set_instance_transform(i, boulder_xfs[i])
+		var b_mmi := MultiMeshInstance3D.new()
+		b_mmi.name = "RiprapArmorBoulders"
+		b_mmi.multimesh = b_mm
+		b_mmi.material_override = rip_mat
+		b_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		grp.add_child(b_mmi)
+
+	# Concrete quay edge bollards / safety fender posts for crisp 1:1 close-up scale
+	if not bollard_xfs.is_empty():
+		var p_mesh := CylinderMesh.new()
+		p_mesh.top_radius = 0.55
+		p_mesh.bottom_radius = 0.72
+		p_mesh.height = 1.65
+		p_mesh.radial_segments = 8
+		var p_mm := MultiMesh.new()
+		p_mm.transform_format = MultiMesh.TRANSFORM_3D
+		p_mm.mesh = p_mesh
+		p_mm.instance_count = bollard_xfs.size()
+		for i in bollard_xfs.size():
+			p_mm.set_instance_transform(i, bollard_xfs[i])
+		var p_mmi := MultiMeshInstance3D.new()
+		p_mmi.name = "SeawallBollards"
+		p_mmi.multimesh = p_mm
+		p_mmi.material_override = wall_mat
+		p_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grp.add_child(p_mmi)
+
+	print("AEGIS seawalls emitted segs=%d boulders=%d bollards=%d" % [seg_count, boulder_xfs.size(), bollard_xfs.size()])
+
+
+func _emit_contour_seawall(
+	wc: WorldCollider,
+	st_curb: SurfaceTool,
+	st_rip: SurfaceTool,
+	boulder_xfs: Array[Transform3D],
+	bollard_xfs: Array[Transform3D],
+	rng: RandomNumberGenerator,
+	sp: Array
+) -> int:
+	var x0: float = sp[0]; var x1: float = sp[1]
+	var z0: float = sp[2]; var z1: float = sp[3]
+	var s: float = sp[4]; var iso: float = sp[5]
+	var ty: float = sp[6]; var curb_h: float = sp[7]
+	var berm_out: float = sp[8]; var sea_out: float = sp[9]
+	var north_only: bool = sp[10]
+
+	var nx := int((x1 - x0) / s)
+	var nz := int((z1 - z0) / s)
+	var segs := 0
+	var accum_dist := 0.0
+	for iz in nz:
+		var cz := z0 + float(iz) * s
+		for ix in nx:
+			var cx := x0 + float(ix) * s
+			var h00 := wc.sample_aegis_y(cx, cz)
+			var h10 := wc.sample_aegis_y(cx + s, cz)
+			var h11 := wc.sample_aegis_y(cx + s, cz + s)
+			var h01 := wc.sample_aegis_y(cx, cz + s)
+			var mask := 0
+			if h00 >= iso: mask |= 1
+			if h10 >= iso: mask |= 2
+			if h11 >= iso: mask |= 4
+			if h01 >= iso: mask |= 8
+			if mask == 0 or mask == 15:
+				continue
+			# Edge crossings: 0=top(N), 1=right(E), 2=bottom(S), 3=left(W)
+			var pts: Array[Vector2] = []
+			if (h00 >= iso) != (h10 >= iso):
+				var t := clampf((iso - h00) / (h10 - h00), 0.0, 1.0)
+				pts.append(Vector2(cx + t * s, cz))
+			if (h10 >= iso) != (h11 >= iso):
+				var t := clampf((iso - h10) / (h11 - h10), 0.0, 1.0)
+				pts.append(Vector2(cx + s, cz + t * s))
+			if (h11 >= iso) != (h01 >= iso):
+				var t := clampf((iso - h11) / (h01 - h11), 0.0, 1.0)
+				pts.append(Vector2(cx + (1.0 - t) * s, cz + s))
+			if (h01 >= iso) != (h00 >= iso):
+				var t := clampf((iso - h01) / (h00 - h01), 0.0, 1.0)
+				pts.append(Vector2(cx, cz + (1.0 - t) * s))
+			if pts.size() < 2:
+				continue
+			var pairs := [[pts[0], pts[1]]]
+			if pts.size() >= 4:
+				pairs.append([pts[2], pts[3]])
+			for pair in pairs:
+				var a2: Vector2 = pair[0]; var b2: Vector2 = pair[1]
+				var seg_len := a2.distance_to(b2)
+				if seg_len < 1.5:
+					continue
+				var tang := (b2 - a2) / seg_len
+				var out2 := Vector2(-tang.y, tang.x)
+				var mid2 := (a2 + b2) * 0.5
+				if wc.sample_aegis_y(mid2.x + out2.x * 12.0, mid2.y + out2.y * 12.0) > wc.sample_aegis_y(mid2.x - out2.x * 12.0, mid2.y - out2.y * 12.0):
+					out2 = -out2
+				if north_only and out2.y > -0.25:
+					continue
+				# Keep Downtown Bay Heliport west causeway/pier throat open
+				if mid2.x > 17750.0 and mid2.x < 18020.0 and mid2.y > 91760.0 and mid2.y < 91920.0:
+					continue
+				var out_d := Vector3(out2.x, 0.0, out2.y)
+				# Slight longitudinal overlap (+1.5 m) so adjacent grid cells weld with zero hairline crack
+				var p0 := Vector3(a2.x - tang.x * 1.5, ty, a2.y - tang.y * 1.5)
+				var p1 := Vector3(b2.x + tang.x * 1.5, ty, b2.y + tang.y * 1.5)
+				# 1. Wide concrete coping cap sitting inland 6.5 m -> seaward 1.8 m (+curb_h lip)
+				var c_in0 := p0 - out_d * 6.5 + Vector3(0.0, curb_h, 0.0)
+				var c_in1 := p1 - out_d * 6.5 + Vector3(0.0, curb_h, 0.0)
+				var c_out0 := p0 + out_d * 1.8 + Vector3(0.0, curb_h, 0.0)
+				var c_out1 := p1 + out_d * 1.8 + Vector3(0.0, curb_h, 0.0)
+				_add_outward_quad(st_curb, c_in0, c_in1, c_out1, c_out0, Vector3.UP)
+				# Back step down to plateau so curb isn't open-backed from inland angle
+				var bk0 := p0 - out_d * 6.5 - Vector3(0.0, 0.5, 0.0)
+				var bk1 := p1 - out_d * 6.5 - Vector3(0.0, 0.5, 0.0)
+				_add_outward_quad(st_curb, bk0, bk1, c_in1, c_in0, -out_d)
+				# Vertical upper concrete seawall face down to +2.8 m
+				var w_mid0 := p0 + out_d * 2.1; w_mid0.y = 2.8
+				var w_mid1 := p1 + out_d * 2.1; w_mid1.y = 2.8
+				_add_outward_quad(st_curb, c_out0, c_out1, w_mid1, w_mid0, out_d)
+				# 2. Broad sloped granite riprap berm above waterline (+3.1 m -> +0.2 m)
+				var b_toe0 := p0 + out_d * berm_out; b_toe0.y = 0.25
+				var b_toe1 := p1 + out_d * berm_out; b_toe1.y = 0.25
+				var rip_top0 := p0 + out_d * 1.8; rip_top0.y = 3.1
+				var rip_top1 := p1 + out_d * 1.8; rip_top1.y = 3.1
+				_add_outward_quad(st_rip, rip_top0, rip_top1, b_toe1, b_toe0, (out_d + Vector3(0.0, 2.5, 0.0)).normalized())
+				# 3. Steep submerged armor toe down to -14.0 m seabed
+				var s_bot0 := p0 + out_d * sea_out; s_bot0.y = -14.0
+				var s_bot1 := p1 + out_d * sea_out; s_bot1.y = -14.0
+				_add_outward_quad(st_rip, b_toe0, b_toe1, s_bot1, s_bot0, (out_d + Vector3(0.0, 0.7, 0.0)).normalized())
+				# 4. Seeded 3D armor boulders along the riprap slope
+				var nb := maxi(1, int(seg_len / 14.0))
+				for bi in nb:
+					var u := (float(bi) + rng.randf_range(0.15, 0.85)) / float(nb)
+					var bp := p0.lerp(p1, u)
+					var dist_out := rng.randf_range(3.5, berm_out - 1.5)
+					var by := lerpf(2.55, 0.15, (dist_out - 2.0) / maxf(berm_out - 2.0, 1.0))
+					var sx := rng.randf_range(2.6, 5.2)
+					var sy := rng.randf_range(1.7, 3.2)
+					var sz := rng.randf_range(2.6, 5.2)
+					var basis := Basis.from_euler(Vector3(rng.randf_range(-0.35, 0.35), rng.randf() * TAU, rng.randf_range(-0.35, 0.35))).scaled(Vector3(sx, sy, sz))
+					boulder_xfs.append(Transform3D(basis, bp + out_d * dist_out + Vector3(0.0, by - bp.y - 0.12 * sy, 0.0)))
+				# 5. Concrete quay bollards every ~75 m
+				accum_dist += seg_len
+				if accum_dist >= 75.0:
+					accum_dist = 0.0
+					var bpos := (p0 + p1) * 0.5 - out_d * 0.8
+					bpos.y = ty + curb_h + 0.78
+					bollard_xfs.append(Transform3D(Basis.IDENTITY, bpos))
+				segs += 1
+	return segs
+
+
+func _make_armor_boulder_mesh(seed_val: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lat := 4
+	var lon := 7
+	var rings: Array = []
+	for i in range(lat + 1):
+		var v := float(i) / float(lat)
+		var phi := v * PI
+		var row: Array[Vector3] = []
+		for j in lon:
+			var theta := float(j) / float(lon) * TAU
+			var d := Vector3(sin(phi) * cos(theta), cos(phi) * 0.72, sin(phi) * sin(theta))
+			var jag := 1.0 if (i == 0 or i == lat) else rng.randf_range(0.62, 1.38)
+			row.append(d * jag)
+		rings.append(row)
+	for i in lat:
+		for j in lon:
+			var jn := (j + 1) % lon
+			var a: Vector3 = rings[i][j]
+			var b: Vector3 = rings[i][jn]
+			var c: Vector3 = rings[i + 1][jn]
+			var d: Vector3 = rings[i + 1][j]
+			var out_n := ((a + b + c + d) * 0.25).normalized()
+			if i == 0:
+				_add_outward_tri(st, a, c, d, out_n)
+			elif i == lat - 1:
+				_add_outward_tri(st, a, b, d, out_n)
+			else:
+				_add_outward_quad(st, a, b, c, d, out_n)
+	st.generate_normals()
+	return st.commit()
+
+
+func _add_outward_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, desired_n: Vector3) -> void:
+	var n := (c - a).cross(b - a)
+	if n.dot(desired_n) < 0.0:
+		st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+	else:
+		st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+
+
+func _add_outward_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, desired_n: Vector3) -> void:
+	# Enforce outward Godot CW front-face winding against desired_n
+	var n := (c - a).cross(b - a)
+	if n.dot(desired_n) < 0.0:
+		st.add_vertex(a); st.add_vertex(d); st.add_vertex(c)
+		st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+	else:
+		st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+		st.add_vertex(a); st.add_vertex(c); st.add_vertex(d)

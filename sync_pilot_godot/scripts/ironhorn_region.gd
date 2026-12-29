@@ -124,6 +124,9 @@ func build(
 	# 4B. Translucent animated Kelvin V-wake replacing flat opaque FoamWake rectangle behind CVN-09
 	_build_cvn_wake()
 
+	# 4C. Reinforced concrete pier caissons + shore abutment ramps grounding Korshaven Harbor Bridge (IC_06)
+	_build_harbor_bridge_foundations()
+
 	# 5. Instanced conifer pines + SE karst broadleaf trees
 	_build_forests(tex_pine, tex_broadleaf, sh_foliage)
 
@@ -278,6 +281,210 @@ func _strip_sidewinder_viaduct(node: Node, parent_xf: Transform3D) -> void:
 					mi.mesh = out
 	for ch in node.get_children():
 		_strip_sidewinder_viaduct(ch, xf)
+
+
+func _build_harbor_bridge_foundations() -> void:
+	_ensure_airfield_pbr_mats()
+	var grp := Node3D.new()
+	grp.name = "HarborBridgeFoundations"
+	add_child(grp)
+
+	var sh_wet := Shader.new()
+	sh_wet.code = """
+shader_type spatial;
+uniform sampler2D conc_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D conc_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec3 v_wn;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 wn = abs(normalize(v_wn));
+	vec3 w = pow(wn, vec3(3.0)); w /= max(w.x + w.y + w.z, 0.0001);
+	vec2 ux1 = v_wp.zy * 0.022; vec2 ux2 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * (v_wp.zy * 0.0073);
+	vec2 uy1 = v_wp.xz * 0.022; vec2 uy2 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * (v_wp.xz * 0.0073);
+	vec2 uz1 = v_wp.xy * 0.022; vec2 uz2 = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * (v_wp.xy * 0.0073);
+	vec3 c1 = texture(conc_alb, ux1).rgb * w.x + texture(conc_alb, uy1).rgb * w.y + texture(conc_alb, uz1).rgb * w.z;
+	vec3 c2 = texture(conc_alb, ux2).rgb * w.x + texture(conc_alb, uy2).rgb * w.y + texture(conc_alb, uz2).rgb * w.z;
+	float l1 = dot(c1, vec3(0.2126, 0.7152, 0.0722));
+	float l2 = dot(c2, vec3(0.2126, 0.7152, 0.0722));
+	float m = clamp(0.84 + (mix(l1, l2, 0.52) - 0.55) * 0.65, 0.62, 1.14);
+	// Subtle vertical rainwater streaks & poured-lift panel seams
+	float lift = smoothstep(0.95, 0.996, abs(sin(v_wp.y * 0.52)));
+	float streak = 0.94 + 0.06 * sin(v_wp.x * 0.45 + v_wp.z * 0.41 + l2 * 5.0);
+	float wet = 1.0 - smoothstep(1.2, 4.2, v_wp.y);
+	vec3 dry_c = vec3(0.50, 0.50, 0.48) * m * streak;
+	dry_c = mix(dry_c, dry_c * 0.78, lift * 0.35);
+	ALBEDO = mix(dry_c, dry_c * 0.42 * vec3(0.84, 0.96, 0.86), wet);
+	vec2 n = (texture(conc_nrm, ux1).xy * 2.0 - 1.0) * w.x
+		+ (texture(conc_nrm, uy1).xy * 2.0 - 1.0) * w.y
+		+ (texture(conc_nrm, uz1).xy * 2.0 - 1.0) * w.z;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n.x * 0.6, 0.0, n.y * 0.6, 0.0)).xyz);
+	ROUGHNESS = mix(0.88, 0.36, wet);
+}
+"""
+	var conc_wet := ShaderMaterial.new()
+	conc_wet.shader = sh_wet
+	conc_wet.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+	conc_wet.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+
+	# Exact deck ends verified from Landmarks_All RedSteel (y=52.0..60.3, width=34 m)
+	var p_left := Vector2(-31846.0, 1421.9)
+	var p_right := Vector2(-30819.5, 1694.1)
+	var span_vec := p_right - p_left
+	var dir2 := span_vec.normalized()
+	var perp2 := Vector2(-dir2.y, dir2.x)
+	var yaw := -atan2(dir2.y, dir2.x)
+	var basis_b := Basis(Vector3.UP, yaw)
+
+	var wc := WorldCollider.new()
+	wc.load_airport("intl_hub_v1")
+
+	# 1. Offshore suspension tower caissons + stepped plinth caps + pointed cutwater noses
+	var caisson := BoxMesh.new()
+	caisson.size = Vector3(38.0, 20.0, 62.0)
+	var plinth := BoxMesh.new()
+	plinth.size = Vector3(44.0, 3.4, 68.0)
+	var nose := CylinderMesh.new()
+	nose.top_radius = 19.0
+	nose.bottom_radius = 22.0
+	nose.height = 18.0
+	nose.radial_segments = 8
+	var apron := CylinderMesh.new()
+	apron.top_radius = 30.0
+	apron.bottom_radius = 48.0
+	apron.height = 14.0
+	apron.radial_segments = 12
+	for pt in [Vector2(-31681.4, 1460.4), Vector2(-30991.7, 1645.3)]:
+		var cmi := MeshInstance3D.new()
+		cmi.mesh = caisson
+		cmi.position = Vector3(pt.x, -2.0, pt.y)
+		cmi.rotation.y = yaw
+		cmi.material_override = conc_wet
+		grp.add_child(cmi)
+		var pmi := MeshInstance3D.new()
+		pmi.mesh = plinth
+		pmi.position = Vector3(pt.x, 7.6, pt.y)
+		pmi.rotation.y = yaw
+		pmi.material_override = conc_wet
+		grp.add_child(pmi)
+		for side in [-1.0, 1.0]:
+			var np: Vector2 = pt + perp2 * (float(side) * 28.0)
+			var nmi := MeshInstance3D.new()
+			nmi.mesh = nose
+			nmi.position = Vector3(np.x, -2.0, np.y)
+			nmi.material_override = conc_wet
+			grp.add_child(nmi)
+		var ami := MeshInstance3D.new()
+		ami.mesh = apron
+		ami.position = Vector3(pt.x, -5.5, pt.y)
+		ami.material_override = conc_wet
+		grp.add_child(ami)
+
+	# 2. Full-height stepped concrete shore abutments, cable anchorages & sloping approach ramps
+	var base_box := BoxMesh.new()
+	base_box.size = Vector3(60.0, 44.0, 50.0)
+	var seat_box := BoxMesh.new()
+	seat_box.size = Vector3(48.0, 19.0, 42.0)
+	var anchor_box := BoxMesh.new()
+	anchor_box.size = Vector3(44.0, 16.0, 12.0)
+	var parapet_m := BoxMesh.new()
+	parapet_m.size = Vector3(260.0, 2.2, 1.4)
+	var ramp_len := 260.0
+	var ramp_slab := BoxMesh.new()
+	ramp_slab.size = Vector3(ramp_len, 3.6, 34.0)
+	var ramp_road := BoxMesh.new()
+	ramp_road.size = Vector3(ramp_len, 0.35, 30.0)
+	var pier_col := CylinderMesh.new()
+	pier_col.top_radius = 2.6
+	pier_col.bottom_radius = 3.4
+	pier_col.height = 1.0
+	pier_col.radial_segments = 10
+	var pier_cap := BoxMesh.new()
+	pier_cap.size = Vector3(6.5, 2.8, 32.0)
+
+	var ends := [
+		[p_left, -dir2],
+		[p_right, dir2],
+	]
+	for e in ends:
+		var ep: Vector2 = e[0]
+		var out_dir: Vector2 = e[1]
+		var ac := ep + out_dir * 16.0
+		var b_mi := MeshInstance3D.new()
+		b_mi.mesh = base_box
+		b_mi.position = Vector3(ac.x, 16.0, ac.y)
+		b_mi.rotation.y = yaw
+		b_mi.material_override = conc_wet
+		grp.add_child(b_mi)
+		# Upper abutment pier seat meeting deck soffit y=52.0 cleanly (embedded to y=53.0)
+		var s_mi := MeshInstance3D.new()
+		s_mi.mesh = seat_box
+		s_mi.position = Vector3(ac.x, 43.5, ac.y)
+		s_mi.rotation.y = yaw
+		s_mi.material_override = conc_wet
+		grp.add_child(s_mi)
+		# Twin cable anchorage cheek blocks capturing the red suspension cables
+		for side in [-1.0, 1.0]:
+			var cp: Vector2 = ac + perp2 * (float(side) * 19.5)
+			var a_mi := MeshInstance3D.new()
+			a_mi.mesh = anchor_box
+			a_mi.position = Vector3(cp.x, 58.0, cp.y)
+			a_mi.rotation.y = yaw
+			a_mi.material_override = conc_wet
+			grp.add_child(a_mi)
+
+		# Sloping approach viaduct ramp descending from y=54.2 m down to ground
+		var r_start := ep + out_dir * 38.0
+		var r_end := r_start + out_dir * ramp_len
+		var ground_end := wc.sample_ironhorn_y(r_end.x, r_end.y)
+		var y_top := 54.0
+		var y_bot := ground_end - 0.3
+		var pitch_ang := atan2(y_top - y_bot, ramp_len)
+		var r_yaw := -atan2(out_dir.y, out_dir.x)
+		var r_basis := Basis(Vector3.UP, r_yaw) * Basis(Vector3.BACK, -pitch_ang)
+		var r_mid2 := (r_start + r_end) * 0.5
+		var r_mid_y := (y_top + y_bot) * 0.5
+		var slab_mi := MeshInstance3D.new()
+		slab_mi.mesh = ramp_slab
+		slab_mi.transform = Transform3D(r_basis, Vector3(r_mid2.x, r_mid_y - 1.8, r_mid2.y))
+		slab_mi.material_override = _rwy_conc_mat
+		grp.add_child(slab_mi)
+		var road_mi := MeshInstance3D.new()
+		road_mi.mesh = ramp_road
+		road_mi.transform = Transform3D(r_basis, Vector3(r_mid2.x, r_mid_y + 0.1, r_mid2.y))
+		if _rwy_asphalt_mat != null:
+			road_mi.material_override = _rwy_asphalt_mat
+		grp.add_child(road_mi)
+		for side in [-1.0, 1.0]:
+			var pp: Vector2 = r_mid2 + perp2 * (float(side) * 16.0)
+			var par_mi := MeshInstance3D.new()
+			par_mi.mesh = parapet_m
+			par_mi.transform = Transform3D(r_basis, Vector3(pp.x, r_mid_y + 0.9, pp.y))
+			par_mi.material_override = _rwy_conc_mat
+			grp.add_child(par_mi)
+		# Intermediate concrete pier bents under the sloping approach viaduct
+		for f in [0.25, 0.50, 0.75]:
+			var pier_p := r_start.lerp(r_end, float(f))
+			var pier_top_y := lerpf(y_top, y_bot, float(f)) - 3.0
+			var pier_gy := wc.sample_ironhorn_y(pier_p.x, pier_p.y) - 6.0
+			var ph := pier_top_y - pier_gy
+			if ph > 2.5:
+				var cap_mi := MeshInstance3D.new()
+				cap_mi.mesh = pier_cap
+				cap_mi.transform = Transform3D(basis_b, Vector3(pier_p.x, pier_top_y - 0.8, pier_p.y))
+				cap_mi.material_override = conc_wet
+				grp.add_child(cap_mi)
+				for side in [-1.0, 1.0]:
+					var col_p: Vector2 = pier_p + perp2 * (float(side) * 11.5)
+					var col_mi := MeshInstance3D.new()
+					col_mi.mesh = pier_col
+					col_mi.position = Vector3(col_p.x, (pier_top_y + pier_gy) * 0.5, col_p.y)
+					col_mi.scale = Vector3(1.0, ph, 1.0)
+					col_mi.material_override = conc_wet
+					grp.add_child(col_mi)
 
 
 # Ground Korshaven's 6 offshore orange gantry cranes + barges on solid concrete pier wharves (fixes X14/D14!)
