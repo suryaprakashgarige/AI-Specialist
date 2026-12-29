@@ -45,6 +45,12 @@ func build(
 		tmat.set_shader_parameter("albedo_map", alb_tex)
 		tmat.set_shader_parameter("normal_map", nrm_tex)
 		tmat.set_shader_parameter("masks_map", msk_tex)
+		tmat.set_shader_parameter("grass_alb", load("res://assets/pbr_cc0/grass_ground/grass_ground_diffuse_1k.png"))
+		tmat.set_shader_parameter("grass_nrm", load("res://assets/pbr_cc0/grass_ground/grass_ground_nor_gl_1k.png"))
+		tmat.set_shader_parameter("cliff_alb", load("res://assets/pbr_cc0/cliff_side/cliff_side_diffuse_1k.png"))
+		tmat.set_shader_parameter("cliff_nrm", load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png"))
+		tmat.set_shader_parameter("soil_alb", load("res://assets/pbr_cc0/farm_soil/farm_soil_diffuse_1k.png"))
+		tmat.set_shader_parameter("soil_nrm", load("res://assets/pbr_cc0/farm_soil/farm_soil_nor_gl_1k.png"))
 		var terr_scene := load(terr_path) as PackedScene
 		if terr_scene != null:
 			var tinst := terr_scene.instantiate()

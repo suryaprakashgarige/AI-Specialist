@@ -1,12 +1,19 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Clean procedural PBR shader for Aegis Bay & Proving Plains (120 x 120 km).
-// Preserves Voronoi farmland parcels, crisp urban asphalt, limestone sloped ridges,
-// and featureless low-contrast Arctic whiteout snow/ice with C2 quintic detail breakup.
+// Close-range CC0 PBR terrain shader for Aegis Bay & Proving Plains (120 x 120 km).
+// Preserves Voronoi farmland, urban asphalt, limestone sloped ridges & Arctic whiteout snow
+// while layering rotated multi-scale Poly Haven grass_ground, farm_soil & triplanar cliff_side!
 uniform sampler2D albedo_map : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D masks_map : repeat_disable, filter_linear_mipmap;
+
+uniform sampler2D grass_alb : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D cliff_alb : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D cliff_nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D soil_alb : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D soil_nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_nrm;
@@ -32,6 +39,10 @@ float fbm(vec2 p) {
 	return vn2(p) * 0.56 + vn2(p * 2.31 + 7.1) * 0.29 + vn2(p * 5.47 - 4.3) * 0.15;
 }
 
+vec2 unpack_xy(vec3 rgb) {
+	return rgb.xy * 2.0 - 1.0;
+}
+
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -40,7 +51,8 @@ void vertex() {
 void fragment() {
 	vec2 wp = v_world_pos.xz;
 	float h = v_world_pos.y;
-	float slope = 1.0 - clamp(v_world_nrm.y, 0.0, 1.0);
+	vec3 wn = normalize(v_world_nrm);
+	float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 	vec3 base_alb = texture(albedo_map, UV).rgb;
 	vec4 msk = texture(masks_map, UV);
 	float city_m = msk.r;
@@ -48,35 +60,72 @@ void fragment() {
 	float ice_m = msk.a;
 
 	float dist = length(v_world_pos - CAMERA_POSITION_WORLD);
-	float near_w = 1.0 - smoothstep(2500.0, 28000.0, dist);
+	float det_fade = 1.0 - smoothstep(1800.0, 16000.0, dist);
+	float mid_fade = 1.0 - smoothstep(3500.0, 26000.0, dist);
+	float n_mac = fbm(wp * 0.0024);
 	float n_fine = fbm(wp * 0.018);
 
-	vec3 alb = base_alb;
-	// Subtle limestone crag contrast on Zone 4 steep slopes
-	float rock_w = smoothstep(0.08, 0.28, slope) * (1.0 - ice_m) * (1.0 - city_m);
-	alb = mix(alb, mix(vec3(0.18, 0.19, 0.20), vec3(0.36, 0.36, 0.35), n_fine), rock_w * 0.65);
+	// Dual rotated anti-tiling UVs (~18 m close tile + ~77 m mid tile + organic warp)
+	mat2 rot = mat2(vec2(0.79, -0.61), vec2(0.61, 0.79));
+	vec2 uv_a = wp * 0.056;
+	vec2 uv_b = (rot * wp) * 0.014 + vec2(0.37, 0.71);
+	vec2 uv_s = wp * 0.068 + vec2(0.19, 0.43);
 
-	// Distance-faded organic micro-detail (minimal on Arctic whiteout so IFR horizon stays featureless!)
-	float det_amp = mix(0.11, 0.025, ice_m) * (0.4 + 0.6 * near_w);
-	alb *= 1.0 + (n_fine - 0.5) * 2.0 * det_amp;
+	// Grass & soil CC0 photo detail (kept subtle on city & featureless Arctic whiteout!)
+	vec3 g_alb = mix(texture(grass_alb, uv_b).rgb, texture(grass_alb, uv_a).rgb, 0.58);
+	vec3 s_alb = mix(texture(soil_alb, uv_b * 1.1).rgb, texture(soil_alb, uv_s).rgb, 0.58);
+	float soil_w = smoothstep(0.46, 0.76, n_mac * 0.55 + n_fine * 0.45) * (1.0 - ice_m) * (1.0 - city_m);
+	vec3 ground_det = mix(g_alb, s_alb, soil_w * 0.52);
+	float g_lum = dot(ground_det, vec3(0.2126, 0.7152, 0.0722));
+	float g_mod = clamp(1.0 + (g_lum - 0.14) * 6.5, 0.38, 1.72);
+
+	// Warped dual-angle triplanar cliff detail (eliminates horizontal barcode stripes!)
+	float wx = abs(wn.x) / max(abs(wn.x) + abs(wn.z), 0.001);
+	float cw = (fbm(wp * 0.0032) - 0.5) * 1.4;
+	vec2 c_uv_x = vec2(wp.y, h) * 0.030 + vec2(cw * 0.3, cw * 0.45);
+	vec2 c_uv_z = vec2(wp.x, h) * 0.030 + vec2(-cw * 0.3, cw * 0.45);
+	vec2 c_uv_x2 = rot * (vec2(wp.y, h) * 0.009) + vec2(0.41, 0.23);
+	vec2 c_uv_z2 = rot * (vec2(wp.x, h) * 0.009) + vec2(0.41, 0.23);
+	vec3 c_near = mix(texture(cliff_alb, c_uv_z).rgb, texture(cliff_alb, c_uv_x).rgb, wx);
+	vec3 c_mid = mix(texture(cliff_alb, c_uv_z2).rgb, texture(cliff_alb, c_uv_x2).rgb, wx);
+	vec3 c_alb = mix(c_mid, c_near, 0.55);
+	float c_lum = dot(c_alb, vec3(0.2126, 0.7152, 0.0722));
+	float c_mod = clamp(0.95 + (c_lum - 0.145) * 6.2, 0.28, 1.65);
+
+	float organic_m = (1.0 - ice_m) * (1.0 - city_m);
+	vec3 alb = base_alb;
+	alb = mix(alb, mix(alb * g_mod, ground_det * 0.88, 0.32), det_fade * organic_m * 0.92);
+	alb *= 1.0 + (n_fine - 0.5) * 2.0 * mix(0.14, 0.02, ice_m) * (0.35 + 0.65 * mid_fade);
+
+	// Crisp cool limestone / slate crag contrast on Zone 4 steep slopes (Dagger Flight contrast!)
+	float rock_w = smoothstep(0.06, 0.22, slope + (n_fine - 0.5) * 0.04) * organic_m;
+	vec3 lime_col = mix(vec3(0.085, 0.095, 0.105), vec3(0.26, 0.255, 0.245), n_fine) * c_mod;
+	lime_col = mix(lime_col, c_alb * 0.52, 0.18);
+	alb = mix(alb, lime_col, rock_w * 0.88);
 
 	// Shallow turquoise-to-navy seabed beneath transparent ocean edges
 	if (h <= 0.0) {
 		alb = mix(vec3(0.08, 0.44, 0.46), vec3(0.014, 0.056, 0.130), smoothstep(0.0, 0.32, depth_n));
 	}
 
-	// Fade baked 58 m/px normal map smoothly up close + light procedural relief
+	// Kill blocky 58 m/px normal texels inside 3.5..12 km; drive close relief from CC0 photo normals!
 	vec3 nmap = texture(normal_map, UV).rgb * 2.0 - 1.0;
-	float nmap_far = smoothstep(1000.0, 5000.0, dist);
-	vec3 world_nmap = vec3(nmap.x, 0.0, -nmap.y) * (0.28 * nmap_far * (1.0 - ice_m));
-	float e = 16.0;
-	float h0 = fbm(wp * 0.014);
-	float gx = (fbm((wp + vec2(e, 0.0)) * 0.014) - h0) / e;
-	float gz = (fbm((wp + vec2(0.0, e)) * 0.014) - h0) / e;
-	float b_fade = (1.0 - smoothstep(4000.0, 34000.0, dist)) * mix(0.45, 0.12, ice_m);
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(world_nmap + vec3(-gx, 0.0, -gz) * (18.0 * b_fade), 0.0)).xyz);
+	float nmap_far = smoothstep(3500.0, 12000.0, dist);
+	vec3 world_nmap = vec3(nmap.x, 0.0, -nmap.y) * (0.16 * nmap_far * (1.0 - ice_m));
+
+	vec2 gn = mix(unpack_xy(texture(grass_nrm, uv_b).rgb), unpack_xy(texture(grass_nrm, uv_a).rgb), 0.65);
+	vec2 sn = mix(unpack_xy(texture(soil_nrm, uv_b * 1.1).rgb), unpack_xy(texture(soil_nrm, uv_s).rgb), 0.65);
+	vec2 fn = mix(gn, sn, soil_w * 0.5);
+	vec2 cn = mix(
+		mix(unpack_xy(texture(cliff_nrm, c_uv_z2).rgb), unpack_xy(texture(cliff_nrm, c_uv_x2).rgb), wx),
+		mix(unpack_xy(texture(cliff_nrm, c_uv_z).rgb), unpack_xy(texture(cliff_nrm, c_uv_x).rgb), wx),
+		0.65
+	);
+	vec3 det_n = mix(vec3(fn.x, 0.0, fn.y) * 1.15, vec3(cn.x * (1.0 - wx), cn.y * 0.9, cn.x * wx) * 1.65, rock_w);
+	vec3 micro_pert = det_n * (det_fade * organic_m * 0.95);
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(world_nmap + micro_pert, 0.0)).xyz);
 
 	ALBEDO = alb;
-	ROUGHNESS = mix(0.88, 0.62, ice_m);
-	SPECULAR = mix(0.20, 0.38, ice_m);
+	ROUGHNESS = mix(mix(0.86, 0.94, rock_w), 0.62, ice_m);
+	SPECULAR = mix(0.20, 0.36, ice_m);
 }
