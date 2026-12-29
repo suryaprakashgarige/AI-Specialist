@@ -766,13 +766,13 @@ func _ridged_fbm(x: float, z: float, octs: int) -> float:
 # --- 360-degree 3-layer distant mountain range ---
 func _build_mountains(is_hub: bool) -> void:
 	var layers := [
-		{"r_in": 4400.0, "r_out": 6400.0, "h": 265.0, "freq": 0.00085, "c_low": Color(0.42, 0.54, 0.34), "c_high": Color(0.66, 0.72, 0.74), "seed": 1.3},
-		{"r_in": 6200.0, "r_out": 9400.0, "h": 465.0, "freq": 0.00058, "c_low": Color(0.48, 0.58, 0.64), "c_high": Color(0.76, 0.82, 0.88), "seed": 5.7},
-		{"r_in": 9200.0, "r_out": 13500.0, "h": 680.0, "freq": 0.00044, "c_low": Color(0.56, 0.66, 0.76), "c_high": Color(0.84, 0.90, 0.96), "seed": 11.2},
+		{"r_in": 4400.0, "r_out": 6400.0, "h": 265.0, "freq": 0.00085, "c_low": Color(0.16, 0.27, 0.14), "c_high": Color(0.30, 0.36, 0.32), "seed": 1.3},
+		{"r_in": 6200.0, "r_out": 9400.0, "h": 465.0, "freq": 0.00058, "c_low": Color(0.24, 0.33, 0.30), "c_high": Color(0.42, 0.49, 0.54), "seed": 5.7},
+		{"r_in": 9200.0, "r_out": 13500.0, "h": 680.0, "freq": 0.00044, "c_low": Color(0.34, 0.44, 0.52), "c_high": Color(0.54, 0.62, 0.70), "seed": 11.2},
 	] if is_hub else [
-		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.42, 0.54, 0.34), "c_high": Color(0.64, 0.70, 0.72), "seed": 2.1},
-		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.48, 0.58, 0.64), "c_high": Color(0.74, 0.80, 0.86), "seed": 7.4},
-		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.56, 0.66, 0.76), "c_high": Color(0.84, 0.90, 0.96), "seed": 13.8},
+		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.16, 0.27, 0.14), "c_high": Color(0.29, 0.35, 0.31), "seed": 2.1},
+		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.24, 0.33, 0.30), "c_high": Color(0.42, 0.49, 0.54), "seed": 7.4},
+		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.34, 0.44, 0.52), "c_high": Color(0.54, 0.62, 0.70), "seed": 13.8},
 	]
 
 	var seg_a := 192
@@ -853,21 +853,61 @@ func _build_mountains(is_hub: bool) -> void:
 		mi.name = "Mountains_Layer_%d" % li
 		mi.mesh = st.commit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.vertex_color_is_srgb = true
-		mat.albedo_color = Color(1.0, 1.0, 1.0)
-		mat.albedo_texture = tex_cliff_alb
-		mat.normal_enabled = tex_cliff_nrm != null
-		mat.normal_texture = tex_cliff_nrm
-		mat.normal_scale = 0.65
-		mat.uv1_triplanar = true
-		mat.uv1_world_triplanar = true
-		mat.uv1_scale = Vector3(0.00085, 0.00085, 0.00085)
-		mat.roughness = 0.94
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mi.material_override = mat
+		if tex_cliff_alb != null:
+			var sh_mtn := Shader.new()
+			sh_mtn.code = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D rock_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec3 v_wn;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+vec2 upack(vec3 n) { return n.xy * 2.0 - 1.0; }
+void fragment() {
+	vec3 wn = abs(normalize(v_wn));
+	vec3 w = pow(wn, vec3(3.0));
+	w /= max(w.x + w.y + w.z, 0.0001);
+	mat2 r1 = mat2(vec2(0.57, -0.82), vec2(0.82, 0.57));
+	mat2 r2 = mat2(vec2(0.36, -0.93), vec2(0.93, 0.36));
+	vec2 ux1 = r1 * (v_wp.zy * 0.00055);
+	vec2 uy1 = r1 * (v_wp.xz * 0.00055);
+	vec2 uz1 = r1 * (v_wp.xy * 0.00055);
+	vec2 ux2 = r2 * (v_wp.zy * 0.00135) + vec2(0.37, 0.61);
+	vec2 uy2 = r2 * (v_wp.xz * 0.00135) + vec2(0.37, 0.61);
+	vec2 uz2 = r2 * (v_wp.xy * 0.00135) + vec2(0.37, 0.61);
+	vec3 c1 = texture(rock_alb, ux1).rgb * w.x + texture(rock_alb, uy1).rgb * w.y + texture(rock_alb, uz1).rgb * w.z;
+	vec3 c2 = texture(rock_alb, ux2).rgb * w.x + texture(rock_alb, uy2).rgb * w.y + texture(rock_alb, uz2).rgb * w.z;
+	// Desaturate terracotta cliff albedo to neutral rock grain so vertex green/slate stays true
+	float lum = dot(mix(c1, c2, 0.45), vec3(0.2126, 0.7152, 0.0722));
+	float rock_mod = clamp(0.76 + (lum - 0.145) * 2.8, 0.42, 1.38);
+	vec3 vlin = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	ALBEDO = vlin * rock_mod;
+	vec2 n1 = upack(texture(rock_nrm, ux1).rgb) * w.x + upack(texture(rock_nrm, uy1).rgb) * w.y + upack(texture(rock_nrm, uz1).rgb) * w.z;
+	vec2 n2 = upack(texture(rock_nrm, ux2).rgb) * w.x + upack(texture(rock_nrm, uy2).rgb) * w.y + upack(texture(rock_nrm, uz2).rgb) * w.z;
+	vec2 np = mix(n1, n2, 0.45) * 0.42;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(np.x, 0.0, np.y, 0.0)).xyz);
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.08;
+}
+"""
+			var smat := ShaderMaterial.new()
+			smat.shader = sh_mtn
+			smat.set_shader_parameter("rock_alb", tex_cliff_alb)
+			if tex_cliff_nrm != null:
+				smat.set_shader_parameter("rock_nrm", tex_cliff_nrm)
+			mi.material_override = smat
+		else:
+			var mat := StandardMaterial3D.new()
+			mat.vertex_color_use_as_albedo = true
+			mat.vertex_color_is_srgb = true
+			mat.roughness = 0.94
+			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mi.material_override = mat
 		enhancer_root.add_child(mi)
 
 

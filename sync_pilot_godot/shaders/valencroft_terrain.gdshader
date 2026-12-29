@@ -78,19 +78,25 @@ void fragment() {
 	vec3 g_det = mix(g_alb, s_alb, soil_w * 0.45);
 	float g_mod = clamp(1.0 + (dot(g_det, vec3(0.2126, 0.7152, 0.0722)) - 0.14) * 6.8, 0.36, 1.72);
 
-	// Warped dual-angle triplanar cliff rock detail (no horizontal barcode stripes!)
-	float wx = abs(wn.x) / max(abs(wn.x) + abs(wn.z), 0.001);
-	float cw = (fbm2(wp * 0.0028) - 0.5) * 1.6;
-	vec2 c_uv_x = vec2(wp.y, h) * 0.024 + vec2(cw * 0.3, cw * 0.45);
-	vec2 c_uv_z = vec2(wp.x, h) * 0.024 + vec2(-cw * 0.3, cw * 0.45);
-	vec2 c_uv_x2 = rot * (vec2(wp.y, h) * 0.0072) + vec2(0.41, 0.23);
-	vec2 c_uv_z2 = rot * (vec2(wp.x, h) * 0.0072) + vec2(0.41, 0.23);
-	vec3 c_alb = mix(
-		mix(texture(cliff_alb, c_uv_z2).rgb, texture(cliff_alb, c_uv_x2).rgb, wx),
-		mix(texture(cliff_alb, c_uv_z).rgb, texture(cliff_alb, c_uv_x).rgb, wx),
-		0.55
-	);
-	float c_mod = clamp(0.95 + (dot(c_alb, vec3(0.2126, 0.7152, 0.0722)) - 0.145) * 6.5, 0.26, 1.65);
+	// Noise-switched stochastic granite cliff rock rotated diagonally (kills horizontal elevation bands!)
+	float wx = smoothstep(0.28, 0.72, abs(wn.x) / max(abs(wn.x) + abs(wn.z), 0.001));
+	float n_patch = fbm2(wp * 0.0015 + vec2(3.7, -5.2));
+	float n_geo = fbm2(wp * 0.00058 - vec2(1.9, 4.3));
+	float gully = fbm2(vec2((wp.x * 0.73 + wp.y * 0.68) * 0.0048, h * 0.0012));
+	float cw_x = (fbm2(wp * 0.0022 + vec2(4.1, 1.3)) - 0.5) * 2.8;
+	float cw_y = (fbm2(wp * 0.0018 - vec2(2.7, 6.1)) - 0.5) * 2.6;
+	mat2 rot_c1 = mat2(vec2(0.57, -0.82), vec2(0.82, 0.57));
+	mat2 rot_c2 = mat2(vec2(0.36, -0.93), vec2(0.93, 0.36));
+	vec2 p_x = rot_c1 * (vec2(wp.y, h) * 0.0062) + vec2(cw_x * 0.62, cw_y * 0.72);
+	vec2 p_z = rot_c1 * (vec2(wp.x, h) * 0.0062) + vec2(-cw_x * 0.62, cw_y * 0.72);
+	vec2 p_x2 = rot_c2 * (vec2(wp.y, h) * 0.0028) + vec2(0.41 + cw_y * 0.45, 0.23 + cw_x * 0.35);
+	vec2 p_z2 = rot_c2 * (vec2(wp.x, h) * 0.0028) + vec2(0.41 - cw_x * 0.45, 0.23 - cw_y * 0.35);
+	float p_sel = smoothstep(0.32, 0.68, n_patch);
+	vec3 c_a = mix(texture(cliff_alb, p_z).rgb, texture(cliff_alb, p_x).rgb, wx);
+	vec3 c_b = mix(texture(cliff_alb, p_z2).rgb, texture(cliff_alb, p_x2).rgb, wx);
+	vec3 c_alb = mix(c_a, c_b, p_sel);
+	float geo_mod = mix(0.62, 1.28, n_geo * 0.50 + gully * 0.50);
+	float c_mod = clamp((0.95 + (dot(c_alb, vec3(0.2126, 0.7152, 0.0722)) - 0.145) * 3.6) * geo_mod, 0.28, 1.48);
 
 	// 1. Lush alpine meadow & dark conifer forest floor with real photo grain
 	vec3 meadow = mix(vec3(0.10, 0.185, 0.072), vec3(0.20, 0.265, 0.105), n_mac);
@@ -101,21 +107,24 @@ void fragment() {
 	alb = mix(alb, vec3(0.25, 0.225, 0.115), pasture * 0.42);
 	alb = mix(alb, mix(alb * g_mod, g_det * 0.85, 0.24), det_fade * 0.92);
 
-	// 2. Crisp dark charcoal alpine granite/slate on steep walls (Dagger Flight contrast!)
+	// 2. Crisp dark charcoal alpine granite/slate with geological gully ribs (Dagger Flight contrast!)
 	float rock_w = smoothstep(0.08, 0.26, slope + (n_fine - 0.5) * 0.06);
-	float crag = fbm2(vec2(wp.x * 0.0055, h * 0.0085)) * 0.60 + n_fine * 0.40;
-	vec3 granite = mix(vec3(0.055, 0.065, 0.080), vec3(0.195, 0.205, 0.220), crag) * mix(1.0, c_mod, 0.55 + 0.45 * det_fade);
+	float crag = fbm2(vec2(wp.x * 0.0042 + wp.y * 0.0029, h * 0.0035)) * 0.58 + gully * 0.42;
+	vec3 granite = mix(vec3(0.055, 0.065, 0.082), vec3(0.21, 0.22, 0.235), crag) * mix(geo_mod, c_mod, 0.55 + 0.45 * det_fade);
 	alb = mix(alb, granite, rock_w);
 
-	// 3. Natural slope-masked alpine snow (sharp dark ribs poke crisply through peaks!)
+	// 3. Wind-sculpted sastrugi snow with cool glacial-blue shadows (eliminates blinding pure-white mounds!)
 	float s_line = 1880.0 + (n_mac - 0.5) * 480.0;
 	float snow_alt = smoothstep(s_line - 280.0, s_line + 320.0, h);
 	float snow_slp = 1.0 - smoothstep(0.26, 0.48, slope + (n_med - 0.5) * 0.08);
 	float snow_w = clamp(max(snow_alt * snow_slp, snow_msk * snow_slp * 0.88), 0.0, 1.0);
-	alb = mix(alb, mix(vec3(0.75, 0.82, 0.90), vec3(0.89, 0.92, 0.96), n_fine), snow_w);
+	float sastrugi = fbm2(vec2(wp.x * 0.0068 + wp.y * 0.0026, wp.y * 0.0019 - wp.x * 0.0008));
+	float sastrugi2 = fbm2(vec2(wp.x * 0.028 + wp.y * 0.009, wp.y * 0.008));
+	vec3 snow_col = mix(vec3(0.58, 0.68, 0.82), vec3(0.84, 0.87, 0.91), smoothstep(0.22, 0.78, sastrugi * 0.62 + sastrugi2 * 0.38));
+	alb = mix(alb, snow_col, snow_w);
 
 	// 4. Pebble shore shelf & shallow turquoise-to-navy seabed
-	float shore = smoothstep(22.0, 1.5, h) * step(-2.0, h) * (1.0 - smoothstep(0.18, 0.42, slope));
+	float shore = (1.0 - smoothstep(1.5, 22.0, h)) * step(-2.0, h) * (1.0 - smoothstep(0.18, 0.42, slope));
 	alb = mix(alb, mix(vec3(0.42, 0.39, 0.31), s_alb * 1.15, det_fade * 0.55), shore * 0.68);
 	if (h <= 0.0) {
 		alb = mix(vec3(0.08, 0.38, 0.40), vec3(0.014, 0.062, 0.125), smoothstep(0.0, 0.42, depth_n));
@@ -123,7 +132,7 @@ void fragment() {
 
 	alb *= 1.0 + (mix(n_mac, mix(n_mac, n_fine, 0.5), near_w) - 0.5) * 2.0 * detail_strength;
 
-	// Fade baked 73 m/px normal map inside 3.5..14 km; use real CC0 normals up close!
+	// Fade baked 73 m/px normal map inside 3.5..14 km; drive close relief from stochastic CC0 normals + sastrugi!
 	vec3 nmap = texture(normal_map, UV).rgb * 2.0 - 1.0;
 	float nmap_far = smoothstep(3500.0, 14000.0, dist);
 	vec3 world_nmap = vec3(nmap.x, 0.0, -nmap.y) * (normal_map_depth * 0.18 * nmap_far);
@@ -131,16 +140,16 @@ void fragment() {
 	vec2 gn = mix(unpack_xy(texture(grass_nrm, uv_b).rgb), unpack_xy(texture(grass_nrm, uv_a).rgb), 0.65);
 	vec2 sn = mix(unpack_xy(texture(soil_nrm, uv_b * 1.1).rgb), unpack_xy(texture(soil_nrm, uv_s).rgb), 0.65);
 	vec2 fn = mix(gn, sn, soil_w * 0.45);
-	vec2 cn = mix(
-		mix(unpack_xy(texture(cliff_nrm, c_uv_z2).rgb), unpack_xy(texture(cliff_nrm, c_uv_x2).rgb), wx),
-		mix(unpack_xy(texture(cliff_nrm, c_uv_z).rgb), unpack_xy(texture(cliff_nrm, c_uv_x).rgb), wx),
-		0.65
-	);
-	vec3 det_n = mix(vec3(fn.x, 0.0, fn.y) * 1.15, vec3(cn.x * (1.0 - wx), cn.y * 0.95, cn.x * wx) * 1.75, rock_w);
-	vec3 micro_pert = det_n * (det_fade * (1.0 - snow_w * 0.72));
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(world_nmap + micro_pert, 0.0)).xyz);
+	vec2 cn_a = mix(unpack_xy(texture(cliff_nrm, p_z).rgb), unpack_xy(texture(cliff_nrm, p_x).rgb), wx);
+	vec2 cn_b = mix(unpack_xy(texture(cliff_nrm, p_z2).rgb), unpack_xy(texture(cliff_nrm, p_x2).rgb), wx);
+	vec2 cn = mix(cn_a, cn_b, p_sel);
+	float sg_x = (sastrugi - 0.5) * 0.55 + (sastrugi2 - 0.5) * 0.40;
+	float sg_z = (sastrugi - 0.5) * 0.28 - (sastrugi2 - 0.5) * 0.30;
+	vec3 det_n = mix(vec3(fn.x, 0.0, fn.y) * 1.15, vec3(cn.x * (1.0 - wx), cn.y * 0.85, cn.x * wx) * 1.45, rock_w);
+	det_n = mix(det_n, vec3(sg_x, 0.0, sg_z) * 1.45, snow_w);
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(world_nmap + det_n * det_fade, 0.0)).xyz);
 
 	ALBEDO = alb;
-	ROUGHNESS = mix(mix(0.88, 0.94, rock_w), 0.58, snow_w);
-	SPECULAR = mix(0.22, 0.36, snow_w);
+	ROUGHNESS = mix(mix(0.88, 0.94, rock_w), 0.66, snow_w);
+	SPECULAR = mix(0.22, 0.30, snow_w);
 }

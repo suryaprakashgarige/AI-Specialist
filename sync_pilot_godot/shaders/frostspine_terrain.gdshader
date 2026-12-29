@@ -82,37 +82,50 @@ void fragment() {
 	vec3 g_det = mix(g_alb, s_alb, soil_w * 0.55);
 	float g_mod = clamp(1.0 + (dot(g_det, vec3(0.2126, 0.7152, 0.0722)) - 0.14) * 7.0, 0.36, 1.75);
 
-	float wx = abs(wn.x) / max(abs(wn.x) + abs(wn.z), 0.001);
-	float cw = (fbm2(wp * 0.0028) - 0.5) * 1.6;
-	vec2 c_uv_x = vec2(wp.y, h) * 0.026 + vec2(cw * 0.3, cw * 0.45);
-	vec2 c_uv_z = vec2(wp.x, h) * 0.026 + vec2(-cw * 0.3, cw * 0.45);
-	vec2 c_uv_x2 = rot * (vec2(wp.y, h) * 0.008) + vec2(0.41, 0.23);
-	vec2 c_uv_z2 = rot * (vec2(wp.x, h) * 0.008) + vec2(0.41, 0.23);
-	vec3 c_alb = mix(
-		mix(texture(cliff_alb, c_uv_z2).rgb, texture(cliff_alb, c_uv_x2).rgb, wx),
-		mix(texture(cliff_alb, c_uv_z).rgb, texture(cliff_alb, c_uv_x).rgb, wx),
-		0.55
-	);
-	float c_mod = clamp(0.95 + (dot(c_alb, vec3(0.2126, 0.7152, 0.0722)) - 0.145) * 6.5, 0.28, 1.68);
+	// Noise-switched stochastic cliff rock + geological macro variation (kills barcode stripes & brick grid!)
+	float wx = smoothstep(0.28, 0.72, abs(wn.x) / max(abs(wn.x) + abs(wn.z), 0.001));
+	float n_patch = fbm2(wp * 0.0017 + vec2(3.7, -5.2));
+	float n_geo = fbm2(wp * 0.00068 - vec2(1.9, 4.3));
+	float gully = fbm2(vec2((wp.x * 0.73 + wp.y * 0.68) * 0.0052, h * 0.0014));
+	float cw_x = (fbm2(wp * 0.0024 + vec2(4.1, 1.3)) - 0.5) * 2.4;
+	float cw_y = (fbm2(wp * 0.0019 - vec2(2.7, 6.1)) - 0.5) * 2.0;
+	mat2 rot_c2 = mat2(vec2(0.36, -0.93), vec2(0.93, 0.36));
+	vec2 p_x = vec2(wp.y, h) * 0.0068 + vec2(cw_x * 0.55, cw_y * 0.48);
+	vec2 p_z = vec2(wp.x, h) * 0.0068 + vec2(-cw_x * 0.55, cw_y * 0.48);
+	vec2 p_x2 = rot_c2 * (vec2(wp.y, h) * 0.0031) + vec2(0.41 + cw_y * 0.35, 0.23);
+	vec2 p_z2 = rot_c2 * (vec2(wp.x, h) * 0.0031) + vec2(0.41 - cw_x * 0.35, 0.23);
+	float p_sel = smoothstep(0.32, 0.68, n_patch);
+	vec3 c_a = mix(texture(cliff_alb, p_z).rgb, texture(cliff_alb, p_x).rgb, wx);
+	vec3 c_b = mix(texture(cliff_alb, p_z2).rgb, texture(cliff_alb, p_x2).rgb, wx);
+	vec3 c_alb = mix(c_a, c_b, p_sel);
+	float geo_mod = mix(0.65, 1.25, n_geo * 0.52 + gully * 0.48);
+	float c_mod = clamp((0.92 + (dot(c_alb, vec3(0.2126, 0.7152, 0.0722)) - 0.145) * 5.2) * geo_mod, 0.28, 1.55);
 
-	float rock_w = smoothstep(0.08, 0.26, slope + (d_fine - 0.5) * 0.04) * organic_m;
-	alb = mix(alb, mix(alb * g_mod, g_det * 0.85, 0.32), det_fade * organic_m * (1.0 - rock_w * 0.65) * 0.94);
-	vec3 cliff_col = mix(alb * c_mod * 0.80, vec3(0.11, 0.12, 0.14) * c_mod, 0.42);
+	float rock_w = smoothstep(0.08, 0.28, slope + (d_fine - 0.5) * 0.05) * organic_m;
+	alb = mix(alb, mix(alb * g_mod, g_det * 0.85, 0.30), det_fade * organic_m * (1.0 - rock_w * 0.68) * 0.94);
+	vec3 cliff_col = mix(alb * c_mod * 0.84, vec3(0.12, 0.13, 0.15) * c_mod, 0.36);
 	alb = mix(alb, cliff_col, rock_w * (0.50 + 0.42 * det_fade));
+
+	// Sastrugi wind-drift micro-contrast on bright glacier/snow caps (Skyhold / Peaks)
+	float snow_m = smoothstep(0.55, 0.80, alb_lum) * (1.0 - smoothstep(0.05, 0.35, lava));
+	float sastrugi = fbm2(vec2(wp.x * 0.0082 + wp.y * 0.0030, wp.y * 0.0020 - wp.x * 0.0008));
+	float sastrugi2 = fbm2(vec2(wp.x * 0.032 + wp.y * 0.011, wp.y * 0.009));
+	alb = mix(alb, mix(vec3(0.60, 0.70, 0.84), vec3(0.86, 0.89, 0.93), smoothstep(0.22, 0.78, sastrugi * 0.64 + sastrugi2 * 0.36)), snow_m * 0.78);
 
 	vec2 gn = mix(unpack_xy(texture(grass_nrm, uv_b).rgb), unpack_xy(texture(grass_nrm, uv_a).rgb), 0.65);
 	vec2 sn = mix(unpack_xy(texture(soil_nrm, uv_b * 1.1).rgb), unpack_xy(texture(soil_nrm, uv_s).rgb), 0.65);
 	vec2 fn = mix(gn, sn, soil_w * 0.52);
-	vec2 cn = mix(
-		mix(unpack_xy(texture(cliff_nrm, c_uv_z2).rgb), unpack_xy(texture(cliff_nrm, c_uv_x2).rgb), wx),
-		mix(unpack_xy(texture(cliff_nrm, c_uv_z).rgb), unpack_xy(texture(cliff_nrm, c_uv_x).rgb), wx),
-		0.65
-	);
-	vec3 det_n = mix(vec3(fn.x, 0.0, fn.y) * 1.25, vec3(cn.x * (1.0 - wx), cn.y * 0.95, cn.x * wx) * 1.75, rock_w);
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(det_n * (det_fade * organic_m), 0.0)).xyz);
+	vec2 cn_a = mix(unpack_xy(texture(cliff_nrm, p_z).rgb), unpack_xy(texture(cliff_nrm, p_x).rgb), wx);
+	vec2 cn_b = mix(unpack_xy(texture(cliff_nrm, p_z2).rgb), unpack_xy(texture(cliff_nrm, p_x2).rgb), wx);
+	vec2 cn = mix(cn_a, cn_b, p_sel);
+	float sg_x = (sastrugi - 0.5) * 0.52 + (sastrugi2 - 0.5) * 0.36;
+	float sg_z = (sastrugi - 0.5) * 0.25 - (sastrugi2 - 0.5) * 0.28;
+	vec3 det_n = mix(vec3(fn.x, 0.0, fn.y) * 1.25, vec3(cn.x * (1.0 - wx), cn.y * 0.85, cn.x * wx) * 1.45, rock_w);
+	det_n = mix(det_n, vec3(sg_x, 0.0, sg_z) * 1.4, snow_m);
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(det_n * (det_fade * (1.0 - smoothstep(0.05, 0.35, lava))), 0.0)).xyz);
 
 	ALBEDO = alb;
-	ROUGHNESS = mix(rgh, 0.93, rock_w * 0.5);
-	SPECULAR = 0.22;
+	ROUGHNESS = mix(mix(rgh, 0.93, rock_w * 0.5), 0.66, snow_m);
+	SPECULAR = mix(0.22, 0.30, snow_m);
 	EMISSION = alb * lava * lava_emission;
 }
