@@ -103,6 +103,8 @@ func build(
 		ocean_mat.set_shader_parameter("mid_color", Color(0.025, 0.16, 0.25))
 		var sea_mesh := PlaneMesh.new()
 		sea_mesh.size = Vector2(WORLD_SIZE, WORLD_SIZE)
+		sea_mesh.subdivide_width = 96
+		sea_mesh.subdivide_depth = 96
 		var sea := MeshInstance3D.new()
 		sea.name = "AegisSea"
 		sea.mesh = sea_mesh

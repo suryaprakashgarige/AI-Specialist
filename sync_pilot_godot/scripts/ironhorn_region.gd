@@ -87,8 +87,8 @@ func build(
 		ocean_mat.set_shader_parameter("world_size_m", WORLD_SIZE)
 		var sea_mesh := PlaneMesh.new()
 		sea_mesh.size = Vector2(WORLD_SIZE, WORLD_SIZE)
-		sea_mesh.subdivide_width = 1
-		sea_mesh.subdivide_depth = 1
+		sea_mesh.subdivide_width = 96
+		sea_mesh.subdivide_depth = 96
 		var sea := MeshInstance3D.new()
 		sea.name = "IronhornSea"
 		sea.mesh = sea_mesh
@@ -328,16 +328,23 @@ func _build_arch_dam_spillway_fx() -> void:
 			if fn.z < 0.30:
 				continue
 			avg_n += fn
+			var tri_pts: Array[Vector3] = []
+			var tri_uvs: Array[Vector2] = []
 			for wp_v in [w0, w1, w2]:
 				var wp: Vector3 = wp_v
+				tri_pts.append(wp)
+				tri_uvs.append(Vector2(clampf((wp.x + 56016.0) / 288.0, 0.0, 1.0), 1.0 - clampf((wp.y - 500.0) / 230.0, 0.0, 1.0)))
+			# Keep non-overlapping curtain pushed strictly along shared outward normal (kills double-alpha vertical seams!)
+			var push_d := Vector3(-0.4065, 0.0, 0.9137)
+			for ti in 3:
+				var wp: Vector3 = tri_pts[ti]
 				var ty := clampf((wp.y - 500.0) / 230.0, 0.0, 1.0)
-				# Parabolic outward spill arc curving forward toward the plunge pool
-				var push := 2.4 + pow(1.0 - ty, 1.85) * 16.0
-				var vp := wp + fn * push
+				var push := 2.6 + pow(1.0 - ty, 1.85) * 16.0
+				var vp := wp + push_d * push
 				if vp.y < 504.0:
 					base_pts.append(vp)
-				st_fall.set_normal(fn)
-				st_fall.set_uv(Vector2(clampf((wp.x + 56016.0) / 288.0, 0.0, 1.0), 1.0 - ty))
+				st_fall.set_normal(push_d)
+				st_fall.set_uv(tri_uvs[ti])
 				st_fall.add_vertex(vp)
 			tri_cnt += 1
 	if tri_cnt == 0:
@@ -485,6 +492,63 @@ void fragment() {
 		m_mi.material_override = mist_mat
 		m_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		grp.add_child(m_mi)
+
+	# 5. Live GPUParticles3D rising spray mist bursting continuously out of the plunge pool
+	var spray := GPUParticles3D.new()
+	spray.name = "SpillwaySprayParticles"
+	spray.position = plunge_c + out_n * 18.0 + Vector3(0.0, 4.0, 0.0)
+	spray.rotation.y = dam_yaw
+	spray.amount = 64
+	spray.lifetime = 3.8
+	spray.preprocess = 3.8
+	spray.randomness = 0.45
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pmat.emission_box_extents = Vector3(135.0, 2.5, 16.0)
+	pmat.direction = Vector3(0.0, 0.72, 0.69)
+	pmat.spread = 32.0
+	pmat.initial_velocity_min = 9.0
+	pmat.initial_velocity_max = 19.0
+	pmat.gravity = Vector3(0.0, -2.2, 0.0)
+	pmat.scale_min = 0.85
+	pmat.scale_max = 1.65
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.92, 0.96, 1.0, 0.0))
+	grad.add_point(0.22, Color(0.92, 0.96, 1.0, 0.34))
+	grad.set_color(grad.get_point_count() - 1, Color(0.88, 0.93, 0.97, 0.0))
+	var gtex := GradientTexture1D.new()
+	gtex.gradient = grad
+	pmat.color_ramp = gtex
+	spray.process_material = pmat
+	var sp_q := QuadMesh.new()
+	sp_q.size = Vector2(36.0, 32.0)
+	var sp_sm := ShaderMaterial.new()
+	var sh_sp := Shader.new()
+	sh_sp.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+void vertex() {
+	float sx = length(MODEL_MATRIX[0].xyz);
+	float sy = length(MODEL_MATRIX[1].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
+		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
+		vec4(INV_VIEW_MATRIX[2].xyz * sx, 0.0),
+		MODEL_MATRIX[3]
+	);
+}
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	float soft = pow(clamp(1.0 - r * r, 0.0, 1.0), 2.1);
+	ALBEDO = COLOR.rgb;
+	ALPHA = soft * COLOR.a;
+}
+"""
+	sp_sm.shader = sh_sp
+	spray.draw_pass_1 = sp_q
+	spray.material_override = sp_sm
+	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grp.add_child(spray)
 	print("IRONHORN spillway VFX emitted tris=%d plunge=%s" % [tri_cnt, plunge_c])
 
 
