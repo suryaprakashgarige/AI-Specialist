@@ -66,6 +66,7 @@ const WorldPropsScatterScript := preload("res://scripts/world_props_scatter.gd")
 const WorldGSEFleetScript := preload("res://scripts/world_gse_fleet.gd")
 const FrostspineRegionScript := preload("res://scripts/frostspine_region.gd")
 const IronhornRegionScript := preload("res://scripts/ironhorn_region.gd")
+const OuterDetailRingScript := preload("res://scripts/outer_detail_ring.gd")
 const ValencroftRegionScript := preload("res://scripts/valencroft_region.gd")
 const AegisRegionScript := preload("res://scripts/aegis_region.gd")
 
@@ -233,6 +234,17 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 		aegis_region.name = "AegisRegion"
 		enhancer_root.add_child(aegis_region)
 		aegis_region.build(tex_pine, tex_broadleaf, tex_ocean_nrm, sh_foliage)
+		var detail_ring: Node3D = OuterDetailRingScript.new()
+		detail_ring.name = "OuterDetailRing"
+		enhancer_root.add_child(detail_ring)
+		detail_ring.setup(
+			tex_pine,
+			tex_broadleaf,
+			sh_foliage,
+			tex_cliff_alb,
+			tex_cliff_nrm,
+			[frostspine_region.meta, ironhorn_region.meta, valencroft_region.meta, aegis_region.meta]
+		)
 	props_scatter = WorldPropsScatterScript.new()
 	props_scatter.name = "WorldPropsScatter"
 	enhancer_root.add_child(props_scatter)
