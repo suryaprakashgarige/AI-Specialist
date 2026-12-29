@@ -124,9 +124,9 @@ const AIRCRAFT_SPECS := {
 		"gear_h": 0.0,
 		"rest_agl": 1.6606,
 		"cockpit_offset": Vector3(0.0, 2.32, -3.28),
-		"chase_dist": 20.0,
-		"chase_height": 5.2,
-		"orbit_dist": 22.0,
+		"chase_dist": 13.5,
+		"chase_height": 3.8,
+		"orbit_dist": 17.0,
 		"retractable": true,
 		"idle_rpm": 1920.0,
 		"max_rpm": 3200.0,
@@ -259,8 +259,12 @@ var cam_shake_strength := 1.0
 var cam_head_off := Vector3.ZERO
 var cam_head_vel := Vector3.ZERO
 var cam_fov_cur := 58.0
+var cam_chase_yaw := 0.0
+var cam_chase_pitch := 0.0
 var cam_chase_bank := 0.0
+var cam_chase_pull := 0.0
 var cam_chase_lead := Vector3.ZERO
+var cam_chase_snap := true
 var _prev_cam_on_ground := true
 var active_airport: Node3D = null
 var active_model: Node3D = null
@@ -331,6 +335,11 @@ var ws_reconnect_timer := 0.0
 var ctrl_send_timer := 0.0
 var latest_jsbsim := {}
 var sim_epoch := 0
+var _pkt_pos := Vector3.ZERO
+var _pkt_vel := Vector3.ZERO
+var _pkt_has_prev := false
+var _pkt_prev_s := 0.0
+var _pkt_age := 0.0
 
 
 func _ready() -> void:
@@ -1515,11 +1524,34 @@ func _poll_ws(dt: float) -> void:
 				_ws_send({"type": "fault", "fault": fault_id})
 			if recording:
 				_ws_send({"type": "record", "enabled": true})
+		var got_pkt := false
 		while ws.get_available_packet_count() > 0:
 			var raw := ws.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(raw)
 			if parsed is Dictionary and int(parsed.get("epoch", -1)) == sim_epoch:
 				latest_jsbsim = parsed
+				got_pkt = true
+		if got_pkt and not latest_jsbsim.is_empty():
+			var now_s := Time.get_ticks_usec() * 0.000001
+			var new_p := Vector3(float(latest_jsbsim.get("x", 0.0)), float(latest_jsbsim.get("y", 0.0)), float(latest_jsbsim.get("z", 0.0)))
+			if new_p.is_finite():
+				if _pkt_has_prev:
+					var pdt := now_s - _pkt_prev_s
+					var d := new_p.distance_to(_pkt_pos)
+					if pdt >= 0.005 and pdt <= 0.15 and d < 120.0:
+						var est_v := (new_p - _pkt_pos) / pdt
+						var max_v := maxf(float(latest_jsbsim.get("speedMps", 0.0)) * 1.25 + 25.0, 40.0)
+						if est_v.length() > max_v:
+							est_v = est_v.normalized() * max_v
+						_pkt_vel = _pkt_vel.lerp(est_v, 0.55) if _pkt_vel.length_squared() > 0.01 else est_v
+					elif d >= 80.0:
+						_pkt_vel = Vector3.ZERO
+				if float(latest_jsbsim.get("speedMps", 0.0)) < 0.5:
+					_pkt_vel = Vector3.ZERO
+				_pkt_pos = new_p
+				_pkt_prev_s = now_s
+				_pkt_age = 0.0
+				_pkt_has_prev = true
 	else:
 		if ws_connected:
 			ws_connected = false
@@ -1782,18 +1814,37 @@ func _apply_transform_and_rig(dt: float) -> void:
 	var target_quat := Quaternion.from_euler(Vector3(float(state["pitchRad"]), float(state["headingRad"]), float(state["rollRad"])))
 	if not target_pos.is_finite() or not target_quat.is_finite():
 		return
+	var gr_min_y := -1e9
 	if world_collider != null:
 		var gr := world_collider.check_ground_contact(aircraft_id, target_pos, float(state["pitchRad"]), float(state["headingRad"]), float(state["rollRad"]), float(state.get("groundY", 0.105)), float(state["gear01"]))
-		target_pos.y = maxf(target_pos.y, float(gr["min_y"]))
+		gr_min_y = float(gr["min_y"])
+		target_pos.y = maxf(target_pos.y, gr_min_y)
 
 	if snap_next_frame:
 		render_pos = target_pos
 		render_quat = target_quat
+		_pkt_pos = target_pos
+		_pkt_vel = Vector3.ZERO
+		_pkt_age = 0.0
+		_pkt_has_prev = false
+		cam_chase_snap = true
 		snap_next_frame = false
 	else:
-		var alpha := 1.0 - exp(-22.0 * dt)
-		render_pos = render_pos.lerp(target_pos, alpha)
-		render_quat = render_quat.slerp(target_quat, alpha)
+		if ws_connected and not replay_active and _pkt_has_prev:
+			_pkt_age = minf(_pkt_age + dt, 0.045)
+			var pred_pos := _pkt_pos + _pkt_vel * _pkt_age
+			if pred_pos.distance_to(render_pos) > 80.0:
+				render_pos = target_pos
+			else:
+				pred_pos.y = maxf(pred_pos.y, gr_min_y)
+				var alpha_p := 1.0 - exp(-24.0 * dt)
+				var alpha_q := 1.0 - exp(-18.0 * dt)
+				render_pos = render_pos.lerp(pred_pos, alpha_p)
+				render_quat = render_quat.slerp(target_quat, alpha_q)
+		else:
+			var alpha := 1.0 - exp(-24.0 * dt)
+			render_pos = render_pos.lerp(target_pos, alpha)
+			render_quat = render_quat.slerp(target_quat, alpha)
 
 	aircraft_root.position = render_pos
 	aircraft_root.quaternion = render_quat
@@ -1931,19 +1982,23 @@ func _update_camera(dt: float) -> void:
 	var surf_rough := 1.0 if surf == "PAVED" else (2.4 if surf == "GRASS" else 1.25)
 	var roll_vib := clampf((gs / 75.0) * 0.12 * surf_rough, 0.0, 0.28) if on_ground else 0.0
 	var air_vib := clampf(buffet * 0.34 + turb * clampf(qbar_psf / 140.0, 0.25, 1.0) * 0.16, 0.0, 0.42)
+	if camera_mode == "chase":
+		# Keep high-speed chase framing smooth; reserve strong buffet buzz for cockpit POV & impacts
+		roll_vib *= 0.45
+		air_vib = clampf(buffet * 0.11 + turb * clampf(qbar_psf / 180.0, 0.15, 0.8) * 0.08, 0.0, 0.16)
 	var eff_trauma := clampf(maxf(cam_trauma, maxf(roll_vib, air_vib)), 0.0, 1.0)
 	var shake := eff_trauma * eff_trauma * cam_shake_strength
-	cam_shake_t += dt * 32.0
+	cam_shake_t += dt * (18.0 if camera_mode == "chase" else 32.0)
 
 	# Dynamic FOV driven by airspeed, Mach, afterburner thrust & load factor
-	var ab_boost := 4.5 if (_is_f16(aircraft_id) and thr > 0.80) else 0.0
+	var ab_boost := 3.5 if (_is_f16(aircraft_id) and thr > 0.80) else 0.0
 	var base_fov := 58.0
 	var target_fov := base_fov
 	if camera_mode == "chase":
-		target_fov = clampf(base_fov + clampf(float(state["speedMps"]) / 260.0, 0.0, 1.0) * 7.5 + ab_boost + clampf((nz_g - 1.0) * 0.8, -1.5, 3.0), 54.0, 72.0)
+		target_fov = clampf(base_fov + clampf(float(state["speedMps"]) / 280.0, 0.0, 1.0) * 5.0 + ab_boost + clampf((nz_g - 1.0) * 0.45, -1.0, 2.0), 54.0, 67.0)
 	elif camera_mode == "cockpit":
 		target_fov = clampf(base_fov + clampf(mach * 4.0, 0.0, 4.0) + ab_boost * 0.45, 56.0, 65.0)
-	cam_fov_cur = lerpf(cam_fov_cur, target_fov, 1.0 - exp(-5.0 * dt))
+	cam_fov_cur = lerpf(cam_fov_cur, target_fov, 1.0 - exp(-3.6 * dt))
 	cam.fov = cam_fov_cur
 
 	# Critically damped spring-damper pilot head inertia (cockpit POV)
@@ -1982,26 +2037,42 @@ func _update_camera(dt: float) -> void:
 		cam.global_position = target + off
 		_safe_look_at(target, Vector3.UP)
 	else:
-		# Agile chase rig: velocity look-ahead + gentle 22% bank horizon lean + spring follow
-		var hdg_rad := float(state["headingRad"])
-		var yaw_basis := Basis(Vector3.UP, hdg_rad)
-		var roll_goal := 0.0 if on_ground else float(state["rollRad"]) * 0.22
-		cam_chase_bank = lerpf(cam_chase_bank, roll_goal, 1.0 - exp(-4.8 * dt))
-		var fwd_dir := Vector3(-sin(hdg_rad), sin(float(state["pitchRad"])) * 0.35, -cos(hdg_rad))
-		var lead_goal := fwd_dir * clampf(float(state["speedMps"]) * 0.045, 0.0, 9.0)
-		cam_chase_lead = cam_chase_lead.lerp(lead_goal, 1.0 - exp(-6.0 * dt))
-		var pull_back := 1.0 + clampf(nx_g * 0.04, -0.05, 0.09)
-		var offset := yaw_basis * Vector3(0.0, float(spec["chase_height"]), float(spec["chase_dist"]) * pull_back)
-		var desired := aircraft_root.global_position + offset
-		if not cam.global_position.is_finite() or cam.global_position.distance_to(desired) > 120.0:
-			cam.global_position = desired
-			cam_chase_lead = lead_goal
+		# Relative-frame smooth chase rig: zero speed-proportional v/rate lag, silky follow at any Mach/FPS
+		var rq_euler := render_quat.get_euler(EULER_ORDER_YXZ)
+		var yaw_goal := rq_euler.y
+		var pitch_goal := 0.0 if on_ground else clampf(rq_euler.x * 0.65, -0.85, 0.85)
+		var roll_goal := 0.0 if on_ground else clampf(rq_euler.z * 0.22, -0.45, 0.45)
+		var speed_mps := float(state["speedMps"])
+		var ab_pull := 0.9 if (_is_f16(aircraft_id) and thr > 0.80) else 0.0
+		var pull_goal := clampf(speed_mps * 0.003 + ab_pull + clampf(nx_g * 0.35, -0.4, 0.9), -0.4, 2.4)
+		var aim_y := 1.85 if _is_f16(aircraft_id) else (1.5 if _is_a320(aircraft_id) else 1.0)
+		if cam_chase_snap or not cam.global_position.is_finite() or cam.global_position.distance_to(aircraft_root.global_position) > 120.0:
+			cam_chase_yaw = yaw_goal
+			cam_chase_pitch = pitch_goal
 			cam_chase_bank = roll_goal
+			cam_chase_pull = pull_goal
+			cam_chase_snap = false
 		else:
-			cam.global_position = cam.global_position.lerp(desired, 1.0 - exp(-9.0 * dt))
-		cam.global_position += s_vec * (shake * 0.28)
-		var bank_up := Basis(fwd_dir.normalized(), cam_chase_bank) * Vector3.UP
-		_safe_look_at(aircraft_root.global_position + Vector3(0, 1.2, 0) + cam_chase_lead, bank_up)
+			cam_chase_yaw = lerp_angle(cam_chase_yaw, yaw_goal, 1.0 - exp(-7.5 * dt))
+			cam_chase_pitch = lerp_angle(cam_chase_pitch, pitch_goal, 1.0 - exp(-6.5 * dt))
+			cam_chase_bank = lerp_angle(cam_chase_bank, roll_goal, 1.0 - exp(-4.8 * dt))
+			cam_chase_pull = lerpf(cam_chase_pull, pull_goal, 1.0 - exp(-3.5 * dt))
+		var chase_basis := Basis(Vector3.UP, cam_chase_yaw) * Basis(Vector3.RIGHT, cam_chase_pitch)
+		# Keep look-ahead aligned in the smoothed chase frame so high speed never shoves the jet off-screen
+		var lead_goal := (-chase_basis.z) * clampf(speed_mps * 0.02, 0.0, 5.5)
+		if cam_chase_lead.distance_to(lead_goal) > 20.0:
+			cam_chase_lead = lead_goal
+		else:
+			cam_chase_lead = cam_chase_lead.lerp(lead_goal, 1.0 - exp(-6.0 * dt))
+		var anchor := aircraft_root.global_position + Vector3(0.0, aim_y, 0.0)
+		var offset := chase_basis * Vector3(0.0, float(spec["chase_height"]) - aim_y, float(spec["chase_dist"]) + cam_chase_pull)
+		var desired := anchor + offset
+		var min_cam_y := float(state.get("groundY", 0.0)) + 1.4
+		if desired.y < min_cam_y:
+			desired.y = min_cam_y
+		cam.global_position = desired + s_vec * (shake * 0.14)
+		var bank_up := Basis((-chase_basis.z).normalized(), cam_chase_bank) * Vector3.UP
+		_safe_look_at(anchor + cam_chase_lead, bank_up)
 	if crash_shake_t > 0.0:
 		crash_shake_t = maxf(0.0, crash_shake_t - dt)
 		var amp := crash_shake_t * 0.45
