@@ -16,6 +16,7 @@ var ocean_mat: ShaderMaterial = null
 var _rwy_asphalt_mat: ShaderMaterial = null
 var _rwy_conc_mat: StandardMaterial3D = null
 var _rwy_gravel_mat: StandardMaterial3D = null
+var _city_mats: Array[ShaderMaterial] = []
 var _loaded := false
 
 
@@ -153,8 +154,44 @@ func _apply_landmark_fixups(node: Node) -> void:
 		if nm.contains("airfields") and mi.mesh is ArrayMesh:
 			_strip_sloped_beacons(mi)
 			_apply_airfield_pbr(mi)
+		elif nm.contains("megacity") and mi.mesh != null:
+			_apply_city_facades(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _apply_city_facades(mi: MeshInstance3D) -> void:
+	var sh_city := load("res://shaders/skyscraper_facade.gdshader") as Shader
+	if sh_city == null:
+		return
+	var hidden := StandardMaterial3D.new()
+	hidden.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+	hidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hidden.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	hidden.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var specs := {
+		"tower_glass": [Color(0.22, 0.28, 0.36), Color(0.11, 0.22, 0.35), 0.80],
+		"tower_conc": [Color(0.49, 0.50, 0.53), Color(0.12, 0.18, 0.26), 0.50],
+		"tower_warm": [Color(0.56, 0.51, 0.45), Color(0.14, 0.19, 0.25), 0.44],
+	}
+	var made := {}
+	for k in specs:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh_city
+		sm.set_shader_parameter("facade_tint", specs[k][0])
+		sm.set_shader_parameter("glass_tint", specs[k][1])
+		sm.set_shader_parameter("glass_ratio", specs[k][2])
+		made[k] = sm
+		_city_mats.append(sm)
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "window_lit":
+			mi.set_surface_override_material(si, hidden)
+		elif made.has(rn):
+			mi.set_surface_override_material(si, made[rn])
 
 
 func _ensure_airfield_pbr_mats() -> void:
@@ -831,3 +868,6 @@ func set_lighting_mode(idx: int) -> void:
 		ocean_mat.set_shader_parameter("sky_reflect_tint", w_sky)
 		ocean_mat.set_shader_parameter("deep_color", w_deep)
 		ocean_mat.set_shader_parameter("night_rough_boost", w_nboost)
+	var nf := 0.0 if idx == 0 else (0.38 if idx == 1 else 1.0)
+	for cm in _city_mats:
+		cm.set_shader_parameter("night_factor", nf)

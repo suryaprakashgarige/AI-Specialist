@@ -15,6 +15,7 @@ var meta: Dictionary = {}
 var ocean_mat: ShaderMaterial = null
 var _rwy_asphalt_mat: ShaderMaterial = null
 var _rwy_conc_mat: StandardMaterial3D = null
+var _city_mats: Array[ShaderMaterial] = []
 var _crater_light: OmniLight3D = null
 var _loaded := false
 
@@ -217,8 +218,44 @@ func _apply_landmark_fixups(node: Node) -> void:
 					if mat != null and String(mat.resource_name) == "FoamWake":
 						mi.set_surface_override_material(si, hidden)
 			_apply_airfield_pbr(mi)
+		elif nm == "Korshaven_Megacity" and mi.mesh != null:
+			_apply_city_facades(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _apply_city_facades(mi: MeshInstance3D) -> void:
+	var sh_city := load("res://shaders/skyscraper_facade.gdshader") as Shader
+	if sh_city == null:
+		return
+	var hidden := StandardMaterial3D.new()
+	hidden.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+	hidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hidden.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	hidden.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var conc_m := ShaderMaterial.new()
+	conc_m.shader = sh_city
+	conc_m.set_shader_parameter("facade_tint", Color(0.50, 0.51, 0.53))
+	conc_m.set_shader_parameter("glass_tint", Color(0.11, 0.17, 0.25))
+	conc_m.set_shader_parameter("glass_ratio", 0.48)
+	var glass_m := ShaderMaterial.new()
+	glass_m.shader = sh_city
+	glass_m.set_shader_parameter("facade_tint", Color(0.24, 0.29, 0.36))
+	glass_m.set_shader_parameter("glass_tint", Color(0.12, 0.23, 0.35))
+	glass_m.set_shader_parameter("glass_ratio", 0.80)
+	_city_mats.append(conc_m)
+	_city_mats.append(glass_m)
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "WindowGlow":
+			mi.set_surface_override_material(si, hidden)
+		elif rn == "GlassTower":
+			mi.set_surface_override_material(si, glass_m)
+		elif rn == "CityConc":
+			mi.set_surface_override_material(si, conc_m)
 
 
 func _ensure_airfield_pbr_mats() -> void:
@@ -432,3 +469,6 @@ func set_lighting_mode(idx: int) -> void:
 		ocean_mat.set_shader_parameter("night_rough_boost", w_nboost)
 	if is_instance_valid(_crater_light):
 		_crater_light.light_energy = 16.0 if idx == 0 else (30.0 if idx == 1 else 64.0)
+	var nf := 0.0 if idx == 0 else (0.38 if idx == 1 else 1.0)
+	for cm in _city_mats:
+		cm.set_shader_parameter("night_factor", nf)
