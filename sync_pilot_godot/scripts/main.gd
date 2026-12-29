@@ -1461,9 +1461,9 @@ func _apply_lighting(idx: int) -> void:
 		sun_light.shadow_opacity = 0.82
 		env.tonemap_exposure = 1.02
 		env.fog_light_color = Color(0.68, 0.80, 0.94)
-		env.fog_density = 0.000020 if airport_id == "intl_hub_v1" else 0.000045
-		env.fog_aerial_perspective = 0.0 if is_low else 0.44
-		env.fog_sun_scatter = 0.0 if is_low else 0.18
+		env.fog_density = 0.000007 if airport_id == "intl_hub_v1" else 0.000009
+		env.fog_aerial_perspective = 0.0 if is_low else 0.22
+		env.fog_sun_scatter = 0.0 if is_low else 0.10
 		env.fog_sky_affect = 0.04
 		env.fog_height = 60.0
 		env.fog_height_density = 0.0
@@ -1482,7 +1482,7 @@ func _apply_lighting(idx: int) -> void:
 			sky_mat.set_shader_parameter("sky_top_color", Color(0.11, 0.30, 0.68))
 			sky_mat.set_shader_parameter("sky_mid_color", Color(0.42, 0.64, 0.88))
 			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.70, 0.82, 0.95))
-			sky_mat.set_shader_parameter("ground_color", Color(0.20, 0.23, 0.19))
+			sky_mat.set_shader_parameter("ground_color", Color(0.14, 0.22, 0.32))
 			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.95, 0.86))
 			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 1.0, 1.0))
 			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.56, 0.66, 0.82))
@@ -1493,20 +1493,20 @@ func _apply_lighting(idx: int) -> void:
 			sky_mat.set_shader_parameter("sky_energy", 1.18)
 	elif idx == 1:
 		lighting_btn.text = "Golden"
-		sun_light.light_color = Color(1.0, 0.80, 0.58)
+		sun_light.light_color = Color(1.0, 0.85, 0.66)
 		sun_light.light_energy = 2.60
 		sun_light.rotation_degrees = Vector3(-9.5, 42, 0)
 		sun_light.shadow_opacity = 0.78
 		env.tonemap_exposure = 1.08
-		env.fog_light_color = Color(0.84, 0.70, 0.66)
-		env.fog_density = 0.000028 if airport_id == "intl_hub_v1" else 0.000060
-		env.fog_aerial_perspective = 0.0 if is_low else 0.48
-		env.fog_sun_scatter = 0.0 if is_low else 0.34
+		env.fog_light_color = Color(0.76, 0.69, 0.72)
+		env.fog_density = 0.000008 if airport_id == "intl_hub_v1" else 0.000010
+		env.fog_aerial_perspective = 0.0 if is_low else 0.18
+		env.fog_sun_scatter = 0.0 if is_low else 0.18
 		env.fog_sky_affect = 0.03
 		env.fog_height = 50.0
 		env.fog_height_density = 0.0
 		env.volumetric_fog_enabled = is_high
-		env.volumetric_fog_density = 0.000042
+		env.volumetric_fog_density = 0.000022
 		env.volumetric_fog_albedo = Color(0.95, 0.82, 0.74)
 		env.volumetric_fog_anisotropy = 0.66
 		env.volumetric_fog_length = 1200.0
@@ -1520,7 +1520,7 @@ func _apply_lighting(idx: int) -> void:
 			sky_mat.set_shader_parameter("sky_top_color", Color(0.22, 0.28, 0.48))
 			sky_mat.set_shader_parameter("sky_mid_color", Color(0.64, 0.54, 0.64))
 			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.94, 0.72, 0.58))
-			sky_mat.set_shader_parameter("ground_color", Color(0.16, 0.15, 0.17))
+			sky_mat.set_shader_parameter("ground_color", Color(0.14, 0.17, 0.25))
 			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.82, 0.56))
 			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 0.84, 0.68))
 			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.42, 0.36, 0.48))
@@ -1536,10 +1536,10 @@ func _apply_lighting(idx: int) -> void:
 		sun_light.rotation_degrees = Vector3(-32, 118, 0)
 		env.tonemap_exposure = 1.14
 		env.fog_light_color = Color(0.04, 0.06, 0.12)
-		env.fog_density = 0.00012
-		env.fog_aerial_perspective = 0.0 if is_low else 0.35
-		env.fog_sun_scatter = 0.0 if is_low else 0.08
-		env.fog_sky_affect = 0.14
+		env.fog_density = 0.000028
+		env.fog_aerial_perspective = 0.0 if is_low else 0.18
+		env.fog_sun_scatter = 0.0 if is_low else 0.06
+		env.fog_sky_affect = 0.05
 		env.fog_height = 40.0
 		env.fog_height_density = 0.0
 		env.volumetric_fog_enabled = is_high

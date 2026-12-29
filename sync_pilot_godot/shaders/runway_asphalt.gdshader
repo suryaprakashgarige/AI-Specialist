@@ -12,6 +12,7 @@ uniform vec3 tire_dark : source_color = vec3(0.055, 0.058, 0.066);
 uniform float grain_scale = 0.14;
 uniform float wear_strength : hint_range(0.0, 1.0) = 0.62;
 uniform bool is_runway = false;
+uniform bool world_seams = true;
 uniform float rwy_z = 240.0;
 uniform float rwy_half_len = 1500.0;
 
@@ -66,10 +67,13 @@ void fragment() {
 	col *= mix(1.0, 0.74, patch_tar * 0.45);
 
 	// Subtle asphalt paving lane seams (~4.5 m) & transverse expansion joints (~36 m)
-	float seam_l = smoothstep(0.08, 0.0, abs(fract((wp.y - rwy_z) / 4.5 + 0.5) - 0.5)) * mid_fade;
-	float seam_t = smoothstep(0.03, 0.0, abs(fract(wp.x / 36.0 + 0.5) - 0.5)) * mid_fade;
-	float seam = clamp(seam_l * 0.22 + seam_t * 0.28, 0.0, 0.38);
-	col *= 1.0 - seam * 0.48;
+	float seam = 0.0;
+	if (world_seams) {
+		float seam_l = smoothstep(0.08, 0.0, abs(fract((wp.y - rwy_z) / 4.5 + 0.5) - 0.5)) * mid_fade;
+		float seam_t = smoothstep(0.03, 0.0, abs(fract(wp.x / 36.0 + 0.5) - 0.5)) * mid_fade;
+		seam = clamp(seam_l * 0.22 + seam_t * 0.28, 0.0, 0.38);
+		col *= 1.0 - seam * 0.48;
+	}
 
 	// Concentrated touchdown-zone rubber tyre deposits (paired main gear tracks around centerline!)
 	float rubber = 0.0;

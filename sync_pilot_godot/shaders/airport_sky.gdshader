@@ -130,8 +130,9 @@ void sky() {
 			col += vec3(0.82, 0.88, 1.0) * st * star_strength * horizon_fade * (1.0 - acc_a);
 		}
 	} else {
-		float g = pow(clamp(-h, 0.0, 1.0), 0.4);
-		col = mix(sky_horizon_color * 0.72, ground_color * 1.45, g);
+		// Smooth sea-horizon continuation (kills hard 28% brown step right at h == 0!)
+		float g = smoothstep(0.0, 0.42, -h);
+		col = mix(sky_horizon_color, ground_color * 1.15, g);
 	}
 	COLOR = col * sky_energy;
 }

@@ -13,6 +13,8 @@ const WORLD_SIZE := 100000.0
 
 var meta: Dictionary = {}
 var ocean_mat: ShaderMaterial = null
+var _rwy_asphalt_mat: ShaderMaterial = null
+var _rwy_conc_mat: StandardMaterial3D = null
 var _crater_light: OmniLight3D = null
 var _loaded := false
 
@@ -214,8 +216,50 @@ func _apply_landmark_fixups(node: Node) -> void:
 					var mat := mi.get_active_material(si)
 					if mat != null and String(mat.resource_name) == "FoamWake":
 						mi.set_surface_override_material(si, hidden)
+			_apply_airfield_pbr(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _ensure_airfield_pbr_mats() -> void:
+	if _rwy_asphalt_mat != null:
+		return
+	var sh_rwy := load("res://shaders/runway_asphalt.gdshader") as Shader
+	if sh_rwy != null:
+		_rwy_asphalt_mat = ShaderMaterial.new()
+		_rwy_asphalt_mat.shader = sh_rwy
+		_rwy_asphalt_mat.set_shader_parameter("asphalt_alb", load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_diffuse_1k.png"))
+		_rwy_asphalt_mat.set_shader_parameter("asphalt_nrm", load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_nor_gl_1k.png"))
+		_rwy_asphalt_mat.set_shader_parameter("asphalt_rgh", load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_rough_1k.png"))
+		_rwy_asphalt_mat.set_shader_parameter("base_color", Color(0.145, 0.152, 0.164))
+		_rwy_asphalt_mat.set_shader_parameter("grain_scale", 0.16)
+		_rwy_asphalt_mat.set_shader_parameter("wear_strength", 0.78)
+		_rwy_asphalt_mat.set_shader_parameter("is_runway", false)
+		_rwy_asphalt_mat.set_shader_parameter("world_seams", false)
+	_rwy_conc_mat = StandardMaterial3D.new()
+	_rwy_conc_mat.albedo_texture = load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png")
+	_rwy_conc_mat.normal_enabled = true
+	_rwy_conc_mat.normal_texture = load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png")
+	_rwy_conc_mat.roughness_texture = load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_rough_1k.png")
+	_rwy_conc_mat.roughness = 0.90
+	_rwy_conc_mat.uv1_triplanar = true
+	_rwy_conc_mat.uv1_world_triplanar = true
+	_rwy_conc_mat.uv1_scale = Vector3(0.06, 0.06, 0.06)
+
+
+func _apply_airfield_pbr(mi: MeshInstance3D) -> void:
+	if mi.mesh == null:
+		return
+	_ensure_airfield_pbr_mats()
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name).to_lower()
+		if rn == "asphalt" and _rwy_asphalt_mat != null:
+			mi.set_surface_override_material(si, _rwy_asphalt_mat)
+		elif rn == "concrete" and _rwy_conc_mat != null:
+			mi.set_surface_override_material(si, _rwy_conc_mat)
 
 
 func _build_cvn_wake() -> void:
@@ -379,9 +423,9 @@ func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Textur
 
 
 func set_lighting_mode(idx: int) -> void:
-	var w_sky := Color(0.50, 0.69, 0.88) if idx == 0 else (Color(0.56, 0.56, 0.64) if idx == 1 else Color(0.06, 0.10, 0.18))
-	var w_deep := Color(0.018, 0.082, 0.150) if idx == 0 else (Color(0.018, 0.055, 0.110) if idx == 1 else Color(0.008, 0.022, 0.048))
-	var w_nboost := 0.0 if idx == 0 else (0.055 if idx == 1 else 0.06)
+	var w_sky := Color(0.50, 0.69, 0.88) if idx == 0 else (Color(0.42, 0.50, 0.66) if idx == 1 else Color(0.025, 0.045, 0.095))
+	var w_deep := Color(0.018, 0.082, 0.150) if idx == 0 else (Color(0.010, 0.042, 0.095) if idx == 1 else Color(0.003, 0.008, 0.020))
+	var w_nboost := 0.0 if idx == 0 else (0.025 if idx == 1 else 0.10)
 	if ocean_mat != null:
 		ocean_mat.set_shader_parameter("sky_reflect_tint", w_sky)
 		ocean_mat.set_shader_parameter("deep_color", w_deep)

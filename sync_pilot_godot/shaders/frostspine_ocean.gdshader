@@ -72,32 +72,35 @@ void fragment() {
 	vec2 slope = ocean_slope(wp, t, wind_patch, near_fade, mid_fade);
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 
-	// Rich Dagger Flight emerald-turquoise shallows -> deep Prussian blue-teal (no opaque purple paint!)
-	vec3 shallow_vivid = mix(shallow_color, vec3(0.11, 0.49, 0.49), 0.55);
-	vec3 mid_teal = mix(mid_color, vec3(0.024, 0.175, 0.255), 0.60);
-	vec3 deep_navy = mix(deep_color, vec3(0.010, 0.058, 0.125), 0.65);
-	vec3 water_col = mix(shallow_vivid, mid_teal, smoothstep(0.0, 0.18, depth_n));
-	water_col = mix(water_col, deep_navy, smoothstep(0.15, 0.62, depth_n));
+	// Respect time-of-day uniforms so Night stays deep indigo and Golden stays crisp slate-blue!
+	vec3 shallow_vivid = shallow_color;
+	vec3 mid_teal = mid_color;
+	vec3 deep_navy = deep_color;
+	float night_m = clamp(night_rough_boost * 9.0, 0.0, 1.0);
+	shallow_vivid = mix(shallow_vivid, deep_color * 1.9 + vec3(0.004, 0.014, 0.022), night_m * 0.80);
+	mid_teal = mix(mid_teal, deep_color * 1.25, night_m * 0.82);
+	vec3 water_col = mix(shallow_vivid, mid_teal, smoothstep(0.0, 0.24, depth_n));
+	water_col = mix(water_col, deep_navy, smoothstep(0.16, 0.65, depth_n));
 
-	// Delicate organic animated white surf foam along ocean-connected coasts
+	// Visible organic animated white surf foam along ocean-connected coasts (cures C18 hard razor edge!)
 	float fn = w_noise(wp * 0.036 + vec2(t * 0.18, t * 0.12)) * 0.6 + w_noise(wp * 0.11 - vec2(t * 0.22, -t * 0.09)) * 0.4;
-	float foam = clamp(pow(shore, 5.5) * clamp((fn - 0.33) * 4.0, 0.0, 1.0), 0.0, 1.0);
+	float foam = clamp(pow(shore, 2.2) * clamp((fn - 0.25) * 3.2, 0.0, 1.0), 0.0, 1.0);
 
 	// Subtle Fresnel sky tint (most reflection comes from real Godot PBR sky/sun specular lobe!)
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = pow(1.0 - ndotv, 4.2);
-	vec3 col = mix(water_col, sky_reflect_tint * 0.75, clamp(fresnel * 0.28, 0.0, 0.30));
-	float foam_luma = clamp(dot(sky_reflect_tint, vec3(0.35, 0.45, 0.20)) * 1.45, 0.18, 0.90);
-	col = mix(col, vec3(foam_luma), foam * 0.62);
+	vec3 col = mix(water_col, sky_reflect_tint * 0.72, clamp(fresnel * 0.26, 0.0, 0.26));
+	float foam_luma = clamp(dot(sky_reflect_tint, vec3(0.35, 0.45, 0.20)) * 1.45, 0.10, 0.88);
+	col = mix(col, vec3(foam_luma), foam * 0.68);
 
 	// Subtle emerald subsurface scatter in thin sunlit coastal shelf
-	float sss = (1.0 - smoothstep(0.0, 0.18, depth_n)) * 0.08 * (1.0 - night_rough_boost * 8.0);
-	col += vec3(0.03, 0.16, 0.16) * max(sss, 0.0);
+	float sss = (1.0 - smoothstep(0.0, 0.20, depth_n)) * 0.07 * (1.0 - night_m);
+	col += vec3(0.025, 0.14, 0.15) * max(sss, 0.0);
 
 	ALBEDO = col;
-	// Calm glassy wind-lanes sit right next to rippled sparkling patches!
-	ROUGHNESS = clamp(0.042 + wind_patch * 0.068 + (1.0 - near_fade) * 0.038 + foam * 0.44 + night_rough_boost, 0.032, 0.72);
-	SPECULAR = 0.85;
-	CLEARCOAT = 0.55;
-	CLEARCOAT_ROUGHNESS = 0.08;
+	// Calm glassy wind-lanes sit next to rippled sparkling patches without blown-out night white sheets
+	ROUGHNESS = clamp(0.055 + wind_patch * 0.072 + (1.0 - near_fade) * 0.045 + foam * 0.44 + night_rough_boost, 0.05, 0.78);
+	SPECULAR = mix(0.58, 0.34, night_m);
+	CLEARCOAT = mix(0.18, 0.04, night_m);
+	CLEARCOAT_ROUGHNESS = mix(0.16, 0.28, night_m);
 }
