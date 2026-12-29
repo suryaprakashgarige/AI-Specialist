@@ -222,7 +222,7 @@ func _draw() -> void:
 	], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.72, 0.95, 0.78))
 
 	var surf := str(data.get("surface", "PAVED"))
-	if surf != "PAVED":
+	if surf != "PAVED" and surf != "AIR":
 		draw_string(font, Vector2(size.x - 52, by), surf, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.76, 0.24))
 
 	# --- Warnings: Stall / Active Fault ---

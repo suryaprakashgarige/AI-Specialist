@@ -64,10 +64,12 @@ const GLB_LIGHT_PREFIXES := [
 
 const WorldPropsScatterScript := preload("res://scripts/world_props_scatter.gd")
 const WorldGSEFleetScript := preload("res://scripts/world_gse_fleet.gd")
+const FrostspineRegionScript := preload("res://scripts/frostspine_region.gd")
 
 var enhancer_root: Node3D = null
 var props_scatter = null
 var gse_fleet = null
+var frostspine_region = null
 var tree_colliders: Array = []
 var light_mats: Array[StandardMaterial3D] = []
 var city_window_mats: Array[StandardMaterial3D] = []
@@ -157,6 +159,7 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 		enhancer_root = null
 	props_scatter = null
 	gse_fleet = null
+	frostspine_region = null
 	light_mats.clear()
 	city_window_mats.clear()
 	city_window_nodes.clear()
@@ -205,6 +208,10 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 		_load_city_north()
 		_load_approaches_ew()
 		_load_river_farmland()
+		frostspine_region = FrostspineRegionScript.new()
+		frostspine_region.name = "FrostspineRegion"
+		enhancer_root.add_child(frostspine_region)
+		frostspine_region.build(tex_pine, tex_broadleaf, tex_ocean_nrm, sh_foliage)
 	props_scatter = WorldPropsScatterScript.new()
 	props_scatter.name = "WorldPropsScatter"
 	enhancer_root.add_child(props_scatter)
@@ -384,6 +391,19 @@ func _flatten_hub_skirt_basin(node: Node) -> void:
 						var t := clampf(d / 1400.0, 0.0, 1.0)
 						var blend := t * t * (3.0 - 2.0 * t)
 						wp.y = lerpf(-0.04, wp.y, blend)
+					# Organic coastal shoreline taper around Hub outer rim (no square edge in ocean)
+					var coast_w := 1.0
+					var x_coast := 11900.0 + 420.0 * sin(wp.z * 0.00048) + 210.0 * cos(wp.z * 0.0011)
+					if absf(wp.z - 1800.0) < 1200.0:
+						x_coast = maxf(x_coast, 11750.0)
+					var edge_d := minf(
+						minf(x_coast - wp.x, wp.x + 12300.0),
+						minf(12300.0 - wp.z, wp.z + 12300.0)
+					)
+					if edge_d < 1800.0:
+						var te_s := clampf(edge_d / 1800.0, 0.0, 1.0)
+						coast_w = te_s * te_s * (3.0 - 2.0 * te_s)
+						wp.y = lerpf(-2.0, wp.y, coast_w)
 					# Recess old flat skirt safely beneath Terrain3D inside the 8x5 km tile
 					if has_t3d and absf(wp.x) < 3860.0 and wp.z > -1820.0 and wp.z < 2840.0:
 						wp.y = -2.8
@@ -710,11 +730,17 @@ func _build_mountains(is_hub: bool) -> void:
 					if dz_r < 1250.0:
 						var tr := clampf((dz_r - 420.0) / 830.0, 0.0, 1.0)
 						river_cut = tr * tr * (3.0 - 2.0 * tr)
+				var east_cut := 1.0
+				if is_hub and wx > 2600.0:
+					var dir_e := wx / maxf(r, 1.0)
+					if dir_e > 0.25:
+						var te := clampf((dir_e - 0.25) / 0.45, 0.0, 1.0)
+						east_cut = 1.0 - te * te * (3.0 - 2.0 * te)
 				var n_macro := _ridged_fbm(wx * freq + seed_off, wz * freq - seed_off, 5)
 				var n_spur := _ridged_fbm(wx * freq * 2.4 - seed_off * 1.7, wz * freq * 2.4 + seed_off * 1.1, 3)
 				var n := clampf(n_macro * 0.78 + n_spur * 0.30, 0.0, 1.15)
 				var ridge_env := pow(bell, 0.78)
-				var h := (max_h * (0.20 + 0.96 * n) * ridge_env * valley * river_cut) - 6.0
+				var h := (max_h * (0.20 + 0.96 * n) * ridge_env * valley * river_cut * east_cut) - 6.0
 				row_v.append(Vector3(wx, h, wz))
 				var ct := clampf(h / (max_h * 0.72), 0.0, 1.0)
 				row_c.append(c_low.lerp(c_high, ct))
@@ -1297,6 +1323,8 @@ func set_lighting_mode(idx: int) -> void:
 		props_scatter.set_lighting_mode(idx)
 	if gse_fleet != null:
 		gse_fleet.set_lighting_mode(idx)
+	if frostspine_region != null:
+		frostspine_region.set_lighting_mode(idx)
 
 
 func update_papi(ac_x: float, ac_agl_m: float, heading_deg: float = 90.0) -> void:

@@ -1,11 +1,12 @@
 <?xml version="1.0"?>
-<!-- Austro Engine AE300 (E4) 168 hp turbo-diesel modeled at propeller-shaft RPM (max 2300 RPM; G1000 displays prop RPM) -->
+<!-- Austro Engine AE300 (E4) 168 hp 2.0 L turbo-diesel at prop-shaft RPM (max 2300 RPM) -->
 <piston_engine name="AE300">
   <minmp unit="INHG">             8.0 </minmp>
   <maxmp unit="INHG">            46.0 </maxmp>
-  <displacement unit="IN3">     138.0 </displacement>
+  <displacement unit="IN3">     121.5 </displacement>
   <maxhp>                       168.0 </maxhp>
-  <bsfc>                         0.36 </bsfc>
+  <!-- Effective diesel BSFC ~0.345 lb/(hp*hr) -> 0.240 accounts for JSBSim FGPiston mixture=1.0 scaling (~1.44x) -->
+  <bsfc>                         0.240 </bsfc>
   <cycles>                        4.0 </cycles>
   <idlerpm>                     560.0 </idlerpm>
   <maxrpm>                     2300.0 </maxrpm>
@@ -14,9 +15,9 @@
   <sparkfaildrop>                 1.0 </sparkfaildrop>
   <numboostspeeds>                  1 </numboostspeeds>
   <boostoverride>                   0 </boostoverride>
-  <ratedboost1 unit="INHG">      15.5 </ratedboost1>
+  <ratedboost1 unit="INHG">      14.1 </ratedboost1>
   <ratedaltitude1 unit="FT">  10000.0 </ratedaltitude1>
   <ratedrpm1>                  2300.0 </ratedrpm1>
   <ratedpower1>                 168.0 </ratedpower1>
-  <takeoffboost unit="INHG">     15.5 </takeoffboost>
+  <takeoffboost unit="INHG">     14.1 </takeoffboost>
 </piston_engine>

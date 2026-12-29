@@ -1,0 +1,8 @@
+jsbsim
+numpy
+websockets>=13
+pytest
+# autonomy, training and the two AI test files
+gymnasium
+stable-baselines3
+torch

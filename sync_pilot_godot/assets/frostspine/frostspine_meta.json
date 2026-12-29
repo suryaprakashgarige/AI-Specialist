@@ -1,0 +1,198 @@
+{
+  "origin_x_m": 12800.0,
+  "center_z_m": 0.0,
+  "world_size_m": 61440.0,
+  "x_min_m": 12800.0,
+  "x_max_m": 74240.0,
+  "z_min_m": -30720.0,
+  "z_max_m": 30720.0,
+  "vex": 1.0,
+  "height_grid_n": 513,
+  "height_min_m": -268.03,
+  "height_max_m": 7769.77,
+  "volcano_crater": [
+    18800.0,
+    950.34,
+    17720.0
+  ],
+  "airfields": [
+    {
+      "name": "Port Aurora",
+      "x": 31300.0,
+      "y": 94.75,
+      "z": 4720.0,
+      "elev_m": 91.3,
+      "len_m": 3000.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0
+    },
+    {
+      "name": "Kingsvale",
+      "x": 42800.0,
+      "y": 478.65,
+      "z": -7780.0,
+      "elev_m": 475.1,
+      "len_m": 1300.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0
+    },
+    {
+      "name": "Dustfall",
+      "x": 59800.0,
+      "y": 741.77,
+      "z": 6720.0,
+      "elev_m": 738.3,
+      "len_m": 1300.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0
+    },
+    {
+      "name": "Skyhold",
+      "x": 55800.0,
+      "y": 4452.67,
+      "z": -23280.0,
+      "elev_m": 4449.2,
+      "len_m": 1600.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0
+    },
+    {
+      "name": "Gull Island",
+      "x": 20800.0,
+      "y": 428.89,
+      "z": 2720.0,
+      "elev_m": 425.4,
+      "len_m": 900.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0
+    }
+  ],
+  "landmarks": [
+    {
+      "name": "Volcano",
+      "label": "VOLC",
+      "pos": [
+        18800.0,
+        950.34,
+        17720.0
+      ],
+      "color": [
+        1.0,
+        0.42,
+        0.18
+      ]
+    },
+    {
+      "name": "Great Bridge",
+      "label": "BRG",
+      "pos": [
+        26400.0,
+        236.1,
+        -3130.0
+      ],
+      "color": [
+        0.95,
+        0.56,
+        0.3
+      ]
+    },
+    {
+      "name": "Lighthouse",
+      "label": "LH",
+      "pos": [
+        29800.0,
+        20.0,
+        18720.0
+      ],
+      "color": [
+        1.0,
+        0.85,
+        0.35
+      ]
+    },
+    {
+      "name": "Floating Isles",
+      "label": "ISLES",
+      "pos": [
+        45800.0,
+        4600.0,
+        -280.0
+      ],
+      "color": [
+        0.46,
+        0.92,
+        0.82
+      ]
+    },
+    {
+      "name": "Mirror Lake Dam",
+      "label": "DAM",
+      "pos": [
+        39800.0,
+        118.17,
+        -2080.0
+      ],
+      "color": [
+        0.58,
+        0.78,
+        0.96
+      ]
+    },
+    {
+      "name": "Frostspine Peaks",
+      "label": "PEAKS",
+      "pos": [
+        39800.0,
+        3652.0,
+        -16280.0
+      ],
+      "color": [
+        0.88,
+        0.94,
+        1.0
+      ]
+    },
+    {
+      "name": "Sky Temple",
+      "label": "TMPL",
+      "pos": [
+        67800.0,
+        4378.81,
+        -22280.0
+      ],
+      "color": [
+        1.0,
+        0.84,
+        0.46
+      ]
+    },
+    {
+      "name": "Airship Wreck",
+      "label": "WRECK",
+      "pos": [
+        70800.0,
+        733.98,
+        21720.0
+      ],
+      "color": [
+        0.82,
+        0.58,
+        0.42
+      ]
+    },
+    {
+      "name": "Serpent Canyon",
+      "label": "CANYN",
+      "pos": [
+        58800.0,
+        419.18,
+        15720.0
+      ],
+      "color": [
+        0.94,
+        0.64,
+        0.42
+      ]
+    }
+  ]
+}

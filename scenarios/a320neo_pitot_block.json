@@ -1,0 +1,17 @@
+{
+  "name": "A320neo Pitot Blockage (IAS Unreliable)",
+  "aircraft": "a320neo",
+  "airport": "intl_hub_v1",
+  "spawn": "approach",
+  "lighting": 0,
+  "weather": {
+    "preset": "calm",
+    "windSpeedMps": 2.0,
+    "windDirDeg": 15.0,
+    "gustMps": 0.0,
+    "turbulence01": 0.1,
+    "windShear01": 0.0,
+    "surfacePreset": "PAVED"
+  },
+  "fault": "pitot_block"
+}

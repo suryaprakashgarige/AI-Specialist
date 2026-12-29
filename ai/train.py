@@ -40,6 +40,7 @@ def make_env(
     slew_limited: bool,
     seed: int,
     rank: int,
+    crosswind_cycle: tuple[float, ...] | None = None,
 ):
     def _init():
         env = JSBSimFlightEnv(
@@ -48,6 +49,7 @@ def make_env(
             max_steps=max_steps,
             crosswind_mps=crosswind_mps,
             crosswind_range_mps=crosswind_range_mps,
+            crosswind_cycle=crosswind_cycle,
             perturb_reset=True,
             slew_limited=slew_limited,
         )
@@ -59,7 +61,7 @@ def make_env(
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Train SB3 PPO agent on headless JSBSim.")
-    p.add_argument("--aircraft", default="da40", choices=["da40", "a320"])
+    p.add_argument("--aircraft", default="da40", choices=["da40", "a320", "a320neo"])
     p.add_argument("--task", default="ils_approach", choices=["attitude_hold", "heading_hold", "ils_approach"])
     p.add_argument("--timesteps", type=int, default=80_000)
     p.add_argument("--n-envs", type=int, default=4)
@@ -82,7 +84,9 @@ class SyncNormEvalCallback(EvalCallback):
         prev_best = self.best_mean_reward
         res = super()._on_step()
         if self.best_mean_reward > prev_best and self.best_model_save_path is not None:
-            if isinstance(self.training_env, VecNormalize):
+            if isinstance(self.eval_env, VecNormalize):
+                self.eval_env.save(str(Path(self.best_model_save_path) / "best_vecnorm.pkl"))
+            elif isinstance(self.training_env, VecNormalize):
                 self.training_env.save(str(Path(self.best_model_save_path) / "best_vecnorm.pkl"))
         return res
 
@@ -106,8 +110,19 @@ def main() -> int:
     )
     train_env = VecNormalize(train_env, norm_obs=True, norm_reward=False, clip_obs=5.0)
 
+    eval_cw_cycle = (
+        (-args.crosswind_range, -0.5 * args.crosswind_range, 0.0, 0.5 * args.crosswind_range, args.crosswind_range)
+        if args.crosswind_range > 0.0
+        else None
+    )
     eval_env = DummyVecEnv(
-        [make_env(args.aircraft, args.task, args.max_steps, args.crosswind, 0.0, args.slew_limited, args.seed + 5000, 0)]
+        [
+            make_env(
+                args.aircraft, args.task, args.max_steps, args.crosswind, 0.0,
+                args.slew_limited, args.seed + 5000, 0,
+                crosswind_cycle=eval_cw_cycle,
+            )
+        ]
     )
     eval_env = VecNormalize(eval_env, norm_obs=True, norm_reward=False, clip_obs=5.0, training=False)
 
@@ -116,7 +131,7 @@ def main() -> int:
         best_model_save_path=str(out_dir),
         log_path=str(out_dir),
         eval_freq=max(2000, args.timesteps // (10 * args.n_envs)),
-        n_eval_episodes=5,
+        n_eval_episodes=10 if eval_cw_cycle else 5,
         deterministic=True,
         verbose=0,
     )

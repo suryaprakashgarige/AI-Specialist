@@ -17,18 +17,18 @@
       "local_xml": true,
       "local_engine": true,
       "gear_h": 1.02,
-      "rest_agl": 0.9044,
+      "rest_agl": 0.9282,
       "num_engines": 1,
       "rpm_scale": 1.0,
       "retractable_gear": false,
       "approach_mps": 36.01,
       "approach_flap_deg": 15.0,
-      "stall_mps": 25.3,
-      "max_mps": 91.5,
+      "stall_mps": 30.4,
+      "max_mps": 88.5,
       "default_airport": "modern_airport_v2"
     },
     "a320": {
-      "name": "Airbus A320neo",
+      "name": "Airbus A320 (Legacy FM / neo mesh)",
       "jsbsim_model": "A320",
       "local_xml": true,
       "local_engine": false,
@@ -41,6 +41,39 @@
       "approach_flap_deg": 30.0,
       "stall_mps": 56.0,
       "max_mps": 160.0,
+      "default_airport": "intl_hub_v1"
+    },
+    "a320neo": {
+      "name": "Airbus A320neo (LEAP-1A26 + FBW)",
+      "jsbsim_model": "A320neo",
+      "local_xml": true,
+      "local_engine": true,
+      "gear_h": 4.05,
+      "rest_agl": 2.573,
+      "num_engines": 2,
+      "rpm_scale": 32.0,
+      "retractable_gear": true,
+      "fbw": true,
+      "approach_mps": 72.02,
+      "approach_flap_deg": 30.0,
+      "stall_mps": 56.0,
+      "max_mps": 180.0,
+      "default_airport": "intl_hub_v1"
+    },
+    "f16": {
+      "name": "Lockheed Martin F-16C Block 50",
+      "jsbsim_model": "f16",
+      "local_xml": false,
+      "local_engine": false,
+      "gear_h": 0.0,
+      "rest_agl": 1.6606,
+      "num_engines": 1,
+      "rpm_scale": 32.0,
+      "retractable_gear": true,
+      "approach_mps": 79.74,
+      "approach_flap_deg": 0.0,
+      "stall_mps": 62.0,
+      "max_mps": 340.0,
       "default_airport": "intl_hub_v1"
     }
   },
@@ -69,9 +102,25 @@
         240.0
       ],
       "runway_top_y": 0.105,
+      "runway_heading_deg": 90.0,
       "runway09_start_x": -1430.0,
       "runway09_tdz_x": -1220.0,
       "surroundings_m": 25600.0
+    },
+    "challenge_strip_v1": {
+      "name": "Challenge Strip v1 (Coastal Cliff / 1600 m)",
+      "glb_path": "Challenge_Strip_v1/output/Challenge_Strip_v1.glb",
+      "runway_length_m": 1600.0,
+      "runway_width_m": 30.0,
+      "runway_center_xz": [
+        0.0,
+        0.0
+      ],
+      "runway_top_y": 0.105,
+      "runway_heading_deg": 90.0,
+      "runway09_start_x": -715.0,
+      "runway09_tdz_x": -650.0,
+      "surroundings_m": 24000.0
     }
   },
   "spawns": {
@@ -98,7 +147,7 @@
     "gate3": {
       "label": "Gate 3 (Apron)",
       "x": 0.0,
-      "z": 28.0,
+      "z": 32.0,
       "groundY": 0.052,
       "altOffset": 0.0,
       "headingDeg": 0.0,

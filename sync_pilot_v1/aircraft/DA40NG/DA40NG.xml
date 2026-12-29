@@ -6,7 +6,10 @@
     Wingspan: 11.94 m (39.17 ft), Area: 13.54 m^2 (145.7 ft^2), MAC: 1.134 m (3.72 ft)
     AR = 10.53, Main gear track: 2.97 m (116.9 in), Length: 8.06 m
     Engine: Austro Engine AE300 168 hp turbo-diesel + MT 3-blade constant-speed prop
-    Published V-speeds (MTOW 1310 kg / 2888 lb): Vs0=49 kt, Vs1=55 kt, Vref=70 kt, Cruise~142 kt
+    Published AFM (MTOM 1310 kg / 2888 lb, ISA MSL):
+      Vs0=58-60 KIAS, Vs1=63-66 KIAS, Vr=67 KIAS, Vne=172 KIAS
+      Takeoff ground roll=370-397 m, Climb=651-690 fpm, Landing roll=270-318 m
+      Cruise fuel burn ~19.5 L/h @ 60% power (Jet-A1)
 -->
 <fdm_config name="DA40NG" version="2.0" release="BETA"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -48,7 +51,7 @@
         <ixx unit="SLUG*FT2"> 1180 </ixx>
         <iyy unit="SLUG*FT2"> 1290 </iyy>
         <izz unit="SLUG*FT2"> 2240 </izz>
-        <emptywt unit="LBS"> 1984 </emptywt>
+        <emptywt unit="LBS"> 1991 </emptywt>
         <location name="CG" unit="IN">
             <x> 97.5 </x>
             <y> 0.0 </y>
@@ -70,8 +73,16 @@
                 <z> -4.0 </z>
             </location>
         </pointmass>
+        <pointmass name="RearPassengers">
+            <weight unit="LBS"> 230 </weight>
+            <location unit="IN">
+                <x> 126.0 </x>
+                <y> 0.0 </y>
+                <z> -3.0 </z>
+            </location>
+        </pointmass>
         <pointmass name="Baggage">
-            <weight unit="LBS"> 50 </weight>
+            <weight unit="LBS"> 77 </weight>
             <location unit="IN">
                 <x> 142.0 </x>
                 <y> 0.0 </y>
@@ -177,7 +188,7 @@
         <engine file="engAE300">
             <feed>0</feed>
             <feed>1</feed>
-            <thruster file="prop_MTV6_187">
+            <thruster file="prop_MTV6_190">
                 <location unit="IN">
                     <x> -18.0 </x>
                     <y> 0.0 </y>
@@ -192,14 +203,15 @@
                 <p_factor> 8.0 </p_factor>
             </thruster>
         </engine>
+        <!-- Long-range Jet-A1 tanks: 147.6 L usable total (~260 lb @ 0.80 kg/L); loaded 240 lb => 2888 lb (1310 kg) MTOM -->
         <tank type="FUEL">
             <location unit="IN">
                 <x> 98.0 </x>
                 <y> -92.0 </y>
                 <z> -6.0 </z>
             </location>
-            <capacity unit="LBS"> 136 </capacity>
-            <contents unit="LBS"> 110 </contents>
+            <capacity unit="LBS"> 131 </capacity>
+            <contents unit="LBS"> 120 </contents>
         </tank>
         <tank type="FUEL">
             <location unit="IN">
@@ -207,8 +219,8 @@
                 <y> 92.0 </y>
                 <z> -6.0 </z>
             </location>
-            <capacity unit="LBS"> 136 </capacity>
-            <contents unit="LBS"> 110 </contents>
+            <capacity unit="LBS"> 131 </capacity>
+            <contents unit="LBS"> 120 </contents>
         </tank>
     </propulsion>
 
@@ -246,8 +258,8 @@
                 <output>fcs/left-aileron-pos-rad</output>
             </aerosurface_scale>
             <aerosurface_scale name="Right Aileron Control">
-                <input>fcs/roll-trim-sum</input>
-                <gain>-0.0174533</gain>
+                <input>-fcs/roll-trim-sum</input>
+                <gain>0.0174533</gain>
                 <range><min>-20</min><max>16</max></range>
                 <output>fcs/right-aileron-pos-rad</output>
             </aerosurface_scale>
@@ -322,12 +334,12 @@
         </function>
 
         <axis name="DRAG">
-            <!-- Sleek composite airframe + fixed faired gear + cooling drag: CD0 = 0.0275 -->
+            <!-- Composite airframe + fixed faired gear + radiator/cowling cooling drag: CD0 = 0.0298 -->
             <function name="aero/coefficient/CDo">
                 <product>
                     <property>aero/qbar-psf</property>
                     <property>metrics/Sw-sqft</property>
-                    <value>0.0275</value>
+                    <value>0.0298</value>
                 </product>
             </function>
             <!-- Induced drag from parabolic polar CL^2 / (pi * e * AR) with AR=10.53, e=0.82 => k=0.0369 -->
@@ -421,15 +433,15 @@
                         <tableData>
                             -0.14  -0.42
                             -0.07  -0.06
-                             0.00   0.30
-                             0.07   0.66
-                             0.14   1.02
-                             0.21   1.36
-                             0.25   1.52
-                             0.27   1.56
-                             0.30   1.42
-                             0.34   1.16
-                             0.40   0.88
+                             0.00   0.29
+                             0.07   0.64
+                             0.14   0.98
+                             0.21   1.31
+                             0.25   1.45
+                             0.27   1.49
+                             0.30   1.35
+                             0.34   1.12
+                             0.40   0.85
                         </tableData>
                     </table>
                 </product>
@@ -443,9 +455,9 @@
                         <independentVar>fcs/flap-pos-deg</independentVar>
                         <tableData>
                             0.0   0.00
-                            15.0  0.30
-                            30.0  0.48
-                            40.0  0.62
+                            15.0  0.22
+                            30.0  0.34
+                            40.0  0.40
                         </tableData>
                     </table>
                 </product>
@@ -514,8 +526,14 @@
                     <property>aero/qbar-psf</property>
                     <property>metrics/Sw-sqft</property>
                     <property>metrics/bw-ft</property>
-                    <property>fcs/left-aileron-pos-rad</property>
-                    <value>0.24</value>
+                    <sum>
+                        <property>fcs/left-aileron-pos-rad</property>
+                        <product>
+                            <value>-1.0</value>
+                            <property>fcs/right-aileron-pos-rad</property>
+                        </product>
+                    </sum>
+                    <value>0.12</value>
                 </product>
             </function>
             <function name="aero/coefficient/Cldr">

@@ -2,8 +2,25 @@
 
 > **Vision:** Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop (HITL) Learning and Cognitive Shared Autonomy.
 >
-> **Last Updated:** `2026-12-27` (Day 5 — **Slew-Limited PPO Autoland + Live `autonomy_server.py` Autopilot Integrated**)  
-> **Next Session Start Here:** Build **Phase 5 (`ai/cognitive_estimator.py`, `ai/shared_autonomy.py`, `ai/hitl_learner.py`)** + crosswind-randomized PPO (`--crosswind-range 3.5`), **Phase 3 (OpenXR VR + Smart Glove / Webcam Fallback)**, and source CC0 aviation audio recordings (replacing `AudioStreamGenerator` placeholders)!
+> **Last Updated:** `2026-12-27` (Day 5b — **Digital Twin Phases `DT-0` → `DT-6` Complete & Verified!**)  
+> **Next Session Start Here:** Fly `40–60+` clean `20 Hz` approaches on the calibrated **`1,310 kg` `DA40NG`** (or **`A320neo` FBW**) in Godot `4.8` → run `ai/build_dataset.py` → `ai/train_bc.py` → validate against `tests/master_validation_suite.py` (replacing legacy `da40_ils_approach_ppo*` trained before `1,310 kg` AFM calibration), plus **Phase 3 (OpenXR VR + Smart Glove / Webcam Fallback)** and CC0 aviation audio!
+
+---
+
+## 0. Digital Twin Completion Checkpoint (`DT-0` → `DT-6`, `2026-12-27`)
+
+| Phase | Deliverables | Verified Result |
+| :--- | :--- | :--- |
+| **`DT-0` Internal Sim-to-Sim Twin** | `sim_core/env_physics.py`, deterministic **`20.0 Hz` `sim_time`** auto-recorder (`humanCtrl`/`aiCtrl`/`sasDelta`/`appliedCtrl`/`prevAction`/`initTrim`/`outcome`), smooth `SAS` fade (no `alpha=0.80` cliff), Runway `09/27` + weather parity in `jsbsim_env.py`, Godot `REC` button sync | `DT0_EXIT=0` (`0.000000 m / 0.000000°` exact `humanCtrl+SAS` replay; `0.276 m` `20 Hz` ZOH replay) |
+| **`DT-1` Physics, FBW & QTG** | Calibrated `DA40NG.xml` (`1,310.0 kg` MTOM), `engAE300.xml` (`121.5 in³`, `bsfc=0.240`), `prop_MTV6_190.xml` (`74.8 in`); added `A320neo.xml` + `LEAP1A26.xml` (`27,120 lbf`, `BPR 11.0`, `TSFC 0.51`) + `sim_core/fbw_a320.py` (`NORMAL`/`FLARE`/`ALTERNATE`/`DIRECT` + protections); `tests/qtg_validator.py` | **`QTG_EXIT=0` (`13/13 PASSED`)** — DA40 `678 fpm` climb, `357.6 m` roll (`380.8 m` in flight checks), `277.0 m` landing, `Vs1=66.8 kt`, `Vs0=59.1 kt`; A320neo `27,114 lbf` SL thrust, `nz0=+0.996 g` |
+| **`DT-2` Sensors, Actuators & Faults** | `sim_core/sensors_actuators.py` (`ActuatorDynamics` lag/rate + `hyd_loss` `0.5×`, `SensorSuite` noise + `pitot_block` + `adiru_fail_1/2` drift), `sensor_config` WS handler, PFD `FBW`/`ECAM` banners, `3` new fault/wet scenarios | **`DT2_EXIT=0`** — pitot freezes IAS while true diverges; `adiru_fail_1` → `ALT`/`DIR`; braking `PAVED 35.1 m < WET 53.9 m < ICY 136.4 m` |
+| **`DT-3` Airports, METAR & Shadow** | `sim_core/airports_db.py` (OurAirports CSV + offline `VIDP`/`VABB`/`EGLL`/`KJFK`), `sim_core/weather_live.py` (NOAA AWC METAR API + offline parser), `tools/shadow_compare.py` | **`DT3_EXIT=0`** — `VIDP 2,816 m`, `rain→WET/WS`, `snow→ICY`, shadow `rmse_pos=0.000000 m` + plot |
+| **`DT-4` Human Data → BC Pilot** | `ai/build_dataset.py` (flight-ID split, train-only scaler, health report/plot) + `ai/train_bc.py` (CUDA BC MLP + jerk penalty → native SB3 export); fixed microsecond log filenames | **`DT4_EXIT=0`** — `12` flights (`7,697` samples) → `val_mse 0.0496 → 0.0003`, `test_mae=0.0079`, `0.68 ms` CPU live flight *(proved covariate shift on small dataset)* |
+| **`DT-5` Hybrid Residual Twin** | `sim_core/residual_twin.py` (`kalman_smooth_1d` RTS smoother + `STLSQ` sparse residual equations + Mahalanobis trust-region gate) | **`DT5_EXIT=0`** — RTS `0.1092 → 0.0199`; `qdot 66×`, `udot 2,765×` RMSE drop; OOD `gate=0.00` |
+| **`DT-6` Validation & Ablation** | `tests/master_validation_suite.py` (7-condition frozen matrix + promotion gate) + executed `ai/ablation.py --episodes 10` (`logs/validation/`, `logs/ablation/`) | **`MVAL_EXIT=0`, `ABL_EXIT=0`** *(post-audit controlled rerun)* — `DA40` HITL gate `395.3 → 427.8` (`promoted=True`, Cog Shared `60%` on-rwy, `128 fpm`); `A320` HITL gate `521.9 → 476.3` (**blocked** `reward_regressed`, Cog Shared `100%` on-rwy, `0%` unsafe). *Legacy `da40_ils_approach_ppo_cw` scores `0%` on-rwy on calibrated `1,310 kg` twin — retrain/replace via BC or PPO!* |
+| **Full Code Audit Fix Pass** | Resolved **10/10 CRITICAL (`C1–C10`), 20/20 HIGH (`H1–H20`), key `MEDIUM` items**, `_load_vecnorm_stats()` indentation return bug in `ai/autonomy_server.py`, and deleted `7` leaked `.zip` files in `ai/policies/hitl_history/` | **All 12 Python suites + `node --check` + targeted invariants `EXIT=0`** (`QTG 13/13`, `32/32` scenarios, `C2` roll symmetry `0.001%–0.021%`, `0` orphan `.zip`s, `0` stray logs; Godot GDScript/shader edits require one manual check in Godot `4.8` since `godot` is not on `PATH`) |
+
+---
 
 ---
 

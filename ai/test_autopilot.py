@@ -51,11 +51,11 @@ def main() -> int:
         ap_id, sp = _make_approach_spawn(aid)
         r.load_aircraft(aid, sp, airport_id=ap_id)
         r.apply_autonomy({"mode": "AUTOPILOT", "task": "ils_approach"})
-        assert r.autonomy_mode == "SHARED" and r.autonomy_alpha == 1.0
+        assert r.autonomy_mode == "AUTO_RECOVER" and r.autonomy_alpha == 1.0
 
         # Idle keyboard packet must NOT override active autopilot
         r.apply_controls({"pitchCmd": 0.0, "rollCmd": 0.0, "throttle01": 0.0})
-        assert r.autonomy_mode == "SHARED", f"Idle keyboard packet overrode {aid} autopilot!"
+        assert r.autonomy_mode == "AUTO_RECOVER", f"Idle keyboard packet overrode {aid} autopilot!"
 
         max_lat = 0.0
         for _ in range(120 * 50):
@@ -77,7 +77,7 @@ def main() -> int:
     # 3. Pilot override captures authority immediately
     r.reset(sp, airport_id=ap_id)
     r.apply_autonomy({"mode": "AUTOPILOT", "task": "ils_approach"})
-    assert r.autonomy_mode == "SHARED"
+    assert r.autonomy_mode == "AUTO_RECOVER"
     r.step(12)
     r.apply_controls({"pitchCmd": 0.45, "rollCmd": 0.0, "throttle01": 0.4, "override_flag": True})
     assert r.autonomy_mode == "MANUAL" and r.autonomy_alpha == 0.0, "Pilot override failed!"
@@ -86,7 +86,7 @@ def main() -> int:
 
     # 4. Reset cleanly disengages autopilot
     r.apply_autonomy({"mode": "AUTOPILOT", "task": "ils_approach"})
-    assert r.autonomy_mode == "SHARED"
+    assert r.autonomy_mode == "AUTO_RECOVER"
     r.reset(sp, airport_id=ap_id)
     assert r.autonomy_mode == "MANUAL" and r.autonomy_alpha == 0.0, "Reset did not disengage autopilot!"
     print("[OK] Reset cleanly disengages autopilot")

@@ -1,0 +1,69 @@
+{
+  "asset_name": "FrostspineWorld_v1",
+  "source_reference": "Frostspine world, 3D map (2).html (512x512 Int16 heightmap + 2048x2048 RGB colormap)",
+  "scale_convention": "1.0 BU = 1.0 km horizontal (1:1000 diorama scale), vertical exaggeration V = 1.5",
+  "dimensions_m": [61.44, 61.44, 12.657],
+  "dimension_tolerance": 0.02,
+  "max_triangles": 1500000,
+  "open_mesh_prefixes": ["FX_", "Water_"],
+  "required_pivots": [
+    "Pivot_WorldRoot",
+    "Pivot_Terrain",
+    "Pivot_Landmarks",
+    "Pivot_Airfields",
+    "Pivot_Forests",
+    "Pivot_GreatBridge",
+    "Pivot_FloatingIsles",
+    "Pivot_SkyTemple",
+    "Pivot_Lighthouse",
+    "Pivot_Dam",
+    "Pivot_AirshipWreck",
+    "Pivot_Volcano"
+  ],
+  "parts": {
+    "terrain_grid": {
+      "status": "verified",
+      "source": "Frostspine world, 3D map (2).html (M=512, S=61.44, V=1.5, H min=-263m, max=7638m)"
+    },
+    "plinth_base": {
+      "status": "estimated",
+      "note": "Solid diorama base skirt grounding Z_min at 0.000m with sea_level_z = 1.200m"
+    },
+    "airfields": {
+      "status": "verified",
+      "source": "HTML coordinates & runway lengths (Port Aurora 3.0, Kingsvale 1.3, Dustfall 1.3, Skyhold 1.6, Gull Island 0.9); AAA towers/hangars/aprons estimated"
+    },
+    "great_bridge": {
+      "status": "verified",
+      "source": "HTML (E=15.0, N=31.0, span=5.0, deck_y=0.45, towers at x=+-1.2, catenary formula); AAA art-deco truss/caissons estimated"
+    },
+    "floating_isles": {
+      "status": "verified",
+      "source": "HTML 3 isles (33,31 r=1.1 y=4.6), (34.8,32.4 r=0.6 y=5.4), (31.6,32.6 r=0.45 y=4.0); AAA craggy roots/terraces/waterfalls estimated"
+    },
+    "sky_temple": {
+      "status": "verified",
+      "source": "HTML (E=55.0, N=53.0, 1.4x1.0 footprint, 10 columns); AAA Doric/Ionic crepidoma, pediment, cella, braziers estimated"
+    },
+    "lighthouse": {
+      "status": "verified",
+      "source": "HTML (E=17.0, N=12.0, sea-level stack, h=0.98 + beam); AAA sea stack, gallery, Fresnel lantern, cottage estimated"
+    },
+    "mirror_lake_dam": {
+      "status": "verified",
+      "source": "HTML (E=27.0, N=32.8, span=1.8, h=0.5); AAA curved arch-gravity concrete dam, spillway, powerhouse estimated"
+    },
+    "airship_wreck": {
+      "status": "verified",
+      "source": "HTML (E=58.0, N=9.0, length~2.6, pitch=0.25 rad); AAA ribbed broken dirigible hull, gondola, fins, debris estimated"
+    },
+    "volcano_plume": {
+      "status": "verified",
+      "source": "HTML (E=6.0, N=13.0, alt=950m); AAA glowing caldera rim and layered drifting ash plume estimated"
+    },
+    "conifer_forests": {
+      "status": "verified",
+      "source": "HTML forest green mask (10-2600m altitude, low slope); AAA 3-tier conifer geometry estimated"
+    }
+  }
+}

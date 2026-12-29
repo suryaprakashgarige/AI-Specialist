@@ -16,3 +16,27 @@ Dual-Mode VR & Smart-Glove Embodied Flight Testbed with Online Human-in-the-Loop
 - **3D Assets:** Blender 5.2+ LTS → glTF 2.0 (`.glb`)
 - **Primary 3D / VR Frontend:** Godot 4.8 (`sync_pilot_godot/` — OpenXR VR, SubViewport cockpit instruments); Three.js (`sync_pilot_v1/`) preserved as browser reference
 - **Physics & AI:** JSBSim 6-DOF + PyTorch + Gymnasium / Stable-Baselines3
+
+## Setup
+    pip install -r requirements.txt
+    python sync_pilot_v1/physics_server.py      # ws://127.0.0.1:8765
+Then run the Godot project (sync_pilot_godot) or the web client:
+    cd sync_pilot_v1 && npm install && npm run dev
+
+## Needed data
+- shared/world_colliders/ : The server starts without a collider file but logs an error, and loading that airport fails. SYNCPILOT_ALLOW_NO_COLLISION=1 allows flying without collision (development only).
+- ai/policies/ : trained autopilot policies.
+
+## Controls added
+- ] trim nose-up, [ trim nose-down (needed in A320neo Direct Law).
+
+## Settings
+- SYNCPILOT_ORIGINS : extra allowed browser origins, comma separated.
+
+## Tests
+    python -m pytest
+
+## Digital twin
+    python twin/digital_twin.py --fault engine_fail_1 --onset 20
+Compares a simulated, noisy "asset" flight with the model, raises an alarm and ranks what broke.
+It is validated only against the same JSBSim model, not against real aircraft data.

@@ -85,6 +85,13 @@ var tree_grid: Dictionary = {}
 var terrain: Dictionary = {}
 var dynamic_boxes: Dictionary = {}
 var loaded := false
+var fs_heights := PackedFloat32Array()
+var fs_n := 0
+var fs_x_min := 12800.0
+var fs_x_max := 74240.0
+var fs_z_min := -30720.0
+var fs_z_max := 30720.0
+var fs_airfields: Array = []
 
 
 func load_airport(aid: String) -> void:
@@ -97,6 +104,9 @@ func load_airport(aid: String) -> void:
 	tree_grid.clear()
 	terrain.clear()
 	dynamic_boxes.clear()
+	fs_heights = PackedFloat32Array()
+	fs_n = 0
+	fs_airfields.clear()
 	loaded = false
 
 	var base_path := "res://assets/world_colliders/%s.json" % aid
@@ -132,6 +142,7 @@ func load_airport(aid: String) -> void:
 							var pid := palette.size()
 							palette.append(["BUILDING", String(row[0])])
 							boxes.append([float(row[1]), 0.0, float(row[2]), float(row[3]), float(row[5]), float(row[4]), pid])
+		_load_frostspine_collider()
 
 	if aid == "modern_airport_v2" or aid == "intl_hub_v1":
 		_add_static_gse_boxes()
@@ -313,6 +324,53 @@ func _is_on_flat_pad(x: float, z: float) -> bool:
 	return absf(x) <= pad_half_x and z >= pad_z_min and z <= pad_z_max
 
 
+func _load_frostspine_collider() -> void:
+	var mpath := "res://assets/frostspine/frostspine_meta.json"
+	var hpath := "res://assets/frostspine/frostspine_height_513.f32"
+	if not FileAccess.file_exists(mpath) or not FileAccess.file_exists(hpath):
+		return
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(mpath))
+	if not (meta is Dictionary):
+		return
+	fs_x_min = float(meta.get("x_min_m", 12800.0))
+	fs_x_max = float(meta.get("x_max_m", 74240.0))
+	fs_z_min = float(meta.get("z_min_m", -30720.0))
+	fs_z_max = float(meta.get("z_max_m", 30720.0))
+	fs_n = int(meta.get("height_grid_n", 513))
+	fs_airfields = meta.get("airfields", [])
+	var hf := FileAccess.open(hpath, FileAccess.READ)
+	if hf != null:
+		fs_heights = hf.get_buffer(fs_n * fs_n * 4).to_float32_array()
+		hf.close()
+
+
+func sample_frostspine_y(x: float, z: float) -> float:
+	if fs_heights.is_empty() or fs_n < 2:
+		return 0.0
+	if x < fs_x_min or x > fs_x_max or z < fs_z_min or z > fs_z_max:
+		return 0.0
+	var u := (x - fs_x_min) / maxf(fs_x_max - fs_x_min, 1.0) * float(fs_n - 1)
+	var v := (z - fs_z_min) / maxf(fs_z_max - fs_z_min, 1.0) * float(fs_n - 1)
+	var ix := mini(fs_n - 2, maxi(0, int(u)))
+	var iz := mini(fs_n - 2, maxi(0, int(v)))
+	var fu := u - float(ix)
+	var fv := v - float(iz)
+	var h0 := lerpf(fs_heights[iz * fs_n + ix], fs_heights[iz * fs_n + ix + 1], fu)
+	var h1 := lerpf(fs_heights[(iz + 1) * fs_n + ix], fs_heights[(iz + 1) * fs_n + ix + 1], fu)
+	return lerpf(h0, h1, fv)
+
+
+func get_frostspine_runway_elev(x: float, z: float) -> float:
+	for af in fs_airfields:
+		if af is Dictionary:
+			var ax := float(af.get("x", 0.0))
+			var az := float(af.get("z", 0.0))
+			var hl := float(af.get("len_m", 1000.0)) * 0.5 + 35.0
+			if absf(x - ax) <= 120.0 and absf(z - az) <= hl:
+				return float(af.get("elev_m", 0.0)) + 3.5
+	return -9999.0
+
+
 func _sample_skirt_y(x: float, z: float) -> float:
 	if terrain.is_empty():
 		return 0.0
@@ -332,7 +390,16 @@ func _sample_skirt_y(x: float, z: float) -> float:
 	var hs: Array = terrain["heights"]
 	var h0 := lerpf(float(hs[iz * n + ix]), float(hs[iz * n + ix + 1]), fu)
 	var h1 := lerpf(float(hs[(iz + 1) * n + ix]), float(hs[(iz + 1) * n + ix + 1]), fu)
-	return lerpf(h0, h1, fv)
+	var sy := lerpf(h0, h1, fv)
+	if is_hub:
+		var x_coast := 11900.0 + 420.0 * sin(z * 0.00048) + 210.0 * cos(z * 0.0011)
+		if absf(z - 1800.0) < 1200.0:
+			x_coast = maxf(x_coast, 11750.0)
+		var edge_d := minf(minf(x_coast - x, x + 12300.0), minf(12300.0 - z, z + 12300.0))
+		if edge_d < 1800.0:
+			var te_s := clampf(edge_d / 1800.0, 0.0, 1.0)
+			sy = lerpf(-2.0, sy, te_s * te_s * (3.0 - 2.0 * te_s))
+	return sy
 
 
 func _sample_mountain_y(x: float, z: float) -> float:
@@ -348,6 +415,12 @@ func _sample_mountain_y(x: float, z: float) -> float:
 		if dz_r < 1250.0:
 			var tr := clampf((dz_r - 420.0) / 830.0, 0.0, 1.0)
 			river_cut = tr * tr * (3.0 - 2.0 * tr)
+	var east_cut := 1.0
+	if is_hub and x > 2600.0:
+		var dir_e := x / maxf(r, 1.0)
+		if dir_e > 0.25:
+			var te := clampf((dir_e - 0.25) / 0.45, 0.0, 1.0)
+			east_cut = 1.0 - te * te * (3.0 - 2.0 * te)
 	var best := 0.0
 	for L in layers:
 		var r_in := float(L["r_in"])
@@ -360,7 +433,7 @@ func _sample_mountain_y(x: float, z: float) -> float:
 			var n_macro := _ridged_fbm(x * freq + seed_off, z * freq - seed_off, 5)
 			var n_spur := _ridged_fbm(x * freq * 2.4 - seed_off * 1.7, z * freq * 2.4 + seed_off * 1.1, 3)
 			var n := clampf(n_macro * 0.78 + n_spur * 0.30, 0.0, 1.15)
-			var h := (float(L["h"]) * (0.20 + 0.96 * n) * pow(bell, 0.78) * valley * river_cut) - 6.0
+			var h := (float(L["h"]) * (0.20 + 0.96 * n) * pow(bell, 0.78) * valley * river_cut * east_cut) - 6.0
 			if h > best:
 				best = h
 	return best
@@ -518,6 +591,19 @@ func check_motion(ac_id: String, p_prev: Vector3, p_curr: Vector3, pitch_rad: fl
 		for k in offsets.size():
 			var s := p + offsets[k]
 			if _is_on_flat_pad(s.x, s.z):
+				continue
+			if is_hub and not fs_heights.is_empty() and s.x >= fs_x_min and s.x <= fs_x_max and s.z >= fs_z_min and s.z <= fs_z_max:
+				if get_frostspine_runway_elev(s.x, s.z) > -9000.0:
+					continue
+				var fy := sample_frostspine_y(s.x, s.z)
+				if fy > 1.2 and s.y - radii[k] * 0.5 < fy:
+					return {
+						"category": "MOUNTAIN" if fy > 300.0 else "TERRAIN",
+						"obstacle_name": "Frostspine Terrain",
+						"part": parts[k],
+						"impact_point": [s.x, fy, s.z],
+						"safe_pos": prev_safe,
+					}
 				continue
 			var sy := _sample_skirt_y(s.x, s.z)
 			var my := _sample_mountain_y(s.x, s.z)

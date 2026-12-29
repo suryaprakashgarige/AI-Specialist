@@ -26,6 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from ai.cognitive_estimator import CognitiveEstimator
+from ai.hitl_learner import HITLUpdateResult, InterventionBuffer, LOGS_DIR, OnlineHITLLearner
+from ai.shared_autonomy import ArbiterDecision, SharedAutonomyArbiter
 from shared.protocol import (  # noqa: E402
     ACTUATOR_SLEW_PER_STEP,
     AIRCRAFT_SPECS,
@@ -51,8 +54,8 @@ def _load_vecnorm_stats(path: Path) -> dict[str, Any] | None:
     if obs_rms is None:
         return None
     return {
-        "mean": np.asarray(obs_rms.mean, dtype=np.float32),
-        "var": np.asarray(obs_rms.var, dtype=np.float32),
+        "mean": np.asarray(obs_rms.mean, dtype=np.float64),
+        "var": np.maximum(0.0, np.asarray(obs_rms.var, dtype=np.float64)),
         "epsilon": float(getattr(vn, "epsilon", 1e-8)),
         "clip_obs": float(getattr(vn, "clip_obs", 5.0)),
     }
@@ -151,6 +154,7 @@ class PolicyAutopilot:
         self.obs_norm = _load_vecnorm_stats(vecnorm_path)
         self.model_path = model_path
         self.vecnorm_path = vecnorm_path
+        self.last_raw_obs = np.zeros(18, dtype=np.float32)
 
     def normalize_obs(self, obs: np.ndarray) -> np.ndarray:
         if self.obs_norm is None:
@@ -169,6 +173,7 @@ class PolicyAutopilot:
         epoch: int = 0,
         target_alt_m: float | None = None,
         target_hdg_deg: float | None = None,
+        slew_limit: bool | None = None,
     ) -> tuple[ControlFrame, np.ndarray, float]:
         t0 = time.perf_counter()
         raw_obs = build_obs_from_state(
@@ -179,10 +184,12 @@ class PolicyAutopilot:
             target_alt_m=target_alt_m,
             target_hdg_deg=target_hdg_deg,
         )
+        self.last_raw_obs = raw_obs
         obs = self.normalize_obs(raw_obs)
         action, _ = self.model.predict(obs, deterministic=True)
         raw_act = np.clip(np.asarray(action, dtype=np.float32).reshape(4), -1.0, 1.0)
-        if self.slew_limited:
+        do_slew = self.slew_limited if slew_limit is None else bool(slew_limit)
+        if do_slew:
             delta = np.clip(raw_act - prev_action, -self._slew_vec, self._slew_vec)
             act = np.clip(prev_action + delta, -1.0, 1.0)
         else:
@@ -210,66 +217,109 @@ class PolicyAutopilot:
 
 
 class AutonomyManager:
-    """Caches PPO policies per (aircraft, task) and gates live autopilot mode."""
+    """Caches PPO policies (calm + _cw) and orchestrates cognitive shared autonomy + HITL."""
 
-    def __init__(self, policies_dir: Path = POLICIES_DIR) -> None:
+    def __init__(self, policies_dir: Path = POLICIES_DIR, fixed_alpha: float | None = None) -> None:
         self.policies_dir = Path(policies_dir)
-        self._cache: dict[tuple[str, str], PolicyAutopilot] = {}
+        self._cache: dict[tuple[str, str, bool], PolicyAutopilot] = {}
         self.mode: AutonomyMode = AutonomyMode.MANUAL
+        self.requested_mode: AutonomyMode = AutonomyMode.MANUAL
         self.enabled: bool = False
         self.active_task: str = "ils_approach"
         self.active_policy_name: str = ""
         self.alpha: float = 0.0
+        self.workload: float = 0.0
+        self.risk: float = 0.0
+        self.effort: float = 0.0
+        self.override_active: bool = False
+        self.last_reason: str = "manual"
         self.prev_action = np.zeros(4, dtype=np.float32)
         self.last_latency_ms: float = 0.0
         self.override_threshold: float = 0.35
 
-    def _resolve_dir(self, aircraft_id: str, task: str) -> Path | None:
+        self.estimator = CognitiveEstimator(window_sec=3.0, rate_hz=20.0)
+        self.arbiter = SharedAutonomyArbiter(fixed_alpha=fixed_alpha)
+        self.hitl_buffer = InterventionBuffer(max_size=4000)
+        self.hitl_learner = OnlineHITLLearner()
+        self.last_hitl_result: HITLUpdateResult | None = None
+
+    def _resolve_dir(self, aircraft_id: str, task: str, prefer_cw: bool = False) -> Path | None:
+        cw_dir = self.policies_dir / f"{aircraft_id}_{task}_ppo_cw"
         exact = self.policies_dir / f"{aircraft_id}_{task}_ppo"
-        if exact.exists() and ((exact / "best_model.zip").exists() or (exact / "final_model.zip").exists()):
-            return exact
+        candidates = (cw_dir, exact) if prefer_cw else (exact, cw_dir)
+        for cand in candidates:
+            if cand.exists() and ((cand / "best_model.zip").exists() or (cand / "final_model.zip").exists()):
+                return cand
         return None
 
-    def get_policy(self, aircraft_id: str, task: str) -> PolicyAutopilot | None:
-        key = (aircraft_id, task)
+    def get_policy(self, aircraft_id: str, task: str, prefer_cw: bool = False) -> PolicyAutopilot | None:
+        key = (aircraft_id, task, bool(prefer_cw))
         if key in self._cache:
             return self._cache[key]
-        run_dir = self._resolve_dir(aircraft_id, task)
+        run_dir = self._resolve_dir(aircraft_id, task, prefer_cw=prefer_cw)
         if run_dir is None:
             return None
         pol = PolicyAutopilot(run_dir)
         self._cache[key] = pol
         return pol
 
-    def enable(self, aircraft_id: str, task: str = "ils_approach", init_throttle01: float | None = None) -> bool:
-        pol = self.get_policy(aircraft_id, task)
+    def enable(
+        self,
+        aircraft_id: str,
+        task: str = "ils_approach",
+        init_throttle01: float | None = None,
+        requested_mode: str = "AUTOPILOT",
+    ) -> bool:
+        req_upper = str(requested_mode).upper()
+        if req_upper in ("AUTOPILOT", "AUTO_RECOVER"):
+            req_enum = AutonomyMode.AUTO_RECOVER
+        elif req_upper == "ASSIST":
+            req_enum = AutonomyMode.ASSIST
+        else:
+            req_enum = AutonomyMode.SHARED
+
+        pol = self.get_policy(aircraft_id, task, prefer_cw=False)
         if pol is None:
             print(f"[AI][WARN] No trained policy found for ({aircraft_id}, {task})")
             self.disable()
             return False
         self.enabled = True
-        self.mode = AutonomyMode.AUTO_RECOVER if task == "attitude_hold" else AutonomyMode.SHARED
+        self.requested_mode = req_enum
+        self.mode = req_enum
         self.active_task = task
         self.active_policy_name = pol.run_name
-        self.alpha = 1.0
+        self.alpha = 1.0 if req_enum == AutonomyMode.AUTO_RECOVER else 0.0
+        self.override_active = False
+        self.last_reason = "enabled"
         self.prev_action.fill(0.0)
         if pol.slew_limited and init_throttle01 is not None:
             self.prev_action[3] = float(clamp(2.0 * init_throttle01 - 1.0, -1.0, 1.0))
-        print(f"[AI] Enabled autopilot: {pol.run_name} ({self.mode.value}, alpha=1.0, slew={pol.slew_limited})")
+        self.estimator.reset()
+        self.arbiter.reset()
+        if req_enum == AutonomyMode.AUTO_RECOVER:
+            self.arbiter.alpha = 1.0
+        print(f"[AI] Enabled {req_enum.value}: {pol.run_name} (init_alpha={self.alpha:.2f}, slew={pol.slew_limited})")
         return True
 
     def disable(self, reason: str = "") -> None:
         if self.enabled:
             msg = f" ({reason})" if reason else ""
-            print(f"[AI] Disabled autopilot{msg}")
+            print(f"[AI] Disabled autonomy{msg}")
         self.enabled = False
         self.mode = AutonomyMode.MANUAL
+        self.requested_mode = AutonomyMode.MANUAL
         self.active_policy_name = ""
         self.alpha = 0.0
+        self.override_active = False
+        self.last_reason = reason or "manual"
         self.prev_action.fill(0.0)
+        self.estimator.reset()
+        self.arbiter.reset()
 
     def should_override(self, ctrl_msg: dict[str, Any]) -> bool:
-        if not self.enabled:
+        # Full AUTOPILOT disengages immediately on deliberate stick/override input;
+        # ASSIST/SHARED use continuous hysteresis blending instead of disconnecting.
+        if not self.enabled or self.requested_mode != AutonomyMode.AUTO_RECOVER:
             return False
         if bool(ctrl_msg.get("override_flag", False)):
             return True
@@ -280,14 +330,96 @@ class AutonomyManager:
     def compute(self, state: dict[str, Any], aircraft_id: str, epoch: int) -> ControlFrame | None:
         if not self.enabled:
             return None
-        pol = self.get_policy(aircraft_id, self.active_task)
+        wind_mag = math.hypot(float(state.get("windNorthMps", 0.0)), float(state.get("windEastMps", 0.0)))
+        pol = self.get_policy(aircraft_id, self.active_task, prefer_cw=(wind_mag > 0.5))
         if pol is None:
             self.disable("missing policy")
             return None
         cf, act, ms = pol.predict(state, self.prev_action, epoch=epoch)
         self.prev_action = act
         self.last_latency_ms = ms
+        self.active_policy_name = pol.run_name
         return cf
+
+    def compute_blended(
+        self,
+        state: dict[str, Any],
+        human_ctrl: dict[str, Any],
+        aircraft_id: str,
+        epoch: int,
+        dt: float = 0.05,
+        head_rate_dps: float = 0.0,
+        record_hitl: bool = True,
+    ) -> tuple[ControlFrame, ArbiterDecision]:
+        est = self.estimator.update(state, human_ctrl, dt=dt, head_rate_dps=head_rate_dps)
+        self.workload = est.workload
+        self.risk = est.risk
+        self.effort = est.effort
+
+        human_cf = ControlFrame.from_legacy_msg(human_ctrl, source=str(human_ctrl.get("source", "pilot")))
+        human_cf.epoch = epoch
+
+        if not self.enabled or self.requested_mode == AutonomyMode.MANUAL:
+            blended, dec = self.arbiter.blend(AutonomyMode.MANUAL, human_cf, None, est, dt=dt)
+            self.mode = dec.mode
+            self.alpha = dec.alpha
+            self.override_active = dec.override_active
+            self.last_reason = dec.reason
+            return blended, dec
+
+        wind_mag = math.hypot(float(state.get("windNorthMps", 0.0)), float(state.get("windEastMps", 0.0)))
+        prefer_cw = wind_mag > 0.5
+        pol = self.get_policy(aircraft_id, self.active_task, prefer_cw=prefer_cw)
+        if pol is None:
+            self.disable("missing policy")
+            blended, dec = self.arbiter.blend(AutonomyMode.MANUAL, human_cf, None, est, dt=dt)
+            return blended, dec
+
+        ai_cf, act, ms = pol.predict(state, self.prev_action, epoch=epoch)
+        self.last_latency_ms = ms
+        self.active_policy_name = pol.run_name
+
+        blended, dec = self.arbiter.blend(
+            self.requested_mode,
+            human_cf,
+            ai_cf,
+            est,
+            dt=dt,
+            allow_auto_recover=(self.requested_mode in (AutonomyMode.SHARED, AutonomyMode.AUTO_RECOVER)),
+        )
+        # Track the ACTUAL applied blended action (not ignored AI output)
+        self.prev_action = np.array(
+            [blended.pitch, blended.roll, blended.yaw, 2.0 * blended.throttle - 1.0],
+            dtype=np.float32,
+        )
+        self.mode = dec.mode
+        self.alpha = dec.alpha
+        self.override_active = dec.override_active
+        self.last_reason = dec.reason
+
+        if record_hitl and dec.override_active and self.requested_mode in (AutonomyMode.SHARED, AutonomyMode.ASSIST):
+            a_hu = np.array([human_cf.pitch, human_cf.roll, human_cf.yaw, 2.0 * human_cf.throttle - 1.0], dtype=np.float32)
+            if float(np.linalg.norm(a_hu - act)) > 0.20:
+                self.hitl_buffer.add(pol.last_raw_obs, a_hu, act, est.risk, aircraft_id, pol.run_name)
+
+        return blended, dec
+
+    def trigger_hitl_update(self, aircraft_id: str, run_gate: bool = True, samples=None) -> HITLUpdateResult | None:
+        buffer = self.hitl_buffer if samples is None else samples
+        prefer_cw = self.active_policy_name.endswith("_cw") if self.active_policy_name else True
+        pol = self.get_policy(aircraft_id, self.active_task, prefer_cw=prefer_cw) or self.get_policy(aircraft_id, self.active_task, prefer_cw=(not prefer_cw))
+        if pol is None:
+            return None
+        if len(buffer) > 0:
+            buffer.save_jsonl(LOGS_DIR / f"hitl_buffer_{aircraft_id}.jsonl")
+        res = self.hitl_learner.update(pol, buffer, run_gate=run_gate, save_history=True)
+        self.last_hitl_result = res
+        print(
+            f"[HITL] {pol.run_name}: promoted={res.promoted} reason={res.reason} "
+            f"samples={res.samples_used} loss={res.loss_before:.4f}->{res.loss_after:.4f} "
+            f"gate_r={res.gate_old_reward:.1f}->{res.gate_new_reward:.1f} unsafe={res.gate_old_unsafe:.2f}->{res.gate_new_unsafe:.2f}"
+        )
+        return res
 
 
 def run_self_check() -> int:

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
 import math
 
 import physics_server as ps
 
 
+@pytest.mark.parametrize("aircraft_id", ["da40", "a320"])
 def test_ground_steering(aircraft_id: str) -> None:
     r = ps.JSBSimRunner()
     r.load_aircraft(
@@ -121,6 +123,7 @@ def test_a320_takeoff_3dps() -> dict:
     }
 
 
+@pytest.mark.parametrize("aircraft_id", ["da40", "a320"])
 def test_hands_off_approach(aircraft_id: str) -> dict:
     r = ps.JSBSimRunner()
     ap_id = ps.AIRCRAFT_SPECS[aircraft_id]["default_airport"]

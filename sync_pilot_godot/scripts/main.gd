@@ -269,6 +269,12 @@ var ecam_l_vp: SubViewport = null
 var ecam_l_lbl: Label = null
 var ecam_timer := 0.0
 var hud_draw_timer := 0.0
+var world_map: WorldMapModal = null
+var map_trail: PackedVector3Array = PackedVector3Array()
+var map_wp_active := false
+var map_wp_xz := Vector2.ZERO
+var map_track_up := false
+var map_show_sat := true
 
 # Orbit camera state
 var orbit_yaw := 0.7
@@ -280,6 +286,7 @@ var orbiting := false
 var cmd := {
 	"throttle01": 0.0,
 	"pitchCmd": 0.0,
+	"pitchTrim": 0.0,
 	"rollCmd": 0.0,
 	"yawCmd": 0.0,
 	"flapDeg": 0.0,
@@ -326,6 +333,7 @@ func _ready() -> void:
 	_apply_hud_theme()
 	_setup_threat_pills()
 	_setup_cockpit_viewports()
+	_setup_world_map()
 	_setup_ui()
 	_configure_environment()
 	var init_ac := "da40"
@@ -456,6 +464,7 @@ func _setup_cockpit_viewports() -> void:
 	mfd_vp.size = Vector2i(360, 250)
 	mfd_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	mfd_3d = ApproachMap.new()
+	mfd_3d.is_mfd = true
 	mfd_3d.clip_contents = true
 	mfd_3d.size = Vector2(360, 250)
 	mfd_vp.add_child(mfd_3d)
@@ -516,6 +525,144 @@ func _is_a320(aid: String) -> bool:
 
 func _is_f16(aid: String) -> bool:
 	return aid == "f16"
+
+
+func _setup_world_map() -> void:
+	var hud_layer := $HUD as CanvasLayer
+	world_map = WorldMapModal.new()
+	world_map.name = "WorldMapModal"
+	hud_layer.add_child(world_map)
+	world_map.close_requested.connect(func(): _set_world_map_open(false))
+	world_map.spawn_requested.connect(func(sp_id: String):
+		if sp_id.begins_with("fs:"):
+			_teleport_to_frostspine(sp_id.trim_prefix("fs:"))
+		elif SPAWN_KEYS.has(sp_id):
+			spawn_id = sp_id
+			spawn_select.select(maxi(0, SPAWN_KEYS.find(sp_id)))
+			_reset_aircraft(false)
+	)
+	world_map.waypoint_changed.connect(func(active: bool, xz: Vector2):
+		map_wp_active = active
+		map_wp_xz = xz
+	)
+	world_map.mode_changed.connect(func(t_up: bool, s_sat: bool):
+		map_track_up = t_up
+		map_show_sat = s_sat
+		approach_map.track_up = t_up
+		approach_map.show_sat = s_sat
+		approach_map.queue_redraw()
+	)
+	approach_map.map_clicked.connect(func(): _set_world_map_open(not world_map.is_open()))
+
+
+func _teleport_to_frostspine(dest: String) -> void:
+	if airport_id != "intl_hub_v1":
+		return
+	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
+	var spots := {
+		"port_aurora": {"x": 31300.0, "y": 94.75 + float(spec["gear_h"]), "z": 6120.0, "hdg": 0.0, "spd": 0.0, "air": false, "gy": 94.75},
+		"bridge": {"x": 23600.0, "y": 560.0, "z": -1900.0, "hdg": 115.0, "spd": float(spec["stall_mps"]) * 1.6, "air": true, "gy": 0.0},
+		"isles": {"x": 41800.0, "y": 5200.0, "z": 3600.0, "hdg": 45.0, "spd": float(spec["stall_mps"]) * 1.7, "air": true, "gy": 0.0},
+		"volcano": {"x": 14600.0, "y": 2100.0, "z": 21900.0, "hdg": 45.0, "spd": float(spec["stall_mps"]) * 1.65, "air": true, "gy": 0.0},
+		"peaks": {"x": 33500.0, "y": 5400.0, "z": -8200.0, "hdg": 38.0, "spd": float(spec["stall_mps"]) * 1.8, "air": true, "gy": 0.0},
+		"skyhold": {"x": 55800.0, "y": 4452.67 + float(spec["gear_h"]), "z": -22560.0, "hdg": 0.0, "spd": 0.0, "air": false, "gy": 4452.67},
+	}
+	if not spots.has(dest):
+		return
+	var s: Dictionary = spots[dest]
+	state["x"] = float(s["x"])
+	state["y"] = float(s["y"])
+	state["z"] = float(s["z"])
+	state["groundY"] = float(s["gy"])
+	state["headingDeg"] = float(s["hdg"])
+	state["headingRad"] = -deg_to_rad(float(s["hdg"]))
+	state["pitchRad"] = 0.0
+	state["rollRad"] = 0.0
+	state["rollDeg"] = 0.0
+	state["speedMps"] = float(s["spd"])
+	state["groundSpeedMps"] = float(s["spd"])
+	state["verticalSpeedFpm"] = 0.0
+	state["onGround"] = not bool(s["air"])
+	state["gear01"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["gearTarget"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["throttle01"] = 0.72 if bool(s["air"]) else 0.0
+	state["throttle01"] = cmd["throttle01"]
+	state["activeFault"] = "none"
+	state["lastLanding"] = null
+	scorecard_modal.visible = false
+	map_trail.clear()
+	crash_shake_t = 0.0
+	render_pos = Vector3(state["x"], state["y"], state["z"])
+	render_quat = Quaternion.from_euler(Vector3(state["pitchRad"], state["headingRad"], state["rollRad"]))
+	snap_next_frame = true
+	if ws_connected:
+		var sp_out := {
+			"label": dest, "x": state["x"], "groundY": state["groundY"], "z": state["z"],
+			"altOffset": maxf(0.0, float(state["y"]) - float(state["groundY"]) - float(spec["gear_h"])),
+			"headingDeg": state["headingDeg"], "speedMps": state["speedMps"], "airborne": bool(s["air"]),
+		}
+		_ws_send({"type": "reset", "airport": airport_id, "spawn": sp_out, "epoch": sim_epoch})
+
+
+func _set_world_map_open(open_now: bool) -> void:
+	if world_map == null:
+		return
+	if open_now:
+		orbiting = false
+		world_map.track_up = map_track_up
+		world_map.show_sat = map_show_sat
+		world_map.wp_active = map_wp_active
+		world_map.wp_xz = map_wp_xz
+		world_map.open_map(_build_map_data(), str(AIRPORTS[airport_id]["name"]))
+	else:
+		world_map.close_map()
+
+
+func _build_map_data() -> Dictionary:
+	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
+	var ground_y := float(state.get("groundY", 0.105))
+	var kt := float(state["speedMps"]) * 1.94384
+	var alt_ft := maxf(0.0, (float(state["y"]) - (ground_y + float(spec["gear_h"]))) * 3.28084)
+	var agl_ft := maxf(0.0, float(state.get("aglM", 0.0)) * 3.28084)
+	var hdg := fposmod(rad_to_deg(-float(state["headingRad"])), 360.0)
+	var gear_txt := ("DN" if float(state["gear01"]) > 0.9 else ("UP" if float(state["gear01"]) < 0.1 else "TR")) if spec["retractable"] else "FIX"
+	var thr_pct := float(state.get("throttle01", cmd["throttle01"]) if (ws_connected or replay_active) else cmd["throttle01"]) * 100.0
+	var ap_cfg: Dictionary = AIRPORTS[airport_id]
+	var rwy_cx := float(ap_cfg.get("rwy_cx", 0.0))
+	var rwy27_map := absf(fposmod(hdg - 270.0 + 180.0, 360.0) - 180.0) < 90.0
+	var active_tdz_x := (2.0 * rwy_cx - float(ap_cfg["tdz_x"])) if rwy27_map else float(ap_cfg["tdz_x"])
+	return {
+		"airport_id": airport_id,
+		"aircraft_id": aircraft_id,
+		"short_label": str(ap_cfg.get("short_label", "")),
+		"rwy_cx": rwy_cx,
+		"rwy_len_m": float(ap_cfg["rwy_len_m"]),
+		"rwy_width_m": float(ap_cfg.get("rwy_width_m", 45.0)),
+		"rwy_hdg_deg": float(ap_cfg.get("rwy_hdg_deg", 90.0)),
+		"rwy_z": float(ap_cfg["rwy_z"]),
+		"tdz_x": active_tdz_x,
+		"x": float(state["x"]),
+		"z": float(state["z"]),
+		"hdg_deg": hdg,
+		"wind_n_mps": float(state.get("windNorthMps", 0.0)),
+		"wind_e_mps": float(state.get("windEastMps", 0.0)),
+		"ils_loc_deg": float(state.get("ilsLocErrDeg", 0.0)),
+		"ils_gs_deg": float(state.get("ilsGsErrDeg", 0.0)),
+		"agl_ft": agl_ft,
+		"alt_ft": alt_ft,
+		"ias_kt": kt,
+		"vs_fpm": float(state.get("verticalSpeedFpm", 0.0)),
+		"thr_pct": thr_pct,
+		"flap_deg": float(state["flapDeg"]),
+		"gear_txt": gear_txt,
+		"on_ground": bool(state["onGround"]),
+		"surface": str(state.get("surfaceType", "PAVED")),
+		"trail": map_trail,
+		"waypoint_active": map_wp_active,
+		"waypoint_xz": map_wp_xz,
+		"track_up": map_track_up,
+		"show_sat": map_show_sat,
+	}
 
 
 func _bind_cockpit_screens() -> void:
@@ -799,6 +946,7 @@ func _reset_aircraft(reload_model := false, send_weather_now := true) -> void:
 	state["lastLanding"] = null
 	_compute_offline_ils()
 	scorecard_modal.visible = false
+	map_trail.clear()
 	crash_shake_t = 0.0
 	last_crash_t = -1.0
 	sim_audio.reset_callouts()
@@ -996,6 +1144,7 @@ func _toggle_replay() -> void:
 			_bind_cockpit_screens()
 	state["lastLanding"] = null
 	scorecard_modal.visible = false
+	map_trail.clear()
 	if flight_fx != null:
 		flight_fx.reset_fx()
 		flight_fx.clear_skids()
@@ -1130,7 +1279,7 @@ func _apply_lighting(idx: int) -> void:
 		sun_light.rotation_degrees = Vector3(-34, 52, 0)
 		env.tonemap_exposure = 0.90
 		env.fog_light_color = Color(0.60, 0.74, 0.92)
-		env.fog_density = 0.000045
+		env.fog_density = 0.000020 if airport_id == "intl_hub_v1" else 0.000045
 		env.fog_aerial_perspective = 0.0 if is_low else 0.44
 		env.fog_sun_scatter = 0.0 if is_low else 0.18
 		env.fog_sky_affect = 0.06
@@ -1167,7 +1316,7 @@ func _apply_lighting(idx: int) -> void:
 		sun_light.rotation_degrees = Vector3(-11, 36, 0)
 		env.tonemap_exposure = 0.95
 		env.fog_light_color = Color(0.58, 0.58, 0.66)
-		env.fog_density = 0.000060
+		env.fog_density = 0.000028 if airport_id == "intl_hub_v1" else 0.000060
 		env.fog_aerial_perspective = 0.0 if is_low else 0.44
 		env.fog_sun_scatter = 0.0 if is_low else 0.26
 		env.fog_sky_affect = 0.06
@@ -1258,6 +1407,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			print("Quality tier set to: %s" % labels[nxt])
 			return
 	if event is InputEventMouseButton:
+		if world_map != null and world_map.is_open():
+			orbiting = false
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			orbiting = event.pressed
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and camera_mode == "orbit":
@@ -1288,6 +1440,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				pfd_hud.visible = not pfd_hud.visible
 			KEY_M:
+				if event.shift_pressed:
+					sim_audio.muted = not sim_audio.muted
+					audio_btn.text = "Audio: OFF" if sim_audio.muted else "Audio: ON"
+				elif world_map != null:
+					_set_world_map_open(not world_map.is_open())
+			KEY_TAB:
+				if world_map != null:
+					_set_world_map_open(not world_map.is_open())
+			KEY_ESCAPE:
+				if world_map != null and world_map.is_open():
+					_set_world_map_open(false)
+			KEY_N:
 				sim_audio.muted = not sim_audio.muted
 				audio_btn.text = "Audio: OFF" if sim_audio.muted else "Audio: ON"
 			KEY_U:
@@ -1390,6 +1554,7 @@ func _step_local_or_controls(dt: float) -> void:
 	var yaw_in := (1.0 if Input.is_key_pressed(KEY_PERIOD) else 0.0) \
 		- (1.0 if Input.is_key_pressed(KEY_COMMA) else 0.0)
 	var sp_yaw := _shape_axis(yaw_in) if absf(yaw_in) > 0.01 else (sp_roll if state["onGround"] else 0.0)
+	cmd["pitchTrim"] = float(Input.is_key_pressed(KEY_BRACKETRIGHT)) - float(Input.is_key_pressed(KEY_BRACKETLEFT))
 	cmd["brake"] = Input.is_key_pressed(KEY_SPACE)
 	cmd["leftBrake"] = 1.0 if (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_Z)) else 0.0
 	cmd["rightBrake"] = 1.0 if (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_X)) else 0.0
@@ -1421,6 +1586,7 @@ func _step_local_or_controls(dt: float) -> void:
 					_ws_send({
 						"type": "controls",
 						"pitchCmd": sp_pitch,
+						"pitchTrim": cmd["pitchTrim"],
 						"rollCmd": sp_roll,
 						"yawCmd": sp_yaw,
 						"throttle01": cmd["throttle01"],
@@ -1439,6 +1605,7 @@ func _step_local_or_controls(dt: float) -> void:
 						"type": "controls",
 						"throttle01": cmd["throttle01"],
 						"pitchCmd": cmd["pitchCmd"],
+						"pitchTrim": cmd["pitchTrim"],
 						"rollCmd": cmd["rollCmd"],
 						"yawCmd": cmd["yawCmd"],
 						"brake": cmd["brake"],
@@ -1464,6 +1631,7 @@ func _step_local_or_controls(dt: float) -> void:
 						"type": "controls",
 						"throttle01": cmd["throttle01"],
 						"pitchCmd": cmd["pitchCmd"],
+						"pitchTrim": cmd["pitchTrim"],
 						"rollCmd": cmd["rollCmd"],
 						"yawCmd": cmd["yawCmd"],
 						"brake": cmd["brake"],
@@ -1496,6 +1664,12 @@ func _step_local_or_controls(dt: float) -> void:
 	state["rollDeg"] = -rad_to_deg(float(state["rollRad"]))
 	state["x"] = float(state["x"]) - sin(float(state["headingRad"])) * float(state["speedMps"]) * dt
 	state["z"] = float(state["z"]) - cos(float(state["headingRad"])) * float(state["speedMps"]) * dt
+	if world_collider != null and airport_id == "intl_hub_v1" and float(state["x"]) >= 12800.0:
+		var fs_rwy_y := world_collider.get_frostspine_runway_elev(float(state["x"]), float(state["z"]))
+		if fs_rwy_y > -9000.0:
+			state["groundY"] = fs_rwy_y
+		elif state["onGround"]:
+			state["groundY"] = maxf(0.0, world_collider.sample_frostspine_y(float(state["x"]), float(state["z"])))
 	var floor_y: float = float(state.get("groundY", 0.105)) + float(spec["gear_h"])
 	var lift_ready: bool = float(state["speedMps"]) >= float(spec["stall_mps"]) * (1.0 - float(cmd["flapDeg"]) * 0.004)
 	if state["onGround"]:
@@ -1744,7 +1918,8 @@ func _update_camera(dt: float) -> void:
 func _update_hud_and_audio(dt: float) -> void:
 	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
 	var ground_y := float(state.get("groundY", 0.105))
-	var kt := float(state["speedMps"]) * 1.94384
+	var live := ws_connected and not replay_active
+	var kt := float(state.get("measuredSpeedMps", state["speedMps"]) if live else state["speedMps"]) * 1.94384
 	var alt_ft := maxf(0.0, (float(state["y"]) - (ground_y + float(spec["gear_h"]))) * 3.28084)
 	var agl_ft := maxf(0.0, float(state.get("aglM", 0.0)) * 3.28084)
 	var hdg := fposmod(rad_to_deg(-float(state["headingRad"])), 360.0)
@@ -1752,15 +1927,16 @@ func _update_hud_and_audio(dt: float) -> void:
 	var thr_pct := float(state.get("throttle01", cmd["throttle01"]) if (ws_connected or replay_active) else cmd["throttle01"]) * 100.0
 	var surf := str(state.get("surfaceType", "PAVED"))
 	var vs_fpm := float(state.get("verticalSpeedFpm", 0.0))
-	var roll_deg := float(state["rollDeg"])
+	var roll_deg := float(state.get("measuredRollDeg", state["rollDeg"]) if live else state["rollDeg"])
 	var on_ground := bool(state["onGround"])
 	var stall_warn := bool(state.get("stallWarning", false))
 	var active_fault := str(state.get("activeFault", "none"))
 	var last_lnd = state.get("lastLanding", null)
+	var surf_disp := surf if (on_ground and agl_ft < 10.0) else "AIR"
 
 	telemetry_label.text = "IAS %d kt  |  ALT %d ft  |  VS %+d  |  HDG %03d°\nTHR %d%%  |  FLAPS %d°  |  GEAR %s  |  %s" % [
 		roundi(kt), roundi(alt_ft), roundi(vs_fpm), roundi(hdg),
-		roundi(thr_pct), roundi(float(state["flapDeg"])), gear_txt, surf
+		roundi(thr_pct), roundi(float(state["flapDeg"])), gear_txt, surf_disp
 	]
 
 	var pfd_data := {
@@ -1770,7 +1946,7 @@ func _update_hud_and_audio(dt: float) -> void:
 		"agl_ft": agl_ft,
 		"vs_fpm": vs_fpm,
 		"hdg_deg": hdg,
-		"pitch_deg": rad_to_deg(float(state["pitchRad"])),
+		"pitch_deg": rad_to_deg(float(state.get("measuredPitchRad", state["pitchRad"]) if live else state["pitchRad"])),
 		"roll_deg": roll_deg,
 		"aoa_deg": float(state.get("aoaDeg", 0.0)),
 		"beta_deg": float(state.get("betaDeg", 0.0)),
@@ -1781,7 +1957,7 @@ func _update_hud_and_audio(dt: float) -> void:
 		"ils_gs_deg": float(state.get("ilsGsErrDeg", 0.0)),
 		"wind_n_mps": float(state.get("windNorthMps", 0.0)),
 		"wind_e_mps": float(state.get("windEastMps", 0.0)),
-		"surface": surf,
+		"surface": surf_disp,
 		"active_fault": active_fault,
 		"eng_status": state.get("engineStatus", [spec["idle_rpm"]]),
 		"thr_pct": thr_pct,
@@ -1796,28 +1972,14 @@ func _update_hud_and_audio(dt: float) -> void:
 		"fbw_law": str(state.get("fbwLaw", "")),
 		"ecam_alert": str(state.get("ecamAlert", "")),
 	}
-	var ap_cfg: Dictionary = AIRPORTS[airport_id]
-	var rwy_cx := float(ap_cfg.get("rwy_cx", 0.0))
-	var rwy27_map := absf(fposmod(hdg - 270.0 + 180.0, 360.0) - 180.0) < 90.0
-	var active_tdz_x := (2.0 * rwy_cx - float(ap_cfg["tdz_x"])) if rwy27_map else float(ap_cfg["tdz_x"])
-	var map_data := {
-		"airport_id": airport_id,
-		"short_label": str(ap_cfg.get("short_label", "")),
-		"rwy_cx": rwy_cx,
-		"rwy_len_m": float(ap_cfg["rwy_len_m"]),
-		"rwy_width_m": float(ap_cfg.get("rwy_width_m", 45.0)),
-		"rwy_hdg_deg": float(ap_cfg.get("rwy_hdg_deg", 90.0)),
-		"rwy_z": float(ap_cfg["rwy_z"]),
-		"tdz_x": active_tdz_x,
-		"x": float(state["x"]),
-		"z": float(state["z"]),
-		"hdg_deg": hdg,
-		"wind_n_mps": float(state.get("windNorthMps", 0.0)),
-		"wind_e_mps": float(state.get("windEastMps", 0.0)),
-		"ils_loc_deg": float(state.get("ilsLocErrDeg", 0.0)),
-		"ils_gs_deg": float(state.get("ilsGsErrDeg", 0.0)),
-		"agl_ft": agl_ft,
-	}
+	# Record breadcrumb flight trail for minimap & tactical map (every >= 15 m movement)
+	var cur_xz := Vector2(float(state["x"]), float(state["z"]))
+	if map_trail.is_empty() or Vector2(map_trail[map_trail.size() - 1].x, map_trail[map_trail.size() - 1].y).distance_to(cur_xz) >= 15.0:
+		map_trail.append(Vector3(cur_xz.x, cur_xz.y, alt_ft))
+		if map_trail.size() > 500:
+			map_trail.remove_at(0)
+
+	var map_data := _build_map_data()
 
 	if ws_connected and state.has("recorderActive"):
 		var rec_on := bool(state.get("recorderActive", recording))
@@ -1831,6 +1993,8 @@ func _update_hud_and_audio(dt: float) -> void:
 		hud_draw_timer = 0.0
 		pfd_hud.update_telemetry(pfd_data, 0.033)
 		approach_map.update_map(map_data)
+		if world_map != null and world_map.is_open():
+			world_map.update_map(map_data, str(AIRPORTS[airport_id]["name"]))
 		if pfd_3d != null and (camera_mode == "cockpit" or pfd_vp.render_target_update_mode == SubViewport.UPDATE_ONCE):
 			pfd_3d.update_telemetry(pfd_data, 0.033)
 			mfd_3d.update_map(map_data)
@@ -1858,7 +2022,7 @@ func _update_hud_and_audio(dt: float) -> void:
 	threat_pills["STALL"].visible = stall_warn
 	threat_pills["SINK"].visible = (not on_ground) and vs_fpm < -1200.0 and agl_ft < 500.0
 	threat_pills["BANK"].visible = absf(roll_deg) > 45.0
-	threat_pills["GRASS"].visible = on_ground and surf != "PAVED"
+	threat_pills["GRASS"].visible = on_ground and agl_ft < 10.0 and surf != "PAVED"
 	threat_pills["ENG1"].visible = active_fault == "engine_fail_1"
 	threat_pills["ENG2"].visible = active_fault == "engine_fail_2"
 	threat_pills["CRASH"].visible = is_crash

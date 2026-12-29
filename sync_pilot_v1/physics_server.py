@@ -16,6 +16,9 @@ Run:
 from __future__ import annotations
 
 import asyncio
+import copy
+import os
+import random
 import datetime as dt
 import json
 import math
@@ -60,6 +63,7 @@ from sim_core.env_physics import (  # noqa: E402
 
 from sim_core.fbw_a320 import A320FBWComputer, FBWLaw  # noqa: E402
 from sim_core.sensors_actuators import ActuatorDynamics, SensorSuite  # noqa: E402
+from sim_core.world_collision import AirportCollider, get_airport_collider  # noqa: E402
 
 LOCAL_AIRCRAFT_DIR = str(SCRIPT_DIR / "aircraft")
 LOCAL_ENGINE_DIR = str(SCRIPT_DIR / "engine")
@@ -196,6 +200,7 @@ class JSBSimRunner:
         self.airport_id = AIRCRAFT_SPECS["da40"]["default_airport"]
         self.cfg = AIRCRAFT_SPECS["da40"]
         self.airport = AIRPORTS[self.airport_id]
+        self.collider: AirportCollider = get_airport_collider(self.airport_id)
         self.ground_y = float(self.airport["runway_top_y"])
         self.epoch = 0
         self.sim_time = 0.0
@@ -295,6 +300,7 @@ class JSBSimRunner:
         if airport_id in AIRPORTS:
             self.airport_id = airport_id
             self.airport = AIRPORTS[airport_id]
+            self.collider = get_airport_collider(airport_id)
 
     def load_aircraft(
         self,
@@ -333,6 +339,8 @@ class JSBSimRunner:
         self.epoch = self.epoch + 1 if epoch is None else int(epoch)
         self.sim_time = 0.0
         self.sim_step_idx = 0
+        seed = spawn.get("turbSeed")
+        self.turb_seed = int(seed) if seed is not None else random.randrange(1, 2**31)
         self.crashed = False
         self.last_safe_state = {}
         self.active_fault = "none"
@@ -469,6 +477,7 @@ class JSBSimRunner:
             "headingDeg": heading_deg,
             "speedMps": speed_mps,
             "airborne": airborne,
+            "turbSeed": self.turb_seed,
         }
         if self.recorder.auto_record and not self.recorder.user_disabled:
             self.recorder.start(self.aircraft_id, self.airport_id, outcome_prev=prev_outcome)
@@ -479,7 +488,7 @@ class JSBSimRunner:
             "throttle01": round(_finite(init_thr, 0.0), 8),
             "flapDeg": round(_finite(init_flap, 0.0), 3),
         }
-        self.recorder.write_event("reset", {"aircraft": self.aircraft_id, "airport": self.airport_id, "spawn": safe_spawn, "surfaceOverride": self.surface_override, "initTrim": init_trim})
+        self.recorder.write_event("reset", {"aircraft": self.aircraft_id, "airport": self.airport_id, "turbSeed": self.turb_seed, "spawn": safe_spawn, "surfaceOverride": self.surface_override, "initTrim": init_trim})
 
     def _disable_autonomy(self, reason: str = "") -> None:
         if self.autonomy_mgr is not None and self.autonomy_mgr.enabled:
@@ -540,6 +549,8 @@ class JSBSimRunner:
         self.human_ctrl["brake"] = bool(msg.get("brake", False))
         self.human_ctrl["leftBrake"] = clamp(float(msg.get("leftBrake", 0.0)), 0.0, 1.0)
         self.human_ctrl["rightBrake"] = clamp(float(msg.get("rightBrake", 0.0)), 0.0, 1.0)
+        self.human_ctrl["pitchTrim"] = clamp(float(msg.get("pitchTrim", 0.0)), -1.0, 1.0)
+        self.ctrl["pitchTrim"] = 0.0
         self.human_ctrl["override_flag"] = bool(msg.get("override_flag", False))
         self.human_ctrl["source"] = str(msg.get("source", "pilot"))
         if self.active_fault != "flap_jam":
@@ -561,6 +572,7 @@ class JSBSimRunner:
         self.ctrl["pitchCmd"] = self.human_ctrl["pitchCmd"]
         self.ctrl["rollCmd"] = self.human_ctrl["rollCmd"]
         self.ctrl["yawCmd"] = self.human_ctrl["yawCmd"]
+        self.ctrl["pitchTrim"] = self.human_ctrl["pitchTrim"]
         self.ctrl["brake"] = self.human_ctrl["brake"]
         self.ctrl["leftBrake"] = self.human_ctrl["leftBrake"]
         self.ctrl["rightBrake"] = self.human_ctrl["rightBrake"]
@@ -654,7 +666,7 @@ class JSBSimRunner:
         fdm = self.fdm
         if fdm is None:
             return
-        wn, we, wd = compute_wind_vector(self.weather, self.sim_time, agl_m)
+        wn, we, wd = compute_wind_vector(self.weather, self.sim_time, agl_m, getattr(self, "turb_seed", 0))
         self.active_wind_n_mps = wn
         self.active_wind_e_mps = we
         fdm["atmosphere/wind-north-fps"] = wn * M_TO_FT
@@ -669,6 +681,44 @@ class JSBSimRunner:
     def _compute_ils_errors_deg(self, x: float, z: float, agl_m: float) -> tuple[float, float]:
         hdg = _finite(self.fdm["attitude/psi-deg"], 90.0) % 360.0 if self.fdm is not None else 90.0
         return compute_ils_errors_deg(self.airport, x, z, agl_m, hdg)
+
+    def _sensors_degraded(self) -> bool:
+        return self.active_fault in ("pitot_block", "adiru_fail_1", "adiru_fail_2") or self.sensors.noise_scale > 0.0
+
+    def _sensed_state(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Copy of telemetry as the avionics see it. AGL stays true: it stands in for the radio altimeter."""
+        out = dict(state)
+        for true_key in ("speedMps", "pitchRad", "rollDeg", "aoaDeg", "ilsGsErrDeg", "ilsLocErrDeg"):
+            meas_key = "measured" + true_key[0].upper() + true_key[1:]
+            out[true_key] = state.get(meas_key, state.get(true_key))
+        return out
+
+    def _sensed_air_data(self) -> tuple[float, float, float, float]:
+        """(theta_rad, phi_rad, aoa_deg, vc_kts) as fed to the FBW / SAS."""
+        fdm = self.fdm
+        theta = float(fdm["attitude/theta-rad"])
+        phi = float(fdm["attitude/phi-rad"])
+        aoa = float(fdm["aero/alpha-deg"])
+        vc = float(fdm["velocities/vc-kts"])
+        if self._sensors_degraded():
+            if self._last_meas is None:
+                self.get_state(record=False)
+            m = self._last_meas
+            theta, phi = m["measuredPitchRad"], m["measuredRollDeg"] * DEG
+            aoa, vc = m["measuredAoaDeg"], m["measuredSpeedMps"] / KTS_TO_MPS
+        return theta, phi, aoa, vc
+
+    def _apply_manual_trim(self, c: dict) -> None:
+        """pitchTrim: +1 trims nose-up, -1 nose-down (held switch, 0.1 of full travel per second)."""
+        rate = clamp(float(c.get("pitchTrim", 0.0)), -1.0, 1.0)
+        if rate == 0.0:
+            return
+        delta = -rate * 0.10 / SIM_HZ  # JSBSim: negative trim = nose-up
+        if self.cfg.get("fbw"):
+            self.fbw.ths_trim = clamp(self.fbw.ths_trim + delta, -1.0, 1.0)
+        else:
+            cur = float(self.fdm["fcs/pitch-trim-cmd-norm"])
+            self.fdm["fcs/pitch-trim-cmd-norm"] = clamp(cur + delta, -1.0, 1.0)
 
     def _write_fcs_with_sas(self) -> None:
         fdm = self.fdm
@@ -689,6 +739,8 @@ class JSBSimRunner:
         sas_weight = 0.0 if not self.sas_enabled else clamp(1.0 - self.autonomy_alpha, 0.0, 1.0)
         flap_cmd = self.jammed_flap_deg if self.active_fault == "flap_jam" else c["flapDeg"]
         gear_cmd = self.jammed_gear_pos if self.active_fault == "gear_jam" else c["gearTarget"]
+        theta_s, phi_s, aoa_s, vc_s = self._sensed_air_data()
+        self._apply_manual_trim(c)
         if self.cfg.get("fbw"):
             agl_ft_now = max(0.0, float(fdm["position/h-agl-ft"]) - float(self.cfg["rest_agl"]) * M_TO_FT)
             nz_g = clamp(-_finite(fdm["accelerations/n-pilot-z-norm"], -1.0), -3.0, 5.0)
@@ -696,15 +748,15 @@ class JSBSimRunner:
                 pitch_cmd=float(c["pitchCmd"]),
                 roll_cmd=float(c["rollCmd"]),
                 yaw_cmd=float(c["yawCmd"]),
-                theta_rad=float(fdm["attitude/theta-rad"]),
-                phi_rad=float(fdm["attitude/phi-rad"]),
+                theta_rad=theta_s,
+                phi_rad=phi_s,
                 p_rate=float(fdm["velocities/p-rad_sec"]),
                 q_rate=float(fdm["velocities/q-rad_sec"]),
                 r_rate=float(fdm["velocities/r-rad_sec"]),
-                aoa_deg=float(fdm["aero/alpha-deg"]),
+                aoa_deg=aoa_s,
                 beta_rad=float(fdm["aero/beta-rad"]),
                 nz_g=nz_g,
-                vc_kts=float(fdm["velocities/vc-kts"]),
+                vc_kts=vc_s,
                 agl_ft=agl_ft_now,
                 flap_deg=float(flap_cmd),
                 gear_down=float(gear_cmd) > 0.5,
@@ -729,8 +781,8 @@ class JSBSimRunner:
                 pitch_cmd=float(c["pitchCmd"]),
                 roll_cmd=float(c["rollCmd"]),
                 yaw_cmd=float(c["yawCmd"]),
-                theta_rad=float(fdm["attitude/theta-rad"]),
-                phi_rad=float(fdm["attitude/phi-rad"]),
+                theta_rad=theta_s,
+                phi_rad=phi_s,
                 p_rate=float(fdm["velocities/p-rad_sec"]),
                 q_rate=float(fdm["velocities/q-rad_sec"]),
                 r_rate=float(fdm["velocities/r-rad_sec"]),
@@ -756,7 +808,11 @@ class JSBSimRunner:
         fdm["fcs/elevator-cmd-norm"] = elev
         fdm["fcs/aileron-cmd-norm"] = ail
         fdm["fcs/rudder-cmd-norm"] = rud
-        fdm["fcs/steer-cmd-norm"] = c["yawCmd"]
+        # Speed-dependent nosewheel steering (full authority <=10 m/s taxi, tapered at takeoff speed
+        # so high-speed steering never flips narrow-track jets like F-16C onto their canopy)
+        vg_mps = max(0.0, _finite(fdm["velocities/vg-fps"], 0.0) * FT_TO_M)
+        steer_scale = 1.0 if vg_mps <= 10.0 else clamp(1.0 - (vg_mps - 10.0) / 35.0 * 0.85, 0.15, 1.0)
+        fdm["fcs/steer-cmd-norm"] = float(c["yawCmd"]) * steer_scale
 
         brk = 1.0 if c["brake"] else 0.0
         lb = max(brk, float(c.get("leftBrake", 0.0)))
@@ -784,6 +840,7 @@ class JSBSimRunner:
             "rollCmd": round(float(c["rollCmd"]), 6),
             "yawCmd": round(float(c["yawCmd"]), 6),
             "brake": bool(c["brake"]),
+            "pitchTrim": round(float(c.get("pitchTrim", 0.0)), 6),
         }
 
     def _check_landing_event(self, x: float, z: float, on_ground: bool, vs_fpm: float, pitch_deg: float, roll_deg: float) -> None:
@@ -852,7 +909,7 @@ class JSBSimRunner:
         self.last_ai_ctrl = None
         if self.autonomy_mgr is not None and self.autonomy_mgr.enabled:
             if self.autonomy_tick % CONTROL_SUBSTEPS == 0:  # 20 Hz policy rate matching DEFAULT_SUBSTEPS=6
-                live_state = self.get_state(record=False)
+                live_state = self._sensed_state(self.get_state(record=False))
                 if self.autonomy_mgr.requested_mode in (AutonomyMode.SHARED, AutonomyMode.ASSIST):
                     cf, dec = self.autonomy_mgr.compute_blended(
                         live_state, self.human_ctrl, self.aircraft_id, self.epoch, dt=0.05
@@ -922,6 +979,10 @@ class JSBSimRunner:
                 2.0 * float(self.last_applied_ctrl["throttle01"]) - 1.0,
             ]
 
+        # Track pre-step world position for swept collision (prevents wall/pole tunneling)
+        prev_agl_m = max(0.0, fdm["position/h-agl-ft"] * FT_TO_M - self.cfg["rest_agl"])
+        prev_pos = (x, self.ground_y + prev_agl_m + self.cfg["gear_h"], z)
+
         fdm.run()
         self.sensors.step_faults(self.active_fault, 1.0 / SIM_HZ)
         self._last_meas = None
@@ -932,29 +993,104 @@ class JSBSimRunner:
         raw_agl_m = fdm["position/h-agl-ft"] * FT_TO_M - self.cfg["rest_agl"]
         phi_deg = fdm["attitude/phi-deg"]
         theta_deg = fdm["attitude/theta-deg"]
+        psi_deg = fdm["attitude/psi-deg"]
         vc_kts = fdm["velocities/vc-kts"]
         on_g = self._is_on_ground()
         vs_fpm = fdm["velocities/v-down-fps"] * -60.0
+        cur_agl_m = max(0.0, raw_agl_m)
+        cur_pos = (x, self.ground_y + cur_agl_m + self.cfg["gear_h"], z)
+        gear_pos = clamp(_finite(fdm["gear/gear-pos-norm"], 1.0), 0.0, 1.0)
+
+        # Authoritative 3D solid world collision (buildings, walls, fences, hangars, tower, poles, vehicles, trees, terrain/mountains)
+        col_hit = None
+        min_floor_y = self.ground_y + float(self.cfg["gear_h"])
+        if all(math.isfinite(v) for v in (x, z, raw_agl_m, phi_deg, theta_deg, psi_deg)):
+            pitch_r = math.radians(theta_deg)
+            heading_r = -math.radians(psi_deg)
+            roll_r = -math.radians(phi_deg)
+            col_hit = self.collider.check_motion(
+                self.aircraft_id,
+                prev_pos,
+                cur_pos,
+                pitch_r,
+                heading_r,
+                roll_r,
+                gear01=gear_pos,
+            )
+            # Physical ground non-penetration + wing/canopy/nose/belly/rollover strike check
+            # (prevents inverted or steep-banked aircraft from sinking underground even when gear WOW=0)
+            local_gy = self.ground_y
+            if not self.collider.is_on_flat_pad(x, z):
+                ty, _ = self.collider.terrain_height(x, z)
+                local_gy = max(local_gy, ty)
+            min_floor_y, ground_hit = self.collider.check_ground_contact(
+                self.aircraft_id,
+                cur_pos,
+                pitch_r,
+                heading_r,
+                roll_r,
+                local_gy,
+                gear01=gear_pos,
+            )
+            if col_hit is None and ground_hit is not None:
+                col_hit = ground_hit
+            elif col_hit is None and (raw_agl_m <= 1.2 or on_g) and (abs(phi_deg) > 55.0 or abs(theta_deg) > 40.0):
+                min_floor_y, forced_hit = self.collider.check_ground_contact(
+                    self.aircraft_id,
+                    (x, min_floor_y, z),
+                    pitch_r,
+                    heading_r,
+                    roll_r,
+                    local_gy,
+                    gear01=gear_pos,
+                )
+                col_hit = forced_hit if forced_hit is not None else ground_hit
 
         # Stop JSBSim underground spring explosions on severe ground impact / inverted crash
         bad_num = not all(math.isfinite(v) for v in (x, z, raw_agl_m, phi_deg, theta_deg, vc_kts, vs_fpm))
-        severe_impact = (
+        max_safe_kts = 1600.0 if self.aircraft_id == "f16" else 650.0
+        num_overspeed = math.isfinite(vc_kts) and vc_kts > max_safe_kts
+        ground_impact = (
             raw_agl_m < -2.5
             or (on_g and self.was_airborne and (abs(phi_deg) > 45.0 or abs(theta_deg) > 35.0 or -vs_fpm > 1500.0))
-            or vc_kts > 650.0
         )
-        if bad_num or severe_impact:
+        severe_impact = ground_impact or num_overspeed
+        if bad_num or severe_impact or col_hit is not None:
             self._disable_autonomy("crash")
             self.crashed = True
+            crash_cause = "GROUND_IMPACT"
+            hit_obstacle = "Ground / Runway"
+            hit_part = "FUSELAGE"
+            impact_pt = [round(_finite(cur_pos[0], 0.0), 2), round(_finite(cur_pos[1], 0.0), 2), round(_finite(cur_pos[2], 0.0), 2)]
+            stop_pos = cur_pos
+            ended_on_ground = bool(on_g or col_hit is not None or ground_impact)
+            if col_hit is not None:
+                crash_cause = col_hit.category.upper()
+                hit_obstacle = col_hit.obstacle_name
+                hit_part = col_hit.part
+                impact_pt = [round(v, 2) for v in col_hit.impact_point]
+                stop_pos = (col_hit.safe_pos[0], max(col_hit.safe_pos[1], min_floor_y), col_hit.safe_pos[2])
+                print(f"[COLLISION] {self.aircraft_id} struck {hit_obstacle} ({hit_part}) @ {_finite(vc_kts, 0.0):.1f} kt at {impact_pt}")
+            elif bad_num or (num_overspeed and not ground_impact):
+                crash_cause = "NUMERICAL"
+                hit_obstacle = "Simulation Instability"
+                hit_part = "AIRFRAME"
+            elif ground_impact:
+                stop_pos = (stop_pos[0], max(stop_pos[1], min_floor_y), stop_pos[2])
             self.last_landing = {
                 "rating": "CRASH",
+                "crashCause": crash_cause,
+                "hitObstacle": hit_obstacle,
+                "hitPart": hit_part,
+                "impactSpeedKts": round(_finite(max(0.0, vc_kts), 0.0), 1),
+                "impactPoint": impact_pt,
                 "touchdownFpm": round(_finite(max(0.0, -vs_fpm), 0.0), 1),
-                "centerlineErrM": round(_finite(z - float(self.airport["runway_center_xz"][1]), 0.0), 2),
-                "tdzDistM": round(_finite(x - self._active_tdz_x(_finite(fdm["attitude/psi-deg"], 90.0)), 0.0), 1),
+                "centerlineErrM": round(_finite(stop_pos[2] - float(self.airport["runway_center_xz"][1]), 0.0), 2),
+                "tdzDistM": round(_finite(stop_pos[0] - self._active_tdz_x(_finite(psi_deg, 90.0)), 0.0), 1),
                 "pitchDeg": round(_finite(theta_deg, 0.0), 2),
                 "rollDeg": round(_finite(phi_deg, 0.0), 2),
                 "onRunway": False,
-                "tailstrike": True,
+                "tailstrike": ended_on_ground,
                 "hardLanding": True,
                 "airport": self.airport_id,
                 "aircraft": self.aircraft_id,
@@ -965,29 +1101,37 @@ class JSBSimRunner:
                     source="jsbsim",
                     epoch=self.epoch,
                     aircraft_id=self.aircraft_id,
-                    x=float(self.airport["runway09_start_x"]),
-                    y=self.ground_y + float(self.cfg["gear_h"]),
-                    z=float(self.airport["runway_center_xz"][1]),
-                    on_ground=True,
+                    x=stop_pos[0],
+                    y=stop_pos[1],
+                    z=stop_pos[2],
+                    on_ground=ended_on_ground,
                     active_fault="crash_press_R",
                 ).to_legacy_dict()
                 self.last_safe_state.update({
                     "airportId": self.airport_id,
                     "groundY": self.ground_y,
-                    "aglM": 0.0,
-                    "surfaceType": self.surface_type,
+                    "aglM": max(0.0, stop_pos[1] - self.ground_y - float(self.cfg["gear_h"])),
+                    "surfaceType": self.surface_type if ended_on_ground else "AIR",
                     "stallWarning": False,
                     "engineStatus": [0.0] * self.cfg["num_engines"],
                     "weather": self.weather,
                 })
+            elif col_hit is not None:
+                self.last_safe_state["x"] = stop_pos[0]
+                self.last_safe_state["y"] = stop_pos[1]
+                self.last_safe_state["z"] = stop_pos[2]
+                self.last_safe_state["headingRad"] = -math.radians(_finite(psi_deg, 90.0))
+                self.last_safe_state["headingDeg"] = _finite(psi_deg, 90.0) % 360.0
+                self.last_safe_state["aglM"] = max(0.0, stop_pos[1] - self.ground_y - float(self.cfg["gear_h"]))
             self.last_safe_state["lastLanding"] = self.last_landing
             self.last_safe_state["speedMps"] = 0.0
             self.last_safe_state["groundSpeedMps"] = 0.0
             self.last_safe_state["verticalSpeedFpm"] = 0.0
             self.last_safe_state["propRpm"] = 0.0
-            self.last_safe_state["pitchRad"] = 0.0
-            self.last_safe_state["rollRad"] = 0.0
-            self.last_safe_state["rollDeg"] = 0.0
+            self.last_safe_state["engineStatus"] = [0.0] * self.cfg["num_engines"]
+            self.last_safe_state["pitchRad"] = 0.0 if col_hit is None else _finite(math.radians(theta_deg), 0.0)
+            self.last_safe_state["rollRad"] = 0.0 if col_hit is None else -_finite(math.radians(phi_deg), 0.0)
+            self.last_safe_state["rollDeg"] = 0.0 if col_hit is None else _finite(phi_deg, 0.0)
             self.last_safe_state["pRadSec"] = 0.0
             self.last_safe_state["qRadSec"] = 0.0
             self.last_safe_state["rRadSec"] = 0.0
@@ -995,8 +1139,13 @@ class JSBSimRunner:
             self.last_safe_state["autonomyMode"] = AutonomyMode.MANUAL.value
             self.last_safe_state["autonomyAlpha"] = 0.0
             self.last_safe_state["overrideActive"] = False
-            self.last_safe_state["onGround"] = True
+            self.last_safe_state["onGround"] = ended_on_ground
+            if not ended_on_ground:
+                self.last_safe_state["surfaceType"] = "AIR"
             self.last_safe_state["activeFault"] = "crash_press_R"
+            # the wreck reports its final values on the measured channels too
+            for key in ("speedMps", "pitchRad", "rollDeg", "aoaDeg", "aglM", "ilsGsErrDeg", "ilsLocErrDeg"):
+                self.last_safe_state["measured" + key[0].upper() + key[1:]] = self.last_safe_state.get(key, 0.0)
             self.recorder.write_event("crash", self.last_landing)
             return
 
@@ -1025,13 +1174,23 @@ class JSBSimRunner:
         heading_deg = _finite(fdm["attitude/psi-deg"], 90.0)
         pitch_rad = _finite(fdm["attitude/theta-rad"], 0.0)
         roll_rad = _finite(fdm["attitude/phi-rad"], 0.0)
+        gear_pos = clamp(_finite(fdm["gear/gear-pos-norm"], 1.0), 0.0, 1.0)
+        # Hard visual non-penetration floor: lowest rotated airframe sphere never sinks below ground
+        local_gy = self.ground_y
+        if not self.collider.is_on_flat_pad(x, z):
+            ty, _ = self.collider.terrain_height(x, z)
+            local_gy = max(local_gy, ty)
+        min_floor_y, _ = self.collider.check_ground_contact(
+            self.aircraft_id, (x, y, z), pitch_rad, -heading_deg * DEG, -roll_rad, local_gy, gear01=gear_pos
+        )
+        y = max(y, min_floor_y)
+        agl_m = max(0.0, y - self.ground_y - float(self.cfg["gear_h"]))
         speed_mps = max(0.0, _finite(fdm["velocities/vc-kts"], 0.0) * KTS_TO_MPS)
         ground_speed_mps = max(0.0, _finite(fdm["velocities/vg-fps"], 0.0) * FT_TO_M)
         vs_fpm = _finite(fdm["velocities/v-down-fps"], 0.0) * -60.0
         aoa_deg = _finite(fdm["aero/alpha-deg"], 0.0)
         beta_deg = _finite(fdm["aero/beta-deg"], 0.0)
         on_ground = self._is_on_ground()
-        gear_pos = clamp(_finite(fdm["gear/gear-pos-norm"], 1.0), 0.0, 1.0)
         loc_err_deg, gs_err_deg = self._compute_ils_errors_deg(x, z, agl_m)
         stall_aoa = 15.5
         stall_margin = clamp((stall_aoa - aoa_deg) / stall_aoa, 0.0, 1.5)
@@ -1142,7 +1301,18 @@ async def handle_client(ws) -> None:
     prev_wall = time.perf_counter()
     last_send = 0.0
 
+    hitl_task: asyncio.Task | None = None
+
+    async def run_hitl(mgr, aircraft_id: str, run_gate: bool, samples) -> None:
+        try:
+            res = await asyncio.to_thread(mgr.trigger_hitl_update, aircraft_id, run_gate, samples)
+            if res is not None:
+                runner.recorder.write_event("hitl_update", res.__dict__)
+        except Exception as exc:
+            print(f"[HITL][ERROR] Update failed: {exc}")
+
     async def recv_loop() -> None:
+        nonlocal hitl_task
         async for raw in ws:
             try:
                 msg = json.loads(raw)
@@ -1192,13 +1362,12 @@ async def handle_client(ws) -> None:
                 elif mtype == "autonomy":
                     runner.apply_autonomy(msg)
                 elif mtype == "hitl_update":
-                    if runner.autonomy_mgr is not None:
-                        mgr_ref = runner.autonomy_mgr
-                        aid_ref = runner.aircraft_id
-                        run_g = bool(msg.get("run_gate", True))
-                        res = await asyncio.to_thread(mgr_ref.trigger_hitl_update, aid_ref, run_g)
-                        if res is not None:
-                            runner.recorder.write_event("hitl_update", res.__dict__)
+                    mgr = runner.autonomy_mgr
+                    if mgr is not None and (hitl_task is None or hitl_task.done()):
+                        samples = copy.deepcopy(mgr.hitl_buffer)
+                        hitl_task = asyncio.create_task(
+                            run_hitl(mgr, runner.aircraft_id, bool(msg.get("run_gate", True)), samples)
+                        )
                 elif mtype == "record":
                     if bool(msg.get("enabled", not runner.recorder.active)):
                         path = runner.recorder.start(runner.aircraft_id, runner.airport_id, user_initiated=True)
@@ -1238,9 +1407,22 @@ async def handle_client(ws) -> None:
         print("[JSBSim] Client disconnected")
 
 
+ALLOWED_ORIGINS: list[str | None] = [
+    None,  # native clients (Godot desktop, Python) send no Origin header
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    *[o.strip() for o in os.environ.get("SYNCPILOT_ORIGINS", "").split(",") if o.strip()],
+]
+
+
 async def main() -> None:
+    for airport_id in AIRPORTS:
+        try:
+            get_airport_collider(airport_id)
+        except FileNotFoundError as exc:
+            print(f"[COLLISION][ERROR] {airport_id} cannot be flown: {exc}")
     print(f"[JSBSim] Protocol v2 listening on ws://{HOST}:{PORT} (120 Hz | models: DA40NG, A320, A320neo, F16)")
-    async with websockets.serve(handle_client, HOST, PORT):
+    async with websockets.serve(handle_client, HOST, PORT, origins=ALLOWED_ORIGINS):
         await asyncio.Future()
 
 

@@ -6,6 +6,7 @@ import { loadAircraftRig } from './aircraftRig.js';
 import { FlightModel } from './flightModel.js';
 import { CameraRig } from './cameras.js';
 import { JSBSimClient } from './jsbsimClient.js';
+import { WorldCollider } from './worldCollider.js';
 
 const container = document.getElementById('canvas-root');
 const loadingOverlay = document.getElementById('loading-overlay');
@@ -26,6 +27,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 20000);
 const cameraRig = new CameraRig(camera, renderer.domElement);
 const flightModel = new FlightModel();
+const worldCollider = new WorldCollider();
+flightModel.collider = worldCollider;
 const jsbsim = new JSBSimClient();
 const physicsStatusEl = document.getElementById('physics-status');
 
@@ -123,6 +126,8 @@ let activeRig = null;
 let activeSpec = AIRCRAFT_SPECS.da40;
 let activeSpawnKey = 'runway09';
 let syncCtrlFromJsbsim = false;
+let aircraftLoadToken = 0;
+let airportLoadToken = 0;
 
 function setLoader(msg, pct) {
   loadingStatus.textContent = msg;
@@ -172,13 +177,16 @@ async function ensureAirportLoaded(airportKey) {
   activeAirportKey = airport.id;
   activeAirportScene = airportCache.get(airport.id);
   activeAirportScene.visible = true;
+  worldCollider.loadAirport(airport.id);
   const airportSelectEl = document.getElementById('airport-select');
   if (airportSelectEl) airportSelectEl.value = airport.id;
   applyLighting(currentLightingKey);
 }
 
 async function selectAirport(airportKey) {
+  const token = ++airportLoadToken;
   await ensureAirportLoaded(airportKey);
+  if (token !== airportLoadToken) return;
   loadingOverlay.classList.add('hidden');
   if (activeRig) {
     const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
@@ -191,32 +199,43 @@ async function selectAirport(airportKey) {
 }
 
 async function selectAircraft(key, { switchToDefaultAirport = true } = {}) {
-  activeSpec = AIRCRAFT_SPECS[key];
+  const token = ++aircraftLoadToken;
+  activeSpec = AIRCRAFT_SPECS[key] || AIRCRAFT_SPECS.da40;
   const targetAirport = switchToDefaultAirport
     ? activeSpec.defaultAirport || 'modern_airport_v2'
     : activeAirportKey;
   if (targetAirport !== activeAirportKey || !activeAirportScene) {
     await ensureAirportLoaded(targetAirport);
+    if (token !== aircraftLoadToken) return;
   }
   if (activeRig) {
     activeRig.root.visible = false;
   }
-  if (!aircraftCache.has(key)) {
+  if (!aircraftCache.has(activeSpec.id)) {
     loadingOverlay.classList.remove('hidden');
     setLoader(`Loading ${activeSpec.name}…`, 0.65);
     const rig = await loadAircraftRig(activeSpec, (p) => {
-      setLoader(`Loading ${activeSpec.name}… ${Math.round(p * 100)}%`, 0.65 + p * 0.35);
+      if (token === aircraftLoadToken) {
+        setLoader(`Loading ${activeSpec.name}… ${Math.round(p * 100)}%`, 0.65 + p * 0.35);
+      }
     });
+    if (token !== aircraftLoadToken) {
+      scene.add(rig.root);
+      rig.root.visible = false;
+      aircraftCache.set(activeSpec.id, rig);
+      return;
+    }
     scene.add(rig.root);
-    aircraftCache.set(key, rig);
+    aircraftCache.set(activeSpec.id, rig);
   }
+  if (token !== aircraftLoadToken) return;
   loadingOverlay.classList.add('hidden');
-  activeRig = aircraftCache.get(key);
+  activeRig = aircraftCache.get(activeSpec.id);
   activeRig.root.visible = true;
   const sp = buildSpawnPayload(activeSpawnKey, activeSpec);
   syncCtrlFromJsbsim = Boolean(sp.airborne);
   flightModel.reset(activeSpec, sp);
-  jsbsim.sendAircraft(key, sp, activeAirportKey);
+  jsbsim.sendAircraft(activeSpec.id, sp, activeAirportKey);
   syncAircraftTransform();
   cameraRig.setMode(cameraRig.mode, activeRig.root, activeSpec);
 }
@@ -241,7 +260,7 @@ const tFlaps = document.getElementById('t-flaps');
 const tGear = document.getElementById('t-gear');
 
 function updateHUD(s) {
-  const kt = Math.round(s.speedMps * 1.94384);
+  const kt = Math.round((s.measuredSpeedMps ?? s.speedMps) * 1.94384);
   const groundY = s.groundY ?? 0.105;
   const restAgl = activeSpec.restAglM ?? activeSpec.gearHeightM;
   const altFt = Math.max(0, Math.round((s.y - (groundY + restAgl)) * 3.28084));
@@ -250,12 +269,22 @@ function updateHUD(s) {
   tAlt.textContent = `${altFt} ft`;
   tHdg.textContent = `${String(Math.round(hdgDeg)).padStart(3, '0')}°`;
   tThr.textContent = `${Math.round(s.throttle01 * 100)}%`;
-  tPitch.textContent = `${((s.pitchRad * 180) / Math.PI).toFixed(1)}°`;
-  tRoll.textContent = `${((s.rollRad * 180) / Math.PI).toFixed(1)}°`;
+  tPitch.textContent = `${(((s.measuredPitchRad ?? s.pitchRad) * 180) / Math.PI).toFixed(1)}°`;
+  tRoll.textContent = `${(s.measuredRollDeg != null ? -s.measuredRollDeg : (s.rollRad * 180) / Math.PI).toFixed(1)}°`;
   tFlaps.textContent = `${Math.round(s.flapDeg)}°`;
   tGear.textContent = activeSpec.hasRetractableGear
     ? s.gear01 > 0.9 ? 'DN' : s.gear01 < 0.1 ? 'UP' : 'TR'
     : 'FIX';
+  if (s.activeFault === 'crash_press_R' && s.lastLanding && s.lastLanding.hitObstacle) {
+    physicsStatusEl.textContent = `IMPACT: ${s.lastLanding.hitObstacle} (${s.lastLanding.hitPart || 'BODY'}) @ ${Math.round(s.lastLanding.impactSpeedKts || 0)} kt — Press R`;
+    physicsStatusEl.className = 'phys-pill local';
+  } else if (jsbsim.connected) {
+    physicsStatusEl.textContent = 'JSBSim 6-DOF';
+    physicsStatusEl.className = 'phys-pill jsbsim';
+  } else {
+    physicsStatusEl.textContent = 'Local Physics';
+    physicsStatusEl.className = 'phys-pill local';
+  }
 }
 
 // Wire UI
@@ -324,6 +353,7 @@ for (const [sid, vid, prop, unit] of sliderBindings) {
 // Keyboard controls
 window.addEventListener('keydown', (e) => {
   flightModel.keys.add(e.code);
+  if (e.repeat) return;
   if (e.code === 'KeyF') flightModel.cycleFlaps();
   if (e.code === 'KeyG') flightModel.toggleGear();
   if (e.code === 'KeyE' || e.code === 'KeyQ') syncCtrlFromJsbsim = false;
@@ -388,8 +418,24 @@ function animate() {
       flightModel.state.headingRad = s.headingRad;
       flightModel.state.pitchRad = s.pitchRad;
       flightModel.state.rollRad = s.rollRad;
+      flightModel.state.speedMps = s.speedMps ?? flightModel.state.speedMps;
+      flightModel.state.onGround = Boolean(s.onGround);
+      if (typeof s.flapDeg === 'number') {
+        flightModel.state.flapDeg = s.flapDeg;
+        flightModel.state.flapRad = (s.flapDeg * Math.PI) / 180;
+        const fi = [0, 15, 30, 40].indexOf(Math.round(s.flapDeg));
+        if (fi >= 0) flightModel.flapStep = fi;
+      }
+      if (typeof s.gear01 === 'number') {
+        flightModel.state.gear01 = s.gear01;
+        flightModel.gearTarget = s.gear01 > 0.5 ? 1 : 0;
+      }
+      const hSpd = s.speedMps ?? 0;
+      flightModel.vx = -Math.sin(s.headingRad) * hSpd;
+      flightModel.vz = -Math.cos(s.headingRad) * hSpd;
+      flightModel.vy = (s.verticalSpeedFpm ?? 0) / 196.85;
     }
-    if (!syncCtrlFromJsbsim) {
+    if (!syncCtrlFromJsbsim && !rigOverride.enabled) {
       ctrlTick += dt;
       if (ctrlTick >= 0.02) {
         ctrlTick = 0;
@@ -398,6 +444,7 @@ function animate() {
           pitchCmd: localState.pitchCmd,
           rollCmd: localState.rollCmd,
           yawCmd: localState.yawCmd,
+          pitchTrim: (flightModel.keys.has('BracketRight') ? 1 : 0) - (flightModel.keys.has('BracketLeft') ? 1 : 0),
           brake: flightModel.keys.has('Space'),
           leftBrake: flightModel.keys.has('Space') || flightModel.keys.has('KeyZ') ? 1.0 : 0.0,
           rightBrake: flightModel.keys.has('Space') || flightModel.keys.has('KeyX') ? 1.0 : 0.0,

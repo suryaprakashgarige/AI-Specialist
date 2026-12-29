@@ -9,15 +9,16 @@
   <minrpm> 520.0 </minrpm>
   <maxrpm> 2300.0 </maxrpm>
   <constspeed> 1 </constspeed>
+  <!-- Legacy deprecated prop (DA40NG.xml uses prop_MTV6_190.xml); eta_p = J * C_T / C_P <= 0.82 -->
   <table name="C_THRUST" type="internal">
     <tableData>
-      0.0   0.135
-      0.2   0.130
-      0.4   0.120
-      0.6   0.105
-      0.8   0.085
-      1.0   0.058
-      1.2   0.030
+      0.0   0.130
+      0.2   0.124
+      0.4   0.112
+      0.6   0.090
+      0.8   0.061
+      1.0   0.037
+      1.2   0.018
       1.35  0.000
     </tableData>
   </table>

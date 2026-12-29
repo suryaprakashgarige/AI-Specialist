@@ -493,7 +493,7 @@ class SyncPilotLauncher(QMainWindow):
             "<b>F</b>  Flaps (0/15/30/40°)   •   <b>G</b>  Gear",
             "<b>Space</b>  Brakes   •   <b>Z / X</b>  L / R Toe Brake",
             "<b>U</b>  AP / Shared Autonomy cycle",
-            "<b>C</b>  Camera   •   <b>P</b>  2D PFD   •   <b>M</b>  Mute",
+            "<b>C</b>  Camera   •   <b>P</b>  2D PFD   •   <b>M / Tab</b>  Map   •   <b>N</b>  Mute",
             "<b>R</b>  Reset Aircraft   •   <b>REC</b>  Auto-logs 20 Hz",
         ]
         for line in cheats:

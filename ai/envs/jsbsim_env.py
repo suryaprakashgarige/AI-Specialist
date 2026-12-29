@@ -30,14 +30,18 @@ from shared.protocol import (
     latlon_to_xz,
     xz_to_latlon,
 )
+from sim_core.env_physics import (
+    CONTROL_SUBSTEPS as DEFAULT_SUBSTEPS,
+    GLIDESLOPE_DEG,
+    SIM_HZ,
+    compute_ils_errors_deg,
+    compute_wind_vector,
+    surface_coeffs,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LOCAL_AIRCRAFT_DIR = str(REPO_ROOT / "sync_pilot_v1" / "aircraft")
 LOCAL_ENGINE_DIR = str(REPO_ROOT / "sync_pilot_v1" / "engine")
-
-SIM_HZ = 120
-DEFAULT_SUBSTEPS = 6  # 20 Hz agent control rate
-GLIDESLOPE_DEG = 3.0
 
 
 def _wrap_angle_rad(a: float) -> float:
@@ -57,8 +61,10 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         substeps: int = DEFAULT_SUBSTEPS,
         crosswind_mps: float = 0.0,
         crosswind_range_mps: float = 0.0,
+        crosswind_cycle: tuple[float, ...] | None = None,
         perturb_reset: bool = True,
         slew_limited: bool = False,
+        weather: dict[str, Any] | None = None,
     ) -> None:
         super().__init__()
         if aircraft_id not in AIRCRAFT_SPECS:
@@ -81,9 +87,12 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.substeps = int(substeps)
         self.crosswind_mps = float(crosswind_mps)
         self.crosswind_range_mps = max(0.0, float(crosswind_range_mps))
+        self.crosswind_cycle = tuple(float(c) for c in crosswind_cycle) if crosswind_cycle else None
+        self._cw_idx = 0
         self.active_crosswind_mps = self.crosswind_mps
         self.perturb_reset = bool(perturb_reset)
         self.slew_limited = bool(slew_limited)
+        self.weather = dict(weather) if weather is not None else None
         self._slew_vec = np.asarray(ACTUATOR_SLEW_PER_STEP, dtype=np.float32)
 
         # Action: [pitch, roll, yaw, throttle_norm] in [-1, 1] (throttle maps [-1, 1] -> [0, 1])
@@ -111,11 +120,9 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self.target_speed_mps = float(self.cfg["approach_mps"])
 
     def _compute_ils_errors_deg(self, x: float, z: float, agl_m: float) -> tuple[float, float]:
-        """Returns (localizer_err_deg, glideslope_err_deg) relative to active airport Runway 09 TDZ."""
-        dx = max(50.0, self.rwy_tdz_x - x)
-        loc_rad = math.atan2(z - self.rwy_z, dx)
-        gs_rad = math.atan2(max(0.0, agl_m), dx) - math.radians(GLIDESLOPE_DEG)
-        return math.degrees(loc_rad), math.degrees(gs_rad)
+        """Returns (localizer_err_deg, glideslope_err_deg) relative to active Runway 09 or 27."""
+        hdg_deg = float(self.fdm["attitude/psi-deg"]) % 360.0
+        return compute_ils_errors_deg(self.airport, x, z, agl_m, hdg_deg, GLIDESLOPE_DEG)
 
     def _get_obs(self) -> np.ndarray:
         f = self.fdm
@@ -202,7 +209,7 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         d_phi = float(rng.uniform(-8.0, 8.0)) if self.perturb_reset else 0.0
         d_theta = float(rng.uniform(-3.0, 3.0)) if self.perturb_reset else 0.0
         d_spd = float(rng.uniform(-4.0, 4.0)) if self.perturb_reset else 0.0
-        if self.aircraft_id == "a320":
+        if self.aircraft_id in ("a320", "a320neo"):
             d_spd = max(0.0, d_spd)
         self.target_speed_mps = float(self.cfg["approach_mps"])
 
@@ -238,11 +245,31 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         for i in range(self.cfg["num_engines"]):
             f[f"fcs/throttle-cmd-norm[{i}]"] = 0.5
         cw = self.crosswind_mps
-        if self.crosswind_range_mps > 0.0:
+        if self.crosswind_cycle:
+            cw = self.crosswind_mps + self.crosswind_cycle[self._cw_idx % len(self.crosswind_cycle)]
+            self._cw_idx += 1
+        elif self.crosswind_range_mps > 0.0:
             cw += float(rng.uniform(-self.crosswind_range_mps, self.crosswind_range_mps))
         self.active_crosswind_mps = cw
-        f["atmosphere/wind-north-fps"] = cw * M_TO_FT
-        f["atmosphere/wind-east-fps"] = 0.0
+
+        if self.weather is not None:
+            sp = str(self.weather.get("surfacePreset", "PAVED")).upper()
+            roll_mu, stat_mu, dyn_mu = surface_coeffs(sp, self.aircraft_id)
+            for i in range(3):
+                try:
+                    f[f"gear/unit[{i}]/rolling_friction_coeff"] = roll_mu
+                    f[f"gear/unit[{i}]/static_friction_coeff"] = stat_mu
+                    f[f"gear/unit[{i}]/dynamic_friction_coeff"] = dyn_mu
+                except Exception:
+                    pass
+            wn0, we0, wd0 = compute_wind_vector(self.weather, 0.0, alt0)
+            self.active_crosswind_mps = wn0
+        else:
+            wn0, we0, wd0 = cw, 0.0, 0.0
+
+        f["atmosphere/wind-north-fps"] = wn0 * M_TO_FT
+        f["atmosphere/wind-east-fps"] = we0 * M_TO_FT
+        f["atmosphere/wind-down-fps"] = wd0 * M_TO_FT
 
         try:
             f.do_trim(1)
@@ -251,8 +278,9 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
                 f[f"fcs/throttle-cmd-norm[{i}]"] = 0.45
 
         # Re-apply wind AFTER do_trim() — JSBSim 1.3.3 clears wind-north-fps during trim
-        f["atmosphere/wind-north-fps"] = cw * M_TO_FT
-        f["atmosphere/wind-east-fps"] = 0.0
+        f["atmosphere/wind-north-fps"] = wn0 * M_TO_FT
+        f["atmosphere/wind-east-fps"] = we0 * M_TO_FT
+        f["atmosphere/wind-down-fps"] = wd0 * M_TO_FT
 
         if self.slew_limited:
             init_t = float(clamp(f["fcs/throttle-cmd-norm[0]"], 0.0, 1.0))
@@ -265,7 +293,8 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         return obs, info
 
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
-        raw_act = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
+        raw_act = np.nan_to_num(np.asarray(action, dtype=np.float32), nan=0.0, posinf=1.0, neginf=-1.0)
+        raw_act = np.clip(raw_act, -1.0, 1.0)
         if self.slew_limited:
             delta = np.clip(raw_act - self.prev_action, -self._slew_vec, self._slew_vec)
             act = np.clip(self.prev_action + delta, -1.0, 1.0)
@@ -280,8 +309,16 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         f["fcs/elevator-cmd-norm"] = -pitch_cmd
         f["fcs/aileron-cmd-norm"] = roll_cmd
         f["fcs/rudder-cmd-norm"] = -yaw_cmd
-        f["atmosphere/wind-north-fps"] = self.active_crosswind_mps * M_TO_FT
-        f["atmosphere/wind-east-fps"] = 0.0
+        if self.weather is not None:
+            sim_t = self.step_count * (self.substeps / SIM_HZ)
+            agl_cur = max(0.0, f["position/h-agl-ft"] * FT_TO_M - float(self.cfg["rest_agl"]))
+            wn, we, wd = compute_wind_vector(self.weather, sim_t, agl_cur)
+            f["atmosphere/wind-north-fps"] = wn * M_TO_FT
+            f["atmosphere/wind-east-fps"] = we * M_TO_FT
+            f["atmosphere/wind-down-fps"] = wd * M_TO_FT
+        else:
+            f["atmosphere/wind-north-fps"] = self.active_crosswind_mps * M_TO_FT
+            f["atmosphere/wind-east-fps"] = 0.0
 
         for _ in range(self.substeps):
             f.run()
@@ -314,7 +351,7 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             corridor = 0.5 * (gs_r + loc_r)
             fwd_gate = 1.0 if hdg_err < math.radians(45.0) else 0.0
 
-            flare_h = 13.0 if self.aircraft_id == "a320" else 10.0
+            flare_h = 13.0 if self.aircraft_id in ("a320", "a320neo") else 10.0
             if agl_m < flare_h:
                 vs_fpm = -f["velocities/v-down-fps"] * 60.0
                 nom_sink_fpm = self.target_speed_mps * math.sin(math.radians(GLIDESLOPE_DEG)) * 196.85
@@ -340,7 +377,7 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             prog_r = 0.25 * clamp((self.prev_dx - dx_raw) / max(nom_step_m, 0.1), -1.5, 1.5) if dx_raw > 0.0 else 0.0
             self.prev_dx = dx_raw
 
-            theta_lim = 9.0 if self.aircraft_id == "a320" else 12.0
+            theta_lim = 9.0 if self.aircraft_id in ("a320", "a320neo") else 12.0
             pitch_pen = 0.20 * max(0.0, theta_deg - theta_lim)
             jerk_w = 0.18 if self.slew_limited else 0.45
             reward = track_r + prog_r - jerk_w * jerk - 0.04 * effort - pitch_pen
@@ -373,11 +410,12 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             or abs(theta_deg) > 40.0
             or abs(aoa_deg) > 22.0
             or speed_mps < 0.55 * float(self.cfg["stall_mps"])
-            or not math.isfinite(agl_m)
+            or not all(math.isfinite(v) for v in (agl_m, speed_mps, phi_deg, theta_deg, aoa_deg, x, z))
             or missed_or_loiter
+            or (agl_m < 5.0 and self.task != "ils_approach")
         )
         landed = self.task == "ils_approach" and not unsafe and (self._on_ground() or agl_m <= 0.30)
-        terminated = bool(unsafe or landed or (agl_m < 5.0 and self.task != "ils_approach"))
+        terminated = bool(unsafe or landed)
         cl_err_m = float(z - self.rwy_z)
         on_rwy = bool(abs(cl_err_m) < self.rwy_half_w and -self.rwy_half_len <= x <= self.rwy_half_len)
         vs_fpm_abs = float(abs(-f["velocities/v-down-fps"] * 60.0))

@@ -10,7 +10,8 @@
     "windDirDeg": 0.0,
     "gustMps": 0.0,
     "turbulence01": 0.0,
-    "windShear01": 0.0
+    "windShear01": 0.0,
+    "surfacePreset": "PAVED"
   },
   "fault": "engine_fail_1"
 }

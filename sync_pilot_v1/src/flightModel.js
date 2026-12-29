@@ -101,6 +101,9 @@ export class FlightModel {
     this.flapStep = 0; // 0, 15, 30, 40 deg
     this.gearTarget = 1; // 1 = down, 0 = up
     this.override = null;
+    this.collider = null;
+    this.crashed = false;
+    this.crashInfo = null;
 
     // Velocity & angular rates
     this.vx = 0;
@@ -154,6 +157,8 @@ export class FlightModel {
     this.vy = 0;
     this.pitchRate = 0;
     this.rollRate = 0;
+    this.crashed = false;
+    this.crashInfo = null;
     this.lastGroundY = spawn.groundY ?? 0.105;
 
     this.state = {
@@ -189,9 +194,11 @@ export class FlightModel {
   step(dt) {
     if (!this.spec) return this.state;
     const s = this.state;
+    if (this.crashed) return s;
     const sp = this.spec;
     const a = this.aero;
     const h = Math.min(dt, 0.04); // stability clamp
+    const prevPos = [s.x, s.y, s.z];
 
     // --- Pilot inputs ---
     if (this.keys.has('KeyE')) s.throttle01 = Math.min(1, s.throttle01 + h * 0.55);
@@ -332,6 +339,41 @@ export class FlightModel {
     // Position integration
     s.x += this.vx * h;
     s.z += this.vz * h;
+
+    // 3D solid obstacle, forest, terrain & ground non-penetration check (offline mode)
+    if (this.collider && !(this.override && this.override.enabled)) {
+      const gr = this.collider.checkGroundContact(sp.id, [s.x, s.y, s.z], s.pitchRad, s.headingRad, s.rollRad, this.lastGroundY, s.gear01);
+      if (s.y < gr.minY) s.y = gr.minY;
+      let hit = this.collider.loaded
+        ? this.collider.checkMotion(sp.id, prevPos, [s.x, s.y, s.z], s.pitchRad, s.headingRad, s.rollRad, s.gear01)
+        : null;
+      if (!hit && gr.hit) hit = gr.hit;
+      if (hit) {
+        const impactKt = Math.hypot(newHorizSpeed, this.vy) * 1.94384;
+        [s.x, s.y, s.z] = [hit.safePos[0], Math.max(hit.safePos[1], gr.minY), hit.safePos[2]];
+        this.vx = 0;
+        this.vy = 0;
+        this.vz = 0;
+        s.speedMps = 0;
+        s.groundSpeedMps = 0;
+        s.verticalSpeedFpm = 0;
+        s.propRpm = 0;
+        s.throttle01 = 0;
+        s.onGround = true;
+        s.activeFault = 'crash_press_R';
+        this.crashed = true;
+        this.crashInfo = {
+          rating: 'CRASH',
+          crashCause: hit.category,
+          hitObstacle: hit.obstacleName,
+          hitPart: hit.part,
+          impactSpeedKts: Math.round(impactKt * 10) / 10,
+          impactPoint: hit.impactPoint,
+        };
+        s.lastLanding = this.crashInfo;
+        return s;
+      }
+    }
 
     // Derived telemetry
     s.speedMps = Math.hypot(newHorizSpeed, this.vy);

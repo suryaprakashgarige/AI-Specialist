@@ -1,11 +1,27 @@
 extends Control
 class_name ApproachMap
 
-# Crisp 2D dark-glass Runway & ILS Approach Minimap (doubles as live 3D MFD / ND!).
+# Upgraded 2D dark-glass Tactical Minimap & Cockpit MFD.
+# Renders cached terrain relief / coastline / USGS orthoimagery, buildings, river,
+# runway + ILS localizer fan, compass rose, range ring, flight trail, custom waypoint,
+# and off-screen edge chevrons. Click or press M / Tab to expand full tactical map.
+
+signal map_clicked
+signal zoom_changed(new_span_m: float)
+
+const MIN_SPAN_M := 900.0
+const MAX_SPAN_M := 16000.0
+
+var is_mfd := false
+var track_up := false
+var mini_span_m := 3200.0
+var show_sat := true
+var hovered := false
 
 var data: Dictionary = {
 	"airport_id": "modern_airport_v2",
 	"short_label": "GA 960m",
+	"aircraft_id": "da40",
 	"rwy_cx": 0.0,
 	"rwy_len_m": 960.0,
 	"rwy_width_m": 45.0,
@@ -23,9 +39,45 @@ var data: Dictionary = {
 }
 
 
+func _ready() -> void:
+	if not is_mfd:
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mouse_entered.connect(func():
+			hovered = true
+			queue_redraw()
+		)
+		mouse_exited.connect(func():
+			hovered = false
+			queue_redraw()
+		)
+
+
 func update_map(d: Dictionary) -> void:
 	data = d
+	if d.has("track_up"):
+		track_up = bool(d["track_up"])
+	if d.has("show_sat"):
+		show_sat = bool(d["show_sat"])
 	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if is_mfd:
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			map_clicked.emit()
+			accept_event()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			mini_span_m = clampf(mini_span_m * 0.80, MIN_SPAN_M, MAX_SPAN_M)
+			zoom_changed.emit(mini_span_m)
+			queue_redraw()
+			accept_event()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			mini_span_m = clampf(mini_span_m * 1.25, MIN_SPAN_M, MAX_SPAN_M)
+			zoom_changed.emit(mini_span_m)
+			queue_redraw()
+			accept_event()
 
 
 func _draw() -> void:
@@ -34,98 +86,73 @@ func _draw() -> void:
 	if rect.size.x < 110.0 or rect.size.y < 80.0:
 		return
 
-	# Sleek dark-glass frame matching Video #10 HUD style
-	draw_rect(rect, Color(0.04, 0.06, 0.10, 0.84), true)
-	draw_rect(rect, Color(0.32, 0.48, 0.66, 0.72), false, 1.5)
-
 	var rwy_cx := float(data.get("rwy_cx", 0.0))
 	var rwy_len := float(data.get("rwy_len_m", 960.0))
-	var rwy_w := float(data.get("rwy_width_m", 45.0))
-	var rwy_hdg := float(data.get("rwy_hdg_deg", 90.0))
-	var rwy_hdg_rad := deg_to_rad(rwy_hdg)
 	var rwy_z := float(data.get("rwy_z", 210.0))
 	var tdz_x := float(data.get("tdz_x", -380.0))
 	var ac_x := float(data.get("x", -410.0))
 	var ac_z := float(data.get("z", rwy_z))
-	var hdg_rad := deg_to_rad(float(data.get("hdg_deg", 90.0)))
 
-	# Auto-scale world window centered between aircraft & runway center
-	var span_x := maxf(rwy_len * 2.2, absf(ac_x - rwy_cx) * 2.3 + 400.0)
-	var scale := (size.x - 28.0) / span_x
-	var cx := size.x * 0.54
-	var cy := size.y * 0.56
-	var origin := Vector2(cx, cy)
+	# Keep aircraft cleanly inside view — blend gently toward runway center when close,
+	# lock smoothly on aircraft when flying away (never clamp aircraft to corner edge!)
+	var dist_rwy := Vector2(ac_x - rwy_cx, ac_z - rwy_z).length()
+	var span_x := maxf(mini_span_m, rwy_len * 1.35)
+	var cam_center := Vector2(ac_x, ac_z)
+	if dist_rwy < span_x * 0.42:
+		var blend := clampf(1.0 - dist_rwy / maxf(span_x * 0.42, 1.0), 0.0, 0.55)
+		cam_center = cam_center.lerp(Vector2(rwy_cx, rwy_z), blend)
 
-	# Helper closure via world offset relative to registered runway midpoint (rwy_cx, rwy_z)
-	var world_to_px := func(wx: float, wz: float) -> Vector2:
-		return Vector2(origin.x + (wx - rwy_cx) * scale, origin.y + (wz - rwy_z) * scale * 1.15)
+	var opts := {
+		"track_up": track_up,
+		"show_sat": show_sat,
+		"show_buildings": true,
+		"show_ils": true,
+		"show_trail": true,
+		"show_landmarks": true,
+		"is_full": false,
+	}
+	MapDataCache.draw_tactical_map(self, rect, data, cam_center, span_x, opts)
 
-	var rwy_dir := Vector2(sin(rwy_hdg_rad), -cos(rwy_hdg_rad))
-	var rwy_perp := Vector2(-rwy_dir.y, rwy_dir.x)
-	var half_len_px := maxf(9.0, rwy_len * 0.5 * scale)
-	var rw_h := maxf(5.0, rwy_w * scale * 2.0)
+	# Top & bottom translucent HUD scrim bars for >=4.5:1 contrast over ortho/terrain
+	draw_rect(Rect2(0.0, 0.0, size.x, 20.0), Color(0.03, 0.05, 0.09, 0.78), true)
+	draw_rect(Rect2(0.0, size.y - 20.0, size.x, 20.0), Color(0.03, 0.05, 0.09, 0.80), true)
 
-	# Extended ILS centerline beyond both registered thresholds
-	var rwy_l: Vector2 = origin - rwy_dir * half_len_px
-	var rwy_r: Vector2 = origin + rwy_dir * half_len_px
-	var ext_l: Vector2 = origin - rwy_dir * (half_len_px + 2400.0 * scale)
-	var ext_r: Vector2 = origin + rwy_dir * (half_len_px + 2400.0 * scale)
-	ext_l.x = clampf(ext_l.x, 6.0, size.x - 6.0)
-	ext_l.y = clampf(ext_l.y, 20.0, size.y - 18.0)
-	ext_r.x = clampf(ext_r.x, 6.0, size.x - 6.0)
-	ext_r.y = clampf(ext_r.y, 20.0, size.y - 18.0)
-	draw_dashed_line(ext_l, rwy_l, Color(0.96, 0.35, 0.88, 0.72), 1.4, 5.0)
-	draw_dashed_line(rwy_r, ext_r, Color(0.38, 0.76, 0.96, 0.45), 1.2, 5.0)
-
-	# Runway strip (oriented by registered rwy_hdg_deg)
-	var hw := rw_h * 0.5
-	draw_colored_polygon(PackedVector2Array([
-		rwy_l - rwy_perp * hw,
-		rwy_r - rwy_perp * hw,
-		rwy_r + rwy_perp * hw,
-		rwy_l + rwy_perp * hw,
-	]), Color(0.86, 0.90, 0.95, 0.95))
-	# TDZ tick
-	var tdz_pt: Vector2 = world_to_px.call(tdz_x, rwy_z)
-	draw_line(tdz_pt - rwy_perp * rw_h, tdz_pt + rwy_perp * rw_h, Color(0.22, 0.92, 0.56, 0.95), 1.5)
-	var rwy_num_lo := ((roundi(rwy_hdg / 10.0) - 1) % 36 + 36) % 36 + 1
-	var rwy_num_hi := (rwy_num_lo + 17) % 36 + 1
-	draw_string(font, rwy_l + Vector2(-14, rw_h + 11), "%02d" % rwy_num_lo, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.85, 0.95))
-	draw_string(font, rwy_r + Vector2(2, rw_h + 11), "%02d" % rwy_num_hi, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.85, 0.95))
-
-	# Aircraft amber arrow (heading 90 = +X East -> pointing right)
-	var ap: Vector2 = world_to_px.call(ac_x, ac_z)
-	ap.x = clampf(ap.x, 12.0, size.x - 12.0)
-	ap.y = clampf(ap.y, 26.0, size.y - 20.0)
-	var fwd := Vector2(sin(hdg_rad), -cos(hdg_rad))
-	var rgt := Vector2(-fwd.y, fwd.x)
-	var amber := Color(1.0, 0.55, 0.16, 1.0)
-	draw_colored_polygon(PackedVector2Array([
-		ap + fwd * 8.0,
-		ap - fwd * 5.0 + rgt * 5.5,
-		ap - fwd * 2.5,
-		ap - fwd * 5.0 - rgt * 5.5,
-	]), amber)
-
-	# Header + Distance to TDZ (registered per airport; never hardcoded to GA 960m)
+	# Header + Distance to TDZ
 	var dist_m := sqrt(pow(tdz_x - ac_x, 2.0) + pow(rwy_z - ac_z, 2.0))
 	var dist_nm := dist_m / 1852.0
 	var ap_tag := str(data.get("short_label", ""))
 	if ap_tag.is_empty():
 		ap_tag = ("RWY %.1fkm" % (rwy_len / 1000.0)) if rwy_len >= 1000.0 else ("RWY %dm" % roundi(rwy_len))
-	draw_string(font, Vector2(8, 14), "%s  •  TDZ %.2f nm" % [ap_tag, dist_nm], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.84, 0.92, 1.0))
+	draw_string(font, Vector2(8.0, 14.0), "%s • %.2f nm" % [ap_tag, dist_nm], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.88, 0.94, 1.0))
+
+	# Expand cue badge (top-right, hidden on 3D cockpit MFD)
+	if not is_mfd:
+		var badge_col := Color(1.0, 0.72, 0.28, 1.0) if hovered else Color(0.62, 0.82, 0.98, 0.88)
+		var b_rect := Rect2(size.x - 42.0, 2.0, 38.0, 16.0)
+		draw_rect(b_rect, Color(0.16, 0.24, 0.34, 0.82) if hovered else Color(0.08, 0.13, 0.20, 0.72), true)
+		draw_rect(b_rect, badge_col, false, 1.0)
+		draw_string(font, Vector2(b_rect.position.x + 5.0, 13.5), "M ↗", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, badge_col)
 
 	# Wind arrow (bottom-left)
 	var wn := float(data.get("wind_n_mps", 0.0))
 	var we := float(data.get("wind_e_mps", 0.0))
 	var wspd_kt := sqrt(wn * wn + we * we) * 1.94384
 	if wspd_kt > 0.5:
-		var wc := Vector2(20.0, size.y - 16.0)
+		var wc := Vector2(18.0, size.y - 10.0)
 		var wdir := Vector2(we, -wn).normalized()
-		draw_line(wc - wdir * 8.0, wc + wdir * 8.0, Color(0.35, 0.85, 1.0, 0.9), 2.0)
-		draw_circle(wc + wdir * 8.0, 2.2, Color(0.35, 0.85, 1.0, 1.0))
-		draw_string(font, Vector2(34, size.y - 12), "%d kt" % roundi(wspd_kt), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.60, 0.90, 1.0))
+		if track_up:
+			var rot := -deg_to_rad(float(data.get("hdg_deg", 90.0)))
+			wdir = Vector2(wdir.x * cos(rot) - wdir.y * sin(rot), wdir.x * sin(rot) + wdir.y * cos(rot))
+		draw_line(wc - wdir * 6.0, wc + wdir * 6.0, Color(0.35, 0.85, 1.0, 0.95), 1.8)
+		draw_circle(wc + wdir * 6.0, 2.0, Color(0.35, 0.85, 1.0, 1.0))
+		draw_string(font, Vector2(30.0, size.y - 6.0), "%dkt" % roundi(wspd_kt), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.65, 0.92, 1.0))
 	else:
-		draw_string(font, Vector2(8, size.y - 10), "CALM", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.58, 0.72, 0.84))
+		draw_string(font, Vector2(8.0, size.y - 6.0), "CALM", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.66, 0.78, 0.88))
 
-	draw_string(font, Vector2(8, size.y - 10), "LOC %+.1f°" % float(data.get("ils_loc_deg", 0.0)), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 16.0, 9, Color(0.96, 0.45, 0.88))
+	# Orientation + LOC readout (bottom-right)
+	var loc_txt := "LOC %+.1f°" % float(data.get("ils_loc_deg", 0.0))
+	draw_string(font, Vector2(8.0, size.y - 6.0), loc_txt, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 16.0, 9, Color(0.98, 0.48, 0.90))
+
+	# Crisp outer border (warm amber glow on hover so player knows minimap opens!)
+	var border_col := Color(1.0, 0.64, 0.22, 0.96) if (hovered and not is_mfd) else Color(0.36, 0.56, 0.76, 0.84)
+	draw_rect(rect.grow(-0.75), border_col, false, 2.0 if (hovered and not is_mfd) else 1.5)

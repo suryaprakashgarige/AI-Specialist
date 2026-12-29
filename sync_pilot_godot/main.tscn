@@ -44,7 +44,7 @@ directional_shadow_max_distance = 600.0
 [node name="Camera3D" type="Camera3D" parent="."]
 fov = 58.0
 near = 0.1
-far = 20000.0
+far = 130000.0
 
 [node name="SimAudioEngine" type="Node" parent="."]
 script = ExtResource("3_audio")
@@ -124,11 +124,11 @@ clip_contents = true
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -242.0
+offset_left = -268.0
 offset_top = 56.0
 offset_right = -12.0
-offset_bottom = 196.0
-mouse_filter = 2
+offset_bottom = 232.0
+mouse_filter = 0
 script = ExtResource("4_map")
 
 [node name="InputVisualizer" type="Control" parent="HUD"]
@@ -145,10 +145,10 @@ visible = false
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -242.0
-offset_top = 204.0
+offset_left = -268.0
+offset_top = 240.0
 offset_right = -12.0
-offset_bottom = 594.0
+offset_bottom = 630.0
 grow_horizontal = 0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/SimPanel"]

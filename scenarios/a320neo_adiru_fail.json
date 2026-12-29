@@ -1,0 +1,17 @@
+{
+  "name": "A320neo ADIRU Failure (FBW Degradation)",
+  "aircraft": "a320neo",
+  "airport": "intl_hub_v1",
+  "spawn": "approach",
+  "lighting": 1,
+  "weather": {
+    "preset": "crosswind15",
+    "windSpeedMps": 7.72,
+    "windDirDeg": 360.0,
+    "gustMps": 1.5,
+    "turbulence01": 0.15,
+    "windShear01": 0.0,
+    "surfacePreset": "PAVED"
+  },
+  "fault": "adiru_fail_1"
+}

@@ -1,0 +1,857 @@
+{
+  "aircraft": "General Dynamics / Lockheed Martin F-16C Block 50 Fighting Falcon",
+  "coordinate_system": "Blender Standard Meters (-Y Forward, +Z Up, +X Port)",
+  "part_count": 91,
+  "total_vertices": 19022,
+  "total_triangles": 27852,
+  "nan_or_inf_values": 0,
+  "degenerate_triangles": 0,
+  "bounding_box_min_m": [
+    -4.98,
+    -7.53,
+    0.0
+  ],
+  "bounding_box_max_m": [
+    4.98,
+    7.53,
+    4.88
+  ],
+  "measured_dimensions_m": {
+    "wingspan_X": 9.96,
+    "length_Y": 15.06,
+    "height_Z": 4.88
+  },
+  "spec_dimensions_m": {
+    "wingspan_X": 9.96,
+    "length_Y": 15.06,
+    "height_Z": 4.88
+  },
+  "dimensional_error_pct": {
+    "wingspan_err_pct": 0.0,
+    "length_err_pct": 0.0,
+    "height_err_pct": 0.0
+  },
+  "ground_contact_check_z_min_m": 0.0,
+  "qa_passed": true,
+  "parts": [
+    {
+      "name": "Radome_AN_APG68",
+      "group": "Airframe",
+      "material": "FS36231_Radome_Gray",
+      "verts": 1154,
+      "tris": 2176,
+      "z_min": 1.0585,
+      "z_max": 1.92
+    },
+    {
+      "name": "Nose_Pitot_Probe",
+      "group": "Airframe",
+      "material": "Pitot_Steel",
+      "verts": 30,
+      "tris": 56,
+      "z_min": 1.408,
+      "z_max": 1.452
+    },
+    {
+      "name": "Nose_AoA_Probe_R",
+      "group": "Airframe",
+      "material": "Pitot_Steel",
+      "verts": 22,
+      "tris": 40,
+      "z_min": 1.431,
+      "z_max": 1.449
+    },
+    {
+      "name": "Nose_AoA_Probe_L",
+      "group": "Airframe",
+      "material": "Pitot_Steel",
+      "verts": 22,
+      "tris": 40,
+      "z_min": 1.431,
+      "z_max": 1.449
+    },
+    {
+      "name": "Fuselage_BWB_Main",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 3330,
+      "tris": 6656,
+      "z_min": 0.86,
+      "z_max": 2.2088
+    },
+    {
+      "name": "Aft_Tail_Boom_R",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 102,
+      "tris": 200,
+      "z_min": 1.24,
+      "z_max": 1.72
+    },
+    {
+      "name": "Aft_Tail_Boom_L",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 102,
+      "tris": 200,
+      "z_min": 1.24,
+      "z_max": 1.72
+    },
+    {
+      "name": "M61A1_Vulcan_Fairing",
+      "group": "Airframe",
+      "material": "Canopy_Frame_Black",
+      "verts": 30,
+      "tris": 56,
+      "z_min": 1.595,
+      "z_max": 1.765
+    },
+    {
+      "name": "Refueling_Slipway",
+      "group": "Airframe",
+      "material": "Ordnance_Dark_Band",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 2.105,
+      "z_max": 2.155
+    },
+    {
+      "name": "MCID_BigMouth_Intake",
+      "group": "Propulsion",
+      "material": "FS36270_Lower_Gray",
+      "verts": 482,
+      "tris": 960,
+      "z_min": 0.54,
+      "z_max": 1.4
+    },
+    {
+      "name": "Intake_Diverter_Splitter",
+      "group": "Propulsion",
+      "material": "Canopy_Frame_Black",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.07,
+      "z_max": 1.23
+    },
+    {
+      "name": "GE_F110_Fan_Spinner",
+      "group": "Propulsion",
+      "material": "Nozzle_Titanium_Inner",
+      "verts": 56,
+      "tris": 108,
+      "z_min": 1.0864,
+      "z_max": 1.2736
+    },
+    {
+      "name": "GE_F110_Fan_Blades",
+      "group": "Propulsion",
+      "material": "Nozzle_Titanium_Inner",
+      "verts": 648,
+      "tris": 216,
+      "z_min": 0.9729,
+      "z_max": 1.3871
+    },
+    {
+      "name": "Nozzle_Shroud_Collar",
+      "group": "Propulsion",
+      "material": "Nozzle_Titanium_Inner",
+      "verts": 109,
+      "tris": 180,
+      "z_min": 0.845,
+      "z_max": 2.115
+    },
+    {
+      "name": "GE_F110_Outer_Petals",
+      "group": "Propulsion",
+      "material": "Nozzle_Carbon_Petals",
+      "verts": 1728,
+      "tris": 576,
+      "z_min": 0.872,
+      "z_max": 2.088
+    },
+    {
+      "name": "GE_F110_Inner_Petals",
+      "group": "Propulsion",
+      "material": "Nozzle_Titanium_Inner",
+      "verts": 1296,
+      "tris": 432,
+      "z_min": 0.9046,
+      "z_max": 2.0554
+    },
+    {
+      "name": "Afterburner_Liner_Chamber",
+      "group": "Propulsion",
+      "material": "Afterburner_Liner",
+      "verts": 97,
+      "tris": 160,
+      "z_min": 0.935,
+      "z_max": 2.025
+    },
+    {
+      "name": "Turbine_Exhaust_Cone",
+      "group": "Propulsion",
+      "material": "Nozzle_Titanium_Inner",
+      "verts": 62,
+      "tris": 120,
+      "z_min": 1.26,
+      "z_max": 1.7
+    },
+    {
+      "name": "Flameholder_Ring_26",
+      "group": "Propulsion",
+      "material": "Nozzle_Carbon_Petals",
+      "verts": 350,
+      "tris": 672,
+      "z_min": 1.22,
+      "z_max": 1.74
+    },
+    {
+      "name": "Flameholder_Ring_39",
+      "group": "Propulsion",
+      "material": "Nozzle_Carbon_Petals",
+      "verts": 350,
+      "tris": 672,
+      "z_min": 1.09,
+      "z_max": 1.87
+    },
+    {
+      "name": "Bubble_Canopy_Glass",
+      "group": "Cockpit",
+      "material": "Canopy_Gold_ITO_Glass",
+      "verts": 728,
+      "tris": 1300,
+      "z_min": 1.92,
+      "z_max": 2.7934
+    },
+    {
+      "name": "Canopy_Sill_Rail_L",
+      "group": "Cockpit",
+      "material": "Canopy_Frame_Black",
+      "verts": 486,
+      "tris": 864,
+      "z_min": 1.896,
+      "z_max": 2.084
+    },
+    {
+      "name": "Canopy_Sill_Rail_R",
+      "group": "Cockpit",
+      "material": "Canopy_Frame_Black",
+      "verts": 486,
+      "tris": 864,
+      "z_min": 1.896,
+      "z_max": 2.084
+    },
+    {
+      "name": "Canopy_Aft_Bow_Frame",
+      "group": "Cockpit",
+      "material": "Canopy_Frame_Black",
+      "verts": 450,
+      "tris": 800,
+      "z_min": 2.0315,
+      "z_max": 2.5755
+    },
+    {
+      "name": "Cockpit_Floor_Tub",
+      "group": "Cockpit",
+      "material": "Cockpit_Matte_Dark",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.78,
+      "z_max": 1.92
+    },
+    {
+      "name": "Cockpit_Glare_Shield",
+      "group": "Cockpit",
+      "material": "Cockpit_Matte_Dark",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.8572,
+      "z_max": 2.1828
+    },
+    {
+      "name": "HUD_Projector",
+      "group": "Cockpit",
+      "material": "Canopy_Frame_Black",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 2.14,
+      "z_max": 2.22
+    },
+    {
+      "name": "HUD_Glass_Combiner",
+      "group": "Cockpit",
+      "material": "HUD_Combiner_Green",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 2.21,
+      "z_max": 2.39
+    },
+    {
+      "name": "ACES_II_Seat_Back",
+      "group": "Cockpit",
+      "material": "Cockpit_Matte_Dark",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.8332,
+      "z_max": 2.5268
+    },
+    {
+      "name": "ACES_II_Seat_Pan",
+      "group": "Cockpit",
+      "material": "Cockpit_Matte_Dark",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.8556,
+      "z_max": 2.0644
+    },
+    {
+      "name": "ACES_II_Headbox",
+      "group": "Cockpit",
+      "material": "Canopy_Frame_Black",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 2.3484,
+      "z_max": 2.6116
+    },
+    {
+      "name": "ACES_II_Ejection_Handle",
+      "group": "Cockpit",
+      "material": "Ordnance_Warhead_Yellow",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.95,
+      "z_max": 2.01
+    },
+    {
+      "name": "Cockpit_Side_Console_R",
+      "group": "Cockpit",
+      "material": "Cockpit_Matte_Dark",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.92,
+      "z_max": 2.08
+    },
+    {
+      "name": "Cockpit_Side_Console_L",
+      "group": "Cockpit",
+      "material": "Cockpit_Matte_Dark",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.92,
+      "z_max": 2.08
+    },
+    {
+      "name": "F16_Sidestick_Controller",
+      "group": "Cockpit",
+      "material": "Canopy_Frame_Black",
+      "verts": 22,
+      "tris": 40,
+      "z_min": 2.0767,
+      "z_max": 2.2426
+    },
+    {
+      "name": "Main_Wing_L",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 234,
+      "tris": 464,
+      "z_min": 1.4901,
+      "z_max": 1.6828
+    },
+    {
+      "name": "Flaperon_Actuator_Fairing_L_1",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 50,
+      "tris": 96,
+      "z_min": 1.422,
+      "z_max": 1.518
+    },
+    {
+      "name": "Flaperon_Actuator_Fairing_L_2",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 50,
+      "tris": 96,
+      "z_min": 1.422,
+      "z_max": 1.518
+    },
+    {
+      "name": "Wingtip_LAU129_Rail_L",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.485,
+      "z_max": 1.595
+    },
+    {
+      "name": "Main_Wing_R",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 234,
+      "tris": 464,
+      "z_min": 1.4901,
+      "z_max": 1.6828
+    },
+    {
+      "name": "Flaperon_Actuator_Fairing_R_1",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 50,
+      "tris": 96,
+      "z_min": 1.422,
+      "z_max": 1.518
+    },
+    {
+      "name": "Flaperon_Actuator_Fairing_R_2",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 50,
+      "tris": 96,
+      "z_min": 1.422,
+      "z_max": 1.518
+    },
+    {
+      "name": "Wingtip_LAU129_Rail_R",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.485,
+      "z_max": 1.595
+    },
+    {
+      "name": "Vertical_Stabilizer_Main",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 202,
+      "tris": 400,
+      "z_min": 1.98,
+      "z_max": 4.88
+    },
+    {
+      "name": "Tail_Base_ECM_Fairing",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 102,
+      "tris": 200,
+      "z_min": 1.84,
+      "z_max": 2.42
+    },
+    {
+      "name": "Tail_Tip_RWR_Cap",
+      "group": "Airframe",
+      "material": "FS36231_Radome_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 4.8,
+      "z_max": 4.88
+    },
+    {
+      "name": "Horizontal_Stabilator_L",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 128,
+      "tris": 252,
+      "z_min": 1.417,
+      "z_max": 1.503
+    },
+    {
+      "name": "Horizontal_Stabilator_R",
+      "group": "Airframe",
+      "material": "FS36118_Upper_Gray",
+      "verts": 128,
+      "tris": 252,
+      "z_min": 1.417,
+      "z_max": 1.503
+    },
+    {
+      "name": "Ventral_Fin_L",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 62,
+      "tris": 120,
+      "z_min": 0.4833,
+      "z_max": 1.0694
+    },
+    {
+      "name": "Ventral_Fin_R",
+      "group": "Airframe",
+      "material": "FS36270_Lower_Gray",
+      "verts": 62,
+      "tris": 120,
+      "z_min": 0.4833,
+      "z_max": 1.0694
+    },
+    {
+      "name": "Nose_Gear_Tire",
+      "group": "Landing_Gear",
+      "material": "Tire_Rubber",
+      "verts": 434,
+      "tris": 840,
+      "z_min": 0.0013,
+      "z_max": 0.4687
+    },
+    {
+      "name": "Nose_Gear_Wheel_Hub",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 42,
+      "tris": 80,
+      "z_min": 0.12,
+      "z_max": 0.35
+    },
+    {
+      "name": "Nose_Gear_Strut_Upper",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 30,
+      "tris": 56,
+      "z_min": 0.3826,
+      "z_max": 0.7353
+    },
+    {
+      "name": "Nose_Gear_Oleo_Chrome",
+      "group": "Landing_Gear",
+      "material": "Chrome_Oleo",
+      "verts": 26,
+      "tris": 48,
+      "z_min": 0.235,
+      "z_max": 0.435
+    },
+    {
+      "name": "Nose_Gear_Drag_Brace",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 22,
+      "tris": 40,
+      "z_min": 0.4226,
+      "z_max": 0.6974
+    },
+    {
+      "name": "Nose_Gear_Bay_Door",
+      "group": "Landing_Gear",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.3108,
+      "z_max": 0.6492
+    },
+    {
+      "name": "Main_Gear_Tire_L",
+      "group": "Landing_Gear",
+      "material": "Tire_Rubber",
+      "verts": 462,
+      "tris": 896,
+      "z_min": 0.0,
+      "z_max": 0.67
+    },
+    {
+      "name": "Main_Gear_Wheel_Hub_L",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 46,
+      "tris": 88,
+      "z_min": 0.17,
+      "z_max": 0.5
+    },
+    {
+      "name": "Main_Gear_Main_Strut_L",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 30,
+      "tris": 56,
+      "z_min": 0.3013,
+      "z_max": 1.0917
+    },
+    {
+      "name": "Main_Gear_Axle_L",
+      "group": "Landing_Gear",
+      "material": "Chrome_Oleo",
+      "verts": 26,
+      "tris": 48,
+      "z_min": 0.297,
+      "z_max": 0.373
+    },
+    {
+      "name": "Main_Gear_Shock_Brace_L",
+      "group": "Landing_Gear",
+      "material": "Chrome_Oleo",
+      "verts": 22,
+      "tris": 40,
+      "z_min": 0.5404,
+      "z_max": 1.0596
+    },
+    {
+      "name": "Main_Gear_Bay_Door_L",
+      "group": "Landing_Gear",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.5167,
+      "z_max": 0.9233
+    },
+    {
+      "name": "Main_Gear_Tire_R",
+      "group": "Landing_Gear",
+      "material": "Tire_Rubber",
+      "verts": 462,
+      "tris": 896,
+      "z_min": 0.0,
+      "z_max": 0.67
+    },
+    {
+      "name": "Main_Gear_Wheel_Hub_R",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 46,
+      "tris": 88,
+      "z_min": 0.17,
+      "z_max": 0.5
+    },
+    {
+      "name": "Main_Gear_Main_Strut_R",
+      "group": "Landing_Gear",
+      "material": "Gear_Strut_White",
+      "verts": 30,
+      "tris": 56,
+      "z_min": 0.3013,
+      "z_max": 1.0917
+    },
+    {
+      "name": "Main_Gear_Axle_R",
+      "group": "Landing_Gear",
+      "material": "Chrome_Oleo",
+      "verts": 26,
+      "tris": 48,
+      "z_min": 0.297,
+      "z_max": 0.373
+    },
+    {
+      "name": "Main_Gear_Shock_Brace_R",
+      "group": "Landing_Gear",
+      "material": "Chrome_Oleo",
+      "verts": 22,
+      "tris": 40,
+      "z_min": 0.5404,
+      "z_max": 1.0596
+    },
+    {
+      "name": "Main_Gear_Bay_Door_R",
+      "group": "Landing_Gear",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.5167,
+      "z_max": 0.9233
+    },
+    {
+      "name": "AIM120C_Body_L",
+      "group": "Ordnance",
+      "material": "Ordnance_White",
+      "verts": 122,
+      "tris": 240,
+      "z_min": 1.451,
+      "z_max": 1.629
+    },
+    {
+      "name": "AIM120C_Band_L",
+      "group": "Ordnance",
+      "material": "Ordnance_Warhead_Yellow",
+      "verts": 40,
+      "tris": 40,
+      "z_min": 1.4495,
+      "z_max": 1.6305
+    },
+    {
+      "name": "AIM120C_Fins_L",
+      "group": "Ordnance",
+      "material": "Ordnance_Dark_Band",
+      "verts": 288,
+      "tris": 96,
+      "z_min": 1.345,
+      "z_max": 1.735
+    },
+    {
+      "name": "AIM120C_Body_R",
+      "group": "Ordnance",
+      "material": "Ordnance_White",
+      "verts": 122,
+      "tris": 240,
+      "z_min": 1.451,
+      "z_max": 1.629
+    },
+    {
+      "name": "AIM120C_Band_R",
+      "group": "Ordnance",
+      "material": "Ordnance_Warhead_Yellow",
+      "verts": 40,
+      "tris": 40,
+      "z_min": 1.4495,
+      "z_max": 1.6305
+    },
+    {
+      "name": "AIM120C_Fins_R",
+      "group": "Ordnance",
+      "material": "Ordnance_Dark_Band",
+      "verts": 288,
+      "tris": 96,
+      "z_min": 1.345,
+      "z_max": 1.735
+    },
+    {
+      "name": "Underwing_Pylon_Outer_L",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.21,
+      "z_max": 1.55
+    },
+    {
+      "name": "AIM9X_Body_L",
+      "group": "Ordnance",
+      "material": "Ordnance_White",
+      "verts": 92,
+      "tris": 180,
+      "z_min": 1.087,
+      "z_max": 1.213
+    },
+    {
+      "name": "AIM9X_Fins_L",
+      "group": "Ordnance",
+      "material": "Ordnance_Dark_Band",
+      "verts": 144,
+      "tris": 48,
+      "z_min": 1.0,
+      "z_max": 1.3
+    },
+    {
+      "name": "Underwing_Pylon_Outer_R",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.21,
+      "z_max": 1.55
+    },
+    {
+      "name": "AIM9X_Body_R",
+      "group": "Ordnance",
+      "material": "Ordnance_White",
+      "verts": 92,
+      "tris": 180,
+      "z_min": 1.087,
+      "z_max": 1.213
+    },
+    {
+      "name": "AIM9X_Fins_R",
+      "group": "Ordnance",
+      "material": "Ordnance_Dark_Band",
+      "verts": 144,
+      "tris": 48,
+      "z_min": 1.0,
+      "z_max": 1.3
+    },
+    {
+      "name": "Underwing_Pylon_Inboard_L",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.05,
+      "z_max": 1.55
+    },
+    {
+      "name": "FuelTank_370Gal_L",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 578,
+      "tris": 1152,
+      "z_min": 0.44,
+      "z_max": 1.12
+    },
+    {
+      "name": "FuelTank_Fins_L",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.771,
+      "z_max": 0.789
+    },
+    {
+      "name": "Underwing_Pylon_Inboard_R",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 1.05,
+      "z_max": 1.55
+    },
+    {
+      "name": "FuelTank_370Gal_R",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 578,
+      "tris": 1152,
+      "z_min": 0.44,
+      "z_max": 1.12
+    },
+    {
+      "name": "FuelTank_Fins_R",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.771,
+      "z_max": 0.789
+    },
+    {
+      "name": "Centerline_Pylon",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.62,
+      "z_max": 0.98
+    },
+    {
+      "name": "AN_ALQ184_ECM_Pod",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 74,
+      "tris": 144,
+      "z_min": 0.3821,
+      "z_max": 0.6579
+    },
+    {
+      "name": "Chin_Targeting_Pylon_5R",
+      "group": "Ordnance",
+      "material": "FS36270_Lower_Gray",
+      "verts": 36,
+      "tris": 12,
+      "z_min": 0.7333,
+      "z_max": 1.0267
+    },
+    {
+      "name": "AN_AAQ28_Litening_Body",
+      "group": "Ordnance",
+      "material": "FS36118_Upper_Gray",
+      "verts": 82,
+      "tris": 160,
+      "z_min": 0.52,
+      "z_max": 0.88
+    },
+    {
+      "name": "AN_AAQ28_FLIR_Turret",
+      "group": "Ordnance",
+      "material": "Pod_FLIR_Glass",
+      "verts": 182,
+      "tris": 360,
+      "z_min": 0.5301,
+      "z_max": 0.8699
+    }
+  ]
+}

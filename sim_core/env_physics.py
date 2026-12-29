@@ -8,6 +8,7 @@ headless evaluations, and live autopilots never diverge.
 from __future__ import annotations
 
 import math
+import random
 from typing import Any
 
 from shared.protocol import DEG, clamp
@@ -65,7 +66,7 @@ def is_on_paved_surface(airport_id: str, airport: dict[str, Any], x: float, z: f
 
 
 def compute_wind_vector(
-    weather: dict[str, Any], sim_time: float, agl_m: float
+    weather: dict[str, Any], sim_time: float, agl_m: float, seed: int = 0
 ) -> tuple[float, float, float]:
     """Compute (wind_north_mps, wind_east_mps, wind_down_mps) from weather state.
 
@@ -86,9 +87,11 @@ def compute_wind_vector(
     turb = float(weather.get("turbulence01", 0.0))
     if turb > 0.01:
         amp = turb * 4.5
-        wn += amp * (0.55 * math.sin(1.9 * sim_time) + 0.45 * math.cos(4.3 * sim_time + 1.1))
-        we += amp * (0.60 * math.cos(2.3 * sim_time + 0.4) + 0.40 * math.sin(5.1 * sim_time))
-        wd += amp * 0.35 * (0.65 * math.sin(2.7 * sim_time) + 0.35 * math.sin(6.1 * sim_time + 0.9))
+        # seed 0 keeps the reference pattern; any other seed shifts the turbulence in time
+        t = sim_time + (random.Random(seed).uniform(0.0, 1000.0) if seed else 0.0)
+        wn += amp * (0.55 * math.sin(1.9 * t) + 0.45 * math.cos(4.3 * t + 1.1))
+        we += amp * (0.60 * math.cos(2.3 * t + 0.4) + 0.40 * math.sin(5.1 * t))
+        wd += amp * 0.35 * (0.65 * math.sin(2.7 * t) + 0.35 * math.sin(6.1 * t + 0.9))
 
     shear = float(weather.get("windShear01", 0.0))
     if shear > 0.01 and agl_m < 140.0:

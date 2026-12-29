@@ -10,7 +10,8 @@
     "windDirDeg": 15.0,
     "gustMps": 4.0,
     "turbulence01": 0.55,
-    "windShear01": 0.9
+    "windShear01": 0.9,
+    "surfacePreset": "PAVED"
   },
   "fault": "none"
 }
