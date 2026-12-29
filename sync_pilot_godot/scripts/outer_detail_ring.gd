@@ -351,6 +351,8 @@ func _rebuild_around(cp: Vector3) -> void:
 			var h := _sample_outer_y(wx, wz)
 			if h < 1.5:
 				continue
+			if wz > 142000.0 and h < 45.0: # Keep flat Arctic ice shelf pristine!
+				continue
 			var hx := _sample_outer_y(wx + 28.0, wz)
 			var hz := _sample_outer_y(wx, wz + 28.0)
 			var slope := Vector2(hx - h, hz - h).length() / 28.0
