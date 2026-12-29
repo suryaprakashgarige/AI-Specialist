@@ -141,8 +141,63 @@ func _apply_landmark_fixups(node: Node) -> void:
 			_apply_airfield_pbr(mi)
 		elif nm.contains("valencroft_city") and mi.mesh != null:
 			_apply_city_facades(mi)
+		elif nm.contains("castle") and mi.mesh != null:
+			_apply_castle_pbr(mi)
+		elif nm.contains("viaducts_dams") and mi.mesh != null:
+			_apply_dam_pbr(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _apply_castle_pbr(mi: MeshInstance3D) -> void:
+	_ensure_airfield_pbr_mats()
+	var stone_m := _rwy_conc_mat.duplicate() as StandardMaterial3D
+	stone_m.albedo_color = Color(0.84, 0.79, 0.72)
+	stone_m.uv1_scale = Vector3(0.08, 0.08, 0.08)
+	var roof_m := StandardMaterial3D.new()
+	roof_m.albedo_color = Color(0.62, 0.24, 0.16)
+	roof_m.normal_enabled = true
+	roof_m.normal_texture = load("res://assets/pbr_cc0/farm_soil/farm_soil_nor_gl_1k.png")
+	roof_m.roughness = 0.82
+	roof_m.uv1_triplanar = true
+	roof_m.uv1_world_triplanar = true
+	roof_m.uv1_scale = Vector3(0.18, 0.18, 0.18)
+	var vine_m := StandardMaterial3D.new()
+	vine_m.albedo_color = Color(0.46, 0.56, 0.32)
+	vine_m.albedo_texture = load("res://assets/pbr_cc0/grass_ground/grass_ground_diffuse_1k.png")
+	vine_m.normal_enabled = true
+	vine_m.normal_texture = load("res://assets/pbr_cc0/grass_ground/grass_ground_nor_gl_1k.png")
+	vine_m.roughness = 0.94
+	vine_m.uv1_triplanar = true
+	vine_m.uv1_world_triplanar = true
+	vine_m.uv1_scale = Vector3(0.12, 0.12, 0.12)
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "stone":
+			mi.set_surface_override_material(si, stone_m)
+		elif rn == "roof_r":
+			mi.set_surface_override_material(si, roof_m)
+		elif rn == "green":
+			mi.set_surface_override_material(si, vine_m)
+		elif rn == "concrete" and _rwy_conc_mat != null:
+			mi.set_surface_override_material(si, _rwy_conc_mat)
+
+
+func _apply_dam_pbr(mi: MeshInstance3D) -> void:
+	_ensure_airfield_pbr_mats()
+	var stone_m := _rwy_conc_mat.duplicate() as StandardMaterial3D
+	stone_m.albedo_color = Color(0.76, 0.75, 0.72)
+	stone_m.uv1_scale = Vector3(0.05, 0.05, 0.05)
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if (rn == "dam" or rn == "concrete" or rn == "stone") and _rwy_conc_mat != null:
+			mi.set_surface_override_material(si, stone_m)
 
 
 func _apply_city_facades(mi: MeshInstance3D) -> void:

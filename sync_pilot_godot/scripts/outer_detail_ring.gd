@@ -48,6 +48,9 @@ func setup(
 	_exclusions.append(Vector3(15200.0, 91000.0, 2800.0))    # Aegis Megacity
 	_exclusions.append(Vector3(6800.0, 83500.0, 3800.0))     # Aegis Container Port
 	_exclusions.append(Vector3(-60280.0, -100000.0, 260.0))  # Valencroft Castle (keep surrounding hillside forested!)
+	_exclusions.append(Vector3(39800.0, -2080.0, 620.0))     # Frostspine Mirror Lake Dam
+	_exclusions.append(Vector3(-55908.0, -5952.0, 850.0))    # Ironhorn Canyon Arch Dam
+	_exclusions.append(Vector3(4720.0, -142000.0, 1200.0))   # Valencroft Twin Dams
 
 	if sh_foliage != null:
 		_mm_pine = MultiMesh.new()
@@ -192,10 +195,14 @@ func _make_boulder_mesh() -> ArrayMesh:
 			_add_outward_tri(st, p00, p01, p11)
 			_add_outward_tri(st, p00, p11, p10)
 	var top := Vector3(0.0, 0.78, 0.0)
+	var bot := Vector3(0.0, -0.35, 0.0)
 	for si in segs:
 		var a: Vector3 = grid[0][si]
 		var b: Vector3 = grid[0][si + 1]
 		_add_outward_tri(st, top, a, b)
+		var ba: Vector3 = grid[rings][si]
+		var bb: Vector3 = grid[rings][si + 1]
+		_add_outward_tri(st, bot, ba, bb)
 	st.generate_normals()
 	return st.commit()
 
@@ -348,14 +355,15 @@ func _rebuild_around(cp: Vector3) -> void:
 			var hz := _sample_outer_y(wx, wz + 28.0)
 			var slope := Vector2(hx - h, hz - h).length() / 28.0
 			var is_coast := h < 22.0
-			if slope < 0.14 and not is_coast and _hash2(ix * 7, iz * 3) > 0.18:
+			# Cap slope <= 0.42 so boulders never float off sheer vertical canyon/dam walls!
+			if slope > 0.42 or (slope < 0.14 and not is_coast and _hash2(ix * 7, iz * 3) > 0.18):
 				continue
-			var sz_base := lerpf(10.0, 42.0, pow(_hash2(ix + 31, iz + 67), 1.4))
+			var sz_base := lerpf(10.0, 38.0, pow(_hash2(ix + 31, iz + 67), 1.4))
 			var sx := sz_base * lerpf(0.85, 1.55, _hash2(ix - 7, iz - 19))
-			var sy := sz_base * lerpf(0.45, 1.15, _hash2(ix + 47, iz - 37))
+			var sy := sz_base * lerpf(0.45, 1.05, _hash2(ix + 47, iz - 37))
 			var sz := sz_base * lerpf(0.85, 1.45, _hash2(ix + 13, iz + 23))
 			var yaw := _hash2(ix - 91, iz + 17) * TAU
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sz)), Vector3(wx, h - sy * 0.45, wz))
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sz)), Vector3(wx, h - sy * 0.62, wz))
 			_mm_rock.set_instance_transform(r_cnt, xf)
 			r_cnt += 1
 

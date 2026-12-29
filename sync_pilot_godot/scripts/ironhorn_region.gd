@@ -72,8 +72,8 @@ func build(
 			var linst := land_scene.instantiate()
 			linst.name = "IronhornLandmarks"
 			linst.position = Vector3(CENTER_X, 0.0, CENTER_Z)
-			_apply_landmark_fixups(linst)
 			_strip_sidewinder_viaduct(linst, Transform3D.IDENTITY)
+			_apply_landmark_fixups(linst)
 			_build_korshaven_wharves(linst, Transform3D.IDENTITY)
 			add_child(linst)
 
@@ -222,8 +222,26 @@ func _apply_landmark_fixups(node: Node) -> void:
 			_apply_airfield_pbr(mi)
 		elif nm == "Korshaven_Megacity" and mi.mesh != null:
 			_apply_city_facades(mi)
+		elif nm == "Landmarks_All" and mi.mesh != null:
+			_apply_dam_pbr(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _apply_dam_pbr(mi: MeshInstance3D) -> void:
+	_ensure_airfield_pbr_mats()
+	var wet_m := _rwy_conc_mat.duplicate() as StandardMaterial3D
+	wet_m.albedo_color = Color(0.42, 0.46, 0.42)
+	wet_m.roughness = 0.36
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "Concrete" and _rwy_conc_mat != null:
+			mi.set_surface_override_material(si, _rwy_conc_mat)
+		elif rn == "WetConcrete":
+			mi.set_surface_override_material(si, wet_m)
 
 
 # Remove misplaced floating concrete viaduct arch near Sidewinder Forward (D10: zero canyon/road underneath)

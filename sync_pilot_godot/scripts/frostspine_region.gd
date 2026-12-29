@@ -136,19 +136,133 @@ func _apply_landmark_fixups(node: Node) -> void:
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if nm.begins_with("waterfall_"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var wm := StandardMaterial3D.new()
-			wm.albedo_color = Color(0.84, 0.93, 0.99, 0.72)
-			wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			wm.roughness = 0.25
-			wm.emission_enabled = true
-			wm.emission = Color(0.72, 0.86, 0.96)
-			wm.emission_energy_multiplier = 0.35
-			mi.material_override = wm
+			mi.material_override = _make_waterfall_mat()
+		elif nm.begins_with("floating_isle_") and mi.mesh != null:
+			_apply_floating_isle_pbr(mi)
+		elif nm == "dam" and mi.mesh != null:
+			_apply_dam_pbr(mi)
 		elif nm.begins_with("airfield_"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_apply_airfield_pbr(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+var _waterfall_mat: ShaderMaterial = null
+var _isle_rock_mat: ShaderMaterial = null
+var _isle_turf_mat: StandardMaterial3D = null
+var _dam_wet_mat: StandardMaterial3D = null
+
+
+func _make_waterfall_mat() -> ShaderMaterial:
+	if _waterfall_mat != null:
+		return _waterfall_mat
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled;
+varying vec3 v_wp;
+float h21(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float t = TIME * 1.65;
+	float s1 = vn(vec2((v_wp.x + v_wp.z) * 0.16, v_wp.y * 0.032 + t));
+	float s2 = vn(vec2((v_wp.x - v_wp.z) * 0.34, v_wp.y * 0.085 + t * 1.7));
+	float streak = smoothstep(0.28, 0.85, s1 * 0.62 + s2 * 0.38);
+	float edge = smoothstep(0.0, 0.22, UV.x) * (1.0 - smoothstep(0.78, 1.0, UV.x));
+	ALBEDO = mix(vec3(0.46, 0.72, 0.84), vec3(0.92, 0.96, 1.0), streak);
+	ROUGHNESS = 0.22;
+	ALPHA = clamp((0.28 + streak * 0.56) * mix(0.65, 1.0, edge), 0.0, 0.86);
+}
+"""
+	_waterfall_mat = ShaderMaterial.new()
+	_waterfall_mat.shader = sh
+	return _waterfall_mat
+
+
+func _apply_floating_isle_pbr(mi: MeshInstance3D) -> void:
+	if _isle_rock_mat == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+uniform sampler2D rock_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec3 v_wn;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 wn = abs(normalize(v_wn));
+	vec3 w = pow(wn, vec3(3.0)); w /= max(w.x + w.y + w.z, 0.0001);
+	mat2 rot = mat2(vec2(0.57, -0.82), vec2(0.82, 0.57));
+	vec2 ux = rot * (v_wp.zy * 0.012);
+	vec2 uy = rot * (v_wp.xz * 0.012);
+	vec2 uz = rot * (v_wp.xy * 0.012);
+	vec3 c = texture(rock_alb, ux).rgb * w.x + texture(rock_alb, uy).rgb * w.y + texture(rock_alb, uz).rgb * w.z;
+	float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	float m = clamp(0.76 + (lum - 0.145) * 4.2, 0.28, 1.48);
+	// Dark weathered undersides & cool mossy granite rim (kills smooth clay Floating Isles!)
+	float under_ao = mix(0.48, 1.0, smoothstep(-0.85, 0.25, normalize(v_wn).y));
+	float moss = smoothstep(0.45, 0.85, normalize(v_wn).y);
+	ALBEDO = mix(vec3(0.26, 0.27, 0.29), vec3(0.16, 0.25, 0.13), moss * 0.55) * m * under_ao;
+	vec2 n = (texture(rock_nrm, ux).xy * 2.0 - 1.0) * w.x
+		+ (texture(rock_nrm, uy).xy * 2.0 - 1.0) * w.y
+		+ (texture(rock_nrm, uz).xy * 2.0 - 1.0) * w.z;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n.x * 0.9, 0.0, n.y * 0.9, 0.0)).xyz);
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.14;
+}
+"""
+		_isle_rock_mat = ShaderMaterial.new()
+		_isle_rock_mat.shader = sh
+		_isle_rock_mat.set_shader_parameter("rock_alb", load("res://assets/pbr_cc0/cliff_side/cliff_side_diffuse_1k.png"))
+		_isle_rock_mat.set_shader_parameter("rock_nrm", load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png"))
+	if _isle_turf_mat == null:
+		_isle_turf_mat = StandardMaterial3D.new()
+		_isle_turf_mat.albedo_color = Color(0.72, 0.82, 0.62)
+		_isle_turf_mat.albedo_texture = load("res://assets/pbr_cc0/grass_ground/grass_ground_diffuse_1k.png")
+		_isle_turf_mat.normal_enabled = true
+		_isle_turf_mat.normal_texture = load("res://assets/pbr_cc0/grass_ground/grass_ground_nor_gl_1k.png")
+		_isle_turf_mat.roughness = 0.92
+		_isle_turf_mat.uv1_triplanar = true
+		_isle_turf_mat.uv1_world_triplanar = true
+		_isle_turf_mat.uv1_scale = Vector3(0.04, 0.04, 0.04)
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "FS_IsleRock":
+			mi.set_surface_override_material(si, _isle_rock_mat)
+		elif rn == "FS_IsleTurf":
+			mi.set_surface_override_material(si, _isle_turf_mat)
+
+
+func _apply_dam_pbr(mi: MeshInstance3D) -> void:
+	_ensure_airfield_pbr_mats()
+	if _dam_wet_mat == null and _rwy_conc_mat != null:
+		_dam_wet_mat = _rwy_conc_mat.duplicate() as StandardMaterial3D
+		_dam_wet_mat.albedo_color = Color(0.42, 0.46, 0.42)
+		_dam_wet_mat.roughness = 0.36
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if rn == "FS_Concrete" and _rwy_conc_mat != null:
+			mi.set_surface_override_material(si, _rwy_conc_mat)
+		elif rn == "FS_WetConcrete" and _dam_wet_mat != null:
+			mi.set_surface_override_material(si, _dam_wet_mat)
 
 
 func _ensure_airfield_pbr_mats() -> void:
