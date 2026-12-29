@@ -36,7 +36,7 @@ class ActuatorDynamics:
     def __init__(self, aircraft_id: str = "da40", sim_hz: int = 120) -> None:
         self.aircraft_id = aircraft_id
         self.dt = 1.0 / max(1, int(sim_hz))
-        self.enabled = False  # Off by default to preserve bit-exact DT-0 replay unless enabled
+        self.enabled = True  # Physical servo lag, hydraulic rate limits & engine spool lag ON by default
         self.elev = 0.0
         self.ail = 0.0
         self.rud = 0.0

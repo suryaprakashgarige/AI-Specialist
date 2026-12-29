@@ -252,6 +252,16 @@ var world_collider: WorldCollider = WorldCollider.new()
 var flight_fx: FlightFX = null
 var crash_shake_t := 0.0
 var last_crash_t := -1.0
+var cam_trauma := 0.0
+var cam_trauma_last_us := 0
+var cam_shake_t := 0.0
+var cam_shake_strength := 1.0
+var cam_head_off := Vector3.ZERO
+var cam_head_vel := Vector3.ZERO
+var cam_fov_cur := 58.0
+var cam_chase_bank := 0.0
+var cam_chase_lead := Vector3.ZERO
+var _prev_cam_on_ground := true
 var active_airport: Node3D = null
 var active_model: Node3D = null
 var rig_nodes: Dictionary = {}
@@ -1559,9 +1569,13 @@ func _step_local_or_controls(dt: float) -> void:
 	cmd["leftBrake"] = 1.0 if (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_Z)) else 0.0
 	cmd["rightBrake"] = 1.0 if (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_X)) else 0.0
 
-	cmd["pitchCmd"] = lerpf(float(cmd["pitchCmd"]), sp_pitch, minf(1.0, dt * 6.5))
-	cmd["rollCmd"] = lerpf(float(cmd["rollCmd"]), sp_roll, minf(1.0, dt * 6.5))
-	cmd["yawCmd"] = lerpf(float(cmd["yawCmd"]), sp_yaw, minf(1.0, dt * 6.5))
+	# Speed-sensitive exponential control shaping (responsive near stall/approach, heavier & smoother at high qbar)
+	var qbar_ctrl := float(state.get("qbarPsf", 0.0))
+	var ctrl_rate := clampf(7.2 - qbar_ctrl * 0.0085, 3.4, 7.2)
+	var ctrl_alpha := 1.0 - exp(-ctrl_rate * dt)
+	cmd["pitchCmd"] = lerpf(float(cmd["pitchCmd"]), sp_pitch, ctrl_alpha)
+	cmd["rollCmd"] = lerpf(float(cmd["rollCmd"]), sp_roll, ctrl_alpha)
+	cmd["yawCmd"] = lerpf(float(cmd["yawCmd"]), sp_yaw, ctrl_alpha)
 
 	if ws_connected:
 		if not latest_jsbsim.is_empty():
@@ -1881,13 +1895,80 @@ func _safe_look_at(target: Vector3, up: Vector3) -> void:
 	cam.look_at(target, use_up)
 
 
+func _add_cam_trauma(amount: float) -> void:
+	if cam_trauma <= 0.0:
+		cam_trauma_last_us = Time.get_ticks_usec()
+	cam_trauma = minf(cam_trauma + maxf(0.0, amount), 1.0)
+
+
 func _update_camera(dt: float) -> void:
 	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
+	var nz_g := clampf(float(state.get("nzG", state.get("nz_g", 1.0))), -4.0, 9.0)
+	var nx_g := clampf(float(state.get("nxG", 0.0)), -3.0, 3.0)
+	var ny_g := clampf(float(state.get("nyG", 0.0)), -3.0, 3.0)
+	var mach := clampf(float(state.get("mach", float(state["speedMps"]) / 340.3)), 0.0, 2.5)
+	var qbar_psf := maxf(0.0, float(state.get("qbarPsf", 0.0)))
+	var buffet := clampf(float(state.get("buffet01", 0.0)), 0.0, 1.0)
+	var turb := clampf(float(state.get("turbIntensity01", 0.0)), 0.0, 1.0)
+	var gcomp := clampf(float(state.get("gearCompress01", 0.0)), 0.0, 1.0)
+	var on_ground := bool(state["onGround"])
+	var gs := float(state.get("groundSpeedMps", 0.0)) if on_ground else 0.0
+	var surf := str(state.get("surfaceType", "PAVED"))
+	var thr := float(state.get("throttle01", cmd["throttle01"]))
+
+	# Touchdown jolt (one-shot trauma impulse proportional to sink rate)
+	if on_ground and not _prev_cam_on_ground:
+		var sink_mps := maxf(0.0, -float(state.get("verticalSpeedFpm", 0.0)) / 196.85)
+		_add_cam_trauma(clampf(0.16 + sink_mps * 0.14, 0.16, 0.72))
+	_prev_cam_on_ground = on_ground
+
+	# Real-time trauma decay (independent of Engine.time_scale) + continuous feel sources
+	if cam_trauma > 0.0:
+		var now_us := Time.get_ticks_usec()
+		var real_dt := clampf((now_us - cam_trauma_last_us) / 1000000.0, 0.0, 0.1)
+		cam_trauma_last_us = now_us
+		cam_trauma = maxf(cam_trauma - 1.65 * real_dt, 0.0)
+	var surf_rough := 1.0 if surf == "PAVED" else (2.4 if surf == "GRASS" else 1.25)
+	var roll_vib := clampf((gs / 75.0) * 0.12 * surf_rough, 0.0, 0.28) if on_ground else 0.0
+	var air_vib := clampf(buffet * 0.34 + turb * clampf(qbar_psf / 140.0, 0.25, 1.0) * 0.16, 0.0, 0.42)
+	var eff_trauma := clampf(maxf(cam_trauma, maxf(roll_vib, air_vib)), 0.0, 1.0)
+	var shake := eff_trauma * eff_trauma * cam_shake_strength
+	cam_shake_t += dt * 32.0
+
+	# Dynamic FOV driven by airspeed, Mach, afterburner thrust & load factor
+	var ab_boost := 4.5 if (_is_f16(aircraft_id) and thr > 0.80) else 0.0
+	var base_fov := 58.0
+	var target_fov := base_fov
+	if camera_mode == "chase":
+		target_fov = clampf(base_fov + clampf(float(state["speedMps"]) / 260.0, 0.0, 1.0) * 7.5 + ab_boost + clampf((nz_g - 1.0) * 0.8, -1.5, 3.0), 54.0, 72.0)
+	elif camera_mode == "cockpit":
+		target_fov = clampf(base_fov + clampf(mach * 4.0, 0.0, 4.0) + ab_boost * 0.45, 56.0, 65.0)
+	cam_fov_cur = lerpf(cam_fov_cur, target_fov, 1.0 - exp(-5.0 * dt))
+	cam.fov = cam_fov_cur
+
+	# Critically damped spring-damper pilot head inertia (cockpit POV)
+	var target_head := Vector3(
+		clampf(-ny_g * 0.055, -0.075, 0.075),
+		clampf(-(nz_g - 1.0) * 0.032 - gcomp * 0.045, -0.095, 0.075),
+		clampf(nx_g * 0.042, -0.065, 0.065)
+	)
+	var k_spring := 68.0
+	var c_damp := 15.0
+	cam_head_vel += ((target_head - cam_head_off) * k_spring - cam_head_vel * c_damp) * dt
+	cam_head_off += cam_head_vel * dt
+	cam_head_off = cam_head_off.clamp(Vector3(-0.085, -0.105, -0.075), Vector3(0.085, 0.085, 0.075))
+
+	var s_vec := Vector3(
+		sin(cam_shake_t * 1.73) * 0.65 + sin(cam_shake_t * 3.11) * 0.35,
+		cos(cam_shake_t * 2.29) * 0.70 + sin(cam_shake_t * 4.07) * 0.30,
+		sin(cam_shake_t * 1.37) * 0.55
+	)
+
 	if camera_mode == "atc":
 		cam.global_position = ATC_POS
 		_safe_look_at(aircraft_root.global_position, Vector3.UP)
 	elif camera_mode == "cockpit":
-		var off: Vector3 = (spec["cockpit_offset"] as Vector3) + Vector3(0.0, seat_height_m, 0.0)
+		var off: Vector3 = (spec["cockpit_offset"] as Vector3) + Vector3(0.0, seat_height_m, 0.0) + cam_head_off + s_vec * (shake * 0.045)
 		var aim_dy := -0.04 + tan(deg_to_rad(seat_tilt_deg)) * 25.0
 		cam.global_position = aircraft_root.to_global(off)
 		_safe_look_at(aircraft_root.to_global(off + Vector3(0.0, aim_dy, -25.0)), aircraft_root.global_transform.basis.y)
@@ -1901,14 +1982,26 @@ func _update_camera(dt: float) -> void:
 		cam.global_position = target + off
 		_safe_look_at(target, Vector3.UP)
 	else:
-		var yaw_basis := Basis(Vector3.UP, float(state["headingRad"]))
-		var offset := yaw_basis * Vector3(0.0, float(spec["chase_height"]), float(spec["chase_dist"]))
+		# Agile chase rig: velocity look-ahead + gentle 22% bank horizon lean + spring follow
+		var hdg_rad := float(state["headingRad"])
+		var yaw_basis := Basis(Vector3.UP, hdg_rad)
+		var roll_goal := 0.0 if on_ground else float(state["rollRad"]) * 0.22
+		cam_chase_bank = lerpf(cam_chase_bank, roll_goal, 1.0 - exp(-4.8 * dt))
+		var fwd_dir := Vector3(-sin(hdg_rad), sin(float(state["pitchRad"])) * 0.35, -cos(hdg_rad))
+		var lead_goal := fwd_dir * clampf(float(state["speedMps"]) * 0.045, 0.0, 9.0)
+		cam_chase_lead = cam_chase_lead.lerp(lead_goal, 1.0 - exp(-6.0 * dt))
+		var pull_back := 1.0 + clampf(nx_g * 0.04, -0.05, 0.09)
+		var offset := yaw_basis * Vector3(0.0, float(spec["chase_height"]), float(spec["chase_dist"]) * pull_back)
 		var desired := aircraft_root.global_position + offset
 		if not cam.global_position.is_finite() or cam.global_position.distance_to(desired) > 120.0:
 			cam.global_position = desired
+			cam_chase_lead = lead_goal
+			cam_chase_bank = roll_goal
 		else:
-			cam.global_position = cam.global_position.lerp(desired, 1.0 - exp(-10.0 * dt))
-		_safe_look_at(aircraft_root.global_position + Vector3(0, 1.2, 0), Vector3.UP)
+			cam.global_position = cam.global_position.lerp(desired, 1.0 - exp(-9.0 * dt))
+		cam.global_position += s_vec * (shake * 0.28)
+		var bank_up := Basis(fwd_dir.normalized(), cam_chase_bank) * Vector3.UP
+		_safe_look_at(aircraft_root.global_position + Vector3(0, 1.2, 0) + cam_chase_lead, bank_up)
 	if crash_shake_t > 0.0:
 		crash_shake_t = maxf(0.0, crash_shake_t - dt)
 		var amp := crash_shake_t * 0.45
@@ -2106,4 +2199,14 @@ func _update_hud_and_audio(dt: float) -> void:
 			thr_pct / 100.0, float(state.get("aglM", 0.0)), float(state.get("altM", 0.0)), airport_id
 		)
 
-	sim_audio.update_state(aircraft_id, thr_pct / 100.0, kt, agl_ft, on_ground, stall_warn, dt)
+	sim_audio.update_state(aircraft_id, thr_pct / 100.0, kt, agl_ft, on_ground, stall_warn, dt, {
+		"qbar_psf": float(state.get("qbarPsf", 0.0)),
+		"mach": float(state.get("mach", float(state["speedMps"]) / 340.3)),
+		"buffet01": float(state.get("buffet01", 0.0)),
+		"ground_speed_mps": float(state.get("groundSpeedMps", 0.0)),
+		"vs_fpm": vs_fpm,
+		"surface": surf,
+		"gear01": float(state.get("gear01", 1.0)),
+		"flap_deg": float(state.get("flapDeg", 0.0)),
+		"turb01": float(state.get("turbIntensity01", 0.0)),
+	})

@@ -65,33 +65,88 @@ def is_on_paved_surface(airport_id: str, airport: dict[str, Any], x: float, z: f
     return False
 
 
+def _dryden_sample(
+    sim_time: float, agl_m: float, turb01: float, seed: int
+) -> tuple[float, float, float]:
+    """Deterministic multi-band MIL-F-8785C Dryden turbulence spectrum.
+
+    Computes altitude-dependent length scales (L_u, L_v, L_w), weights 10
+    log-spaced spatial wave numbers per axis by the exact Dryden PSD, and uses
+    fixed phases for seed=0 (bit-exact DT-0 replay) or seeded phases otherwise.
+    """
+    h = max(3.0, min(600.0, float(agl_m)))
+    # MIL-F-8785C low-altitude turbulence scale lengths (converted to meters)
+    h_ft = h * 3.28084
+    lu_m = max(12.0, (h_ft / ((0.177 + 0.000823 * h_ft) ** 1.2)) * 0.3048)
+    lv_m = lu_m
+    lw_m = max(3.0, h)
+    # Reference airspeed proxy keeps spatial wave numbers smooth across approach/cruise
+    v_ref = 48.0
+    sigma_u = turb01 * 4.8 * (0.72 + 0.28 * min(1.0, h / 120.0))
+    sigma_v = sigma_u * 0.88
+    sigma_w = sigma_u * 0.55
+
+    rng = random.Random(seed * 7919 + 131 if seed else 0)
+    # 10 log-spaced incommensurate angular frequencies (0.18..14 rad/s)
+    freqs = (0.18, 0.31, 0.53, 0.89, 1.47, 2.38, 3.81, 5.93, 9.17, 13.8)
+    axes: list[float] = []
+    for sigma, scale_m, is_w in ((sigma_u, lu_m, False), (sigma_v, lv_m, False), (sigma_w, lw_m, True)):
+        if sigma <= 1e-5:
+            axes.append(0.0)
+            continue
+        acc = 0.0
+        w_sum2 = 0.0
+        for f in freqs:
+            k_om = (scale_m * f) / v_ref
+            denom = 1.0 + k_om * k_om
+            if is_w:
+                # Dryden vertical PSD shape: (1 + 3*(Lw*k)^2) / (1 + (Lw*k)^2)^2
+                amp = math.sqrt((1.0 + 3.0 * k_om * k_om) / (denom * denom))
+            else:
+                # Dryden longitudinal/lateral PSD shape: 1 / (1 + (Lu*k)^2)
+                amp = math.sqrt(1.0 / denom)
+            phi = rng.uniform(0.0, 2.0 * math.pi)
+            acc += amp * math.sin(f * sim_time + phi)
+            w_sum2 += 0.5 * amp * amp  # RMS normalization so total variance == sigma^2
+        norm = math.sqrt(max(1e-6, w_sum2))
+        axes.append(sigma * (acc / norm))
+    return axes[0], axes[1], axes[2]
+
+
 def compute_wind_vector(
     weather: dict[str, Any], sim_time: float, agl_m: float, seed: int = 0
 ) -> tuple[float, float, float]:
     """Compute (wind_north_mps, wind_east_mps, wind_down_mps) from weather state.
 
-    Follows meteorological FROM direction (0 deg = from North => blows South => -N).
+    Follows meteorological FROM direction (0 deg = from North => blows South => -N)
+    with a logarithmic atmospheric boundary layer near the ground, non-cyclic
+    gust squalls, and a 10-band MIL-F-8785C Dryden turbulence spectrum.
     """
     w_spd = float(weather.get("windSpeedMps", 0.0))
     from_rad = float(weather.get("windDirDeg", 0.0)) * DEG
-    wn = -w_spd * math.cos(from_rad)
-    we = -w_spd * math.sin(from_rad)
+    # Logarithmic surface boundary layer (z0=0.05 m open airfield, ref=10 m AGL)
+    # Clamped >= 0.45 so taxi/takeoff crosswind remains physically felt on the runway.
+    bl_h = max(0.35, float(agl_m))
+    bl_scale = clamp(math.log(bl_h / 0.05) / math.log(10.0 / 0.05), 0.45, 1.18) if w_spd > 0.05 else 1.0
+    eff_spd = w_spd * bl_scale
+    wn = -eff_spd * math.cos(from_rad)
+    we = -eff_spd * math.sin(from_rad)
     wd = 0.0
 
     gust = float(weather.get("gustMps", 0.0))
     if gust > 0.01:
-        g_env = 0.5 + 0.5 * math.sin(0.55 * sim_time) * math.cos(0.23 * sim_time + 0.7)
+        t_g = sim_time + (random.Random(seed + 17).uniform(0.0, 500.0) if seed else 0.0)
+        g_raw = 0.55 * math.sin(0.41 * t_g) + 0.30 * math.sin(0.97 * t_g + 1.3) + 0.15 * math.cos(1.73 * t_g + 0.6)
+        g_env = clamp(0.42 + 0.58 * g_raw, 0.0, 1.0)
         wn += -gust * g_env * math.cos(from_rad)
         we += -gust * g_env * math.sin(from_rad)
 
     turb = float(weather.get("turbulence01", 0.0))
     if turb > 0.01:
-        amp = turb * 4.5
-        # seed 0 keeps the reference pattern; any other seed shifts the turbulence in time
-        t = sim_time + (random.Random(seed).uniform(0.0, 1000.0) if seed else 0.0)
-        wn += amp * (0.55 * math.sin(1.9 * t) + 0.45 * math.cos(4.3 * t + 1.1))
-        we += amp * (0.60 * math.cos(2.3 * t + 0.4) + 0.40 * math.sin(5.1 * t))
-        wd += amp * 0.35 * (0.65 * math.sin(2.7 * t) + 0.35 * math.sin(6.1 * t + 0.9))
+        du, dv, dw = _dryden_sample(sim_time, agl_m, turb, seed)
+        wn += du
+        we += dv
+        wd += dw
 
     shear = float(weather.get("windShear01", 0.0))
     if shear > 0.01 and agl_m < 140.0:

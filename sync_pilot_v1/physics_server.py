@@ -1249,6 +1249,24 @@ class JSBSimRunner:
             workload_score=self.workload_score,
         )
         out = tf.to_legacy_dict()
+        # Real physical feel signals (G-loads, Mach, dynamic pressure, buffet, gear strut compression)
+        nz_g = clamp(-_finite(fdm["accelerations/n-pilot-z-norm"], -1.0), -6.0, 12.0)
+        nx_g = clamp(_finite(fdm["accelerations/n-pilot-x-norm"], 0.0), -4.0, 4.0)
+        ny_g = clamp(_finite(fdm["accelerations/n-pilot-y-norm"], 0.0), -4.0, 4.0)
+        mach = max(0.0, _finite(fdm["velocities/mach"], 0.0))
+        qbar_psf = max(0.0, _finite(fdm["aero/qbar-psf"], 0.0))
+        sb_rad = _finite(fdm["fcs/speedbrake-pos-rad"], 0.0) if self.aircraft_id == "f16" else 0.0
+        aoa_buf = clamp((abs(aoa_deg) - 10.5) / 5.5, 0.0, 1.0) if (not on_ground and speed_mps > 18.0) else 0.0
+        mach_buf = clamp((mach - 0.78) / 0.18, 0.0, 1.0) if not on_ground else 0.0
+        sb_buf = clamp(abs(sb_rad) * 1.1, 0.0, 0.6) * clamp(qbar_psf / 120.0, 0.0, 1.0)
+        gear_buf = 0.25 * gear_pos * clamp((speed_mps - 90.0) / 50.0, 0.0, 1.0) if not on_ground else 0.0
+        buffet01 = clamp(max(aoa_buf, mach_buf, sb_buf, gear_buf), 0.0, 1.0)
+        g_comp = max(
+            _finite(fdm["gear/unit[0]/compression-ft"], 0.0),
+            _finite(fdm["gear/unit[1]/compression-ft"], 0.0),
+            _finite(fdm["gear/unit[2]/compression-ft"], 0.0),
+        )
+        gear_compress01 = clamp(g_comp / 0.9, 0.0, 1.0)
         out.update(
             {
                 "airportId": self.airport_id,
@@ -1257,6 +1275,15 @@ class JSBSimRunner:
                 "pRadSec": _finite(fdm["velocities/p-rad_sec"], 0.0),
                 "qRadSec": _finite(fdm["velocities/q-rad_sec"], 0.0),
                 "rRadSec": _finite(fdm["velocities/r-rad_sec"], 0.0),
+                "nz_g": round(nz_g, 4),
+                "nzG": round(nz_g, 4),
+                "nxG": round(nx_g, 4),
+                "nyG": round(ny_g, 4),
+                "mach": round(mach, 4),
+                "qbarPsf": round(qbar_psf, 2),
+                "buffet01": round(buffet01, 4),
+                "gearCompress01": round(gear_compress01, 4),
+                "turbIntensity01": round(clamp(float(self.weather.get("turbulence01", 0.0)), 0.0, 1.0), 4),
                 "autonomyPolicy": self.autonomy_policy,
                 "autonomyLatencyMs": round(_finite(self.autonomy_latency_ms, 0.0), 3),
                 "riskScore": round(_finite(self.risk_score, 0.0), 3),
