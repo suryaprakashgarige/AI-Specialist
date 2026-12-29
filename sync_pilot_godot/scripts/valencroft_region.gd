@@ -202,15 +202,23 @@ func _apply_castle_pbr(mi: MeshInstance3D) -> void:
 
 func _apply_dam_pbr(mi: MeshInstance3D) -> void:
 	_ensure_airfield_pbr_mats()
-	var stone_m := _rwy_conc_mat.duplicate() as StandardMaterial3D
-	stone_m.albedo_color = Color(0.76, 0.75, 0.72)
-	stone_m.uv1_scale = Vector3(0.05, 0.05, 0.05)
+	var sh_conc := load("res://shaders/weathered_concrete.gdshader") as Shader
+	var stone_m: Material = _rwy_conc_mat
+	if sh_conc != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh_conc
+		sm.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+		sm.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+		sm.set_shader_parameter("base_tint", Color(0.51, 0.50, 0.48))
+		sm.set_shader_parameter("uv_scale", 0.016)
+		sm.set_shader_parameter("wet_strength", 0.0)
+		stone_m = sm
 	for si in mi.mesh.get_surface_count():
 		var m := mi.get_active_material(si)
 		if m == null:
 			continue
 		var rn := String(m.resource_name)
-		if (rn == "dam" or rn == "concrete" or rn == "stone") and _rwy_conc_mat != null:
+		if (rn == "dam" or rn == "concrete" or rn == "stone") and stone_m != null:
 			mi.set_surface_override_material(si, stone_m)
 
 

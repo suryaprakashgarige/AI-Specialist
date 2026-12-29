@@ -88,6 +88,9 @@ func build(
 	# 2D. Sloped rock-armor riprap seawalls & concrete coping curbs on Bay Intl, Container Port, and Downtown Heliport
 	_build_riprap_seawalls()
 
+	# 2E. Bay Intl island PBR airfield ground overlay (mowed grass, concrete slab apron, parallel asphalt taxiways)
+	_build_bay_intl_ground_overlay()
+
 	# 3. Flush sea plane covering Aegis [-12800..+107200] x [+50000..+170000] + non-overlapping aprons
 	if sh_sea != null:
 		ocean_mat = ShaderMaterial.new()
@@ -1059,6 +1062,61 @@ func _build_flat_runway_lights() -> void:
 		mmi.material_override = pm_mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		grp.add_child(mmi)
+
+
+func _build_bay_intl_ground_overlay() -> void:
+	var sh_bay := load("res://shaders/bay_intl_ground.gdshader") as Shader
+	if sh_bay == null:
+		return
+	var wc := WorldCollider.new()
+	wc.load_airport("intl_hub_v1")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var step := 60.0
+	var x0 := 13800.0; var x1 := 17940.0
+	var z0 := 70960.0; var z1 := 76040.0
+	var nx := int((x1 - x0) / step)
+	var nz := int((z1 - z0) / step)
+	var quads := 0
+	var y_ov := 5.22 # Safely above plateau 5.00 m and safely under runways (5.65 m) & terminal apron (5.60 m)
+	for iz in nz:
+		var pz := z0 + float(iz) * step
+		for ix in nx:
+			var px := x0 + float(ix) * step
+			if wc.sample_aegis_y(px, pz) < 4.92: continue
+			if wc.sample_aegis_y(px + step, pz) < 4.92: continue
+			if wc.sample_aegis_y(px + step, pz + step) < 4.92: continue
+			if wc.sample_aegis_y(px, pz + step) < 4.92: continue
+			var p00 := Vector3(px, y_ov, pz)
+			var p10 := Vector3(px + step, y_ov, pz)
+			var p11 := Vector3(px + step, y_ov, pz + step)
+			var p01 := Vector3(px, y_ov, pz + step)
+			st.set_normal(Vector3.UP); st.add_vertex(p00)
+			st.set_normal(Vector3.UP); st.add_vertex(p10)
+			st.set_normal(Vector3.UP); st.add_vertex(p11)
+			st.set_normal(Vector3.UP); st.add_vertex(p00)
+			st.set_normal(Vector3.UP); st.add_vertex(p11)
+			st.set_normal(Vector3.UP); st.add_vertex(p01)
+			quads += 1
+	if quads == 0:
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = sh_bay
+	mat.set_shader_parameter("grass_alb", load("res://assets/pbr_cc0/grass_ground/grass_ground_diffuse_1k.png"))
+	mat.set_shader_parameter("grass_nrm", load("res://assets/pbr_cc0/grass_ground/grass_ground_nor_gl_1k.png"))
+	mat.set_shader_parameter("asphalt_alb", load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_diffuse_1k.png"))
+	mat.set_shader_parameter("asphalt_nrm", load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_nor_gl_1k.png"))
+	mat.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+	mat.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+	mat.set_shader_parameter("night_factor", 0.0)
+	_city_mats.append(mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "BayIntlGroundOverlay"
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	print("AEGIS BayIntlGroundOverlay quads=%d" % quads)
 
 
 func _build_riprap_seawalls() -> void:

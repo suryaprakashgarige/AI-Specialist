@@ -127,6 +127,9 @@ func build(
 	# 4C. Reinforced concrete pier caissons + shore abutment ramps grounding Korshaven Harbor Bridge (IC_06)
 	_build_harbor_bridge_foundations()
 
+	# 4D. Animated cascading spillway waterfall, plunge-pool whitewater foam & rising mist on Ironhorn Arch Dam (IC_01)
+	_build_arch_dam_spillway_fx()
+
 	# 5. Instanced conifer pines + SE karst broadleaf trees
 	_build_forests(tex_pine, tex_broadleaf, sh_foliage)
 
@@ -247,18 +250,253 @@ func _apply_landmark_fixups(node: Node) -> void:
 
 func _apply_dam_pbr(mi: MeshInstance3D) -> void:
 	_ensure_airfield_pbr_mats()
-	var wet_m := _rwy_conc_mat.duplicate() as StandardMaterial3D
-	wet_m.albedo_color = Color(0.42, 0.46, 0.42)
-	wet_m.roughness = 0.36
+	var sh_conc := load("res://shaders/weathered_concrete.gdshader") as Shader
+	var dam_m: Material = _rwy_conc_mat
+	var spill_m: Material = _rwy_conc_mat
+	if sh_conc != null:
+		var dm := ShaderMaterial.new()
+		dm.shader = sh_conc
+		dm.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+		dm.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+		dm.set_shader_parameter("base_tint", Color(0.51, 0.50, 0.48))
+		dm.set_shader_parameter("uv_scale", 0.015)
+		dm.set_shader_parameter("wet_bottom_y", 500.0)
+		dm.set_shader_parameter("wet_top_y", 516.0)
+		dm.set_shader_parameter("wet_strength", 0.85)
+		dam_m = dm
+		var sm := ShaderMaterial.new()
+		sm.shader = sh_conc
+		sm.set_shader_parameter("conc_alb", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png"))
+		sm.set_shader_parameter("conc_nrm", load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png"))
+		sm.set_shader_parameter("base_tint", Color(0.40, 0.44, 0.43))
+		sm.set_shader_parameter("uv_scale", 0.017)
+		sm.set_shader_parameter("is_spillway", 1.0)
+		sm.set_shader_parameter("wet_strength", 1.0)
+		spill_m = sm
 	for si in mi.mesh.get_surface_count():
 		var m := mi.get_active_material(si)
 		if m == null:
 			continue
 		var rn := String(m.resource_name)
-		if rn == "Concrete" and _rwy_conc_mat != null:
-			mi.set_surface_override_material(si, _rwy_conc_mat)
-		elif rn == "WetConcrete":
-			mi.set_surface_override_material(si, wet_m)
+		if rn == "Concrete" and dam_m != null:
+			mi.set_surface_override_material(si, dam_m)
+		elif rn == "WetConcrete" and spill_m != null:
+			mi.set_surface_override_material(si, spill_m)
+
+
+func _build_arch_dam_spillway_fx() -> void:
+	var linst := get_node_or_null("IronhornLandmarks")
+	if linst == null:
+		return
+	var found := _find_lm_mesh(linst, Transform3D.IDENTITY, "Landmarks_All")
+	if found.is_empty():
+		return
+	var mi := found[0] as MeshInstance3D
+	var xf: Transform3D = found[1]
+	if mi.mesh == null:
+		return
+
+	# Extract exact downstream-facing WetConcrete spillway chute triangles in world coordinates
+	var st_fall := SurfaceTool.new()
+	st_fall.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tri_cnt := 0
+	var base_pts: Array[Vector3] = []
+	var avg_n := Vector3.ZERO
+	for si in mi.mesh.get_surface_count():
+		var mat := mi.mesh.surface_get_material(si)
+		if mat == null or String(mat.resource_name) != "WetConcrete":
+			continue
+		var arr := mi.mesh.surface_get_arrays(si)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idxs: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var count := idxs.size() if not idxs.is_empty() else verts.size()
+		for k in range(0, count - 2, 3):
+			var i0 := idxs[k] if not idxs.is_empty() else k
+			var i1 := idxs[k + 1] if not idxs.is_empty() else k + 1
+			var i2 := idxs[k + 2] if not idxs.is_empty() else k + 2
+			var w0 := xf * verts[i0]
+			var w1 := xf * verts[i1]
+			var w2 := xf * verts[i2]
+			var c := (w0 + w1 + w2) / 3.0
+			if c.x < -56150.0 or c.x > -55650.0 or c.z < -6050.0 or c.z > -5700.0:
+				continue
+			var fn := (w2 - w0).cross(w1 - w0).normalized()
+			if norms.size() == verts.size():
+				var an := ((xf.basis * norms[i0]) + (xf.basis * norms[i1]) + (xf.basis * norms[i2])).normalized()
+				if fn.dot(an) < 0.0: fn = -fn
+			if fn.z < 0.30:
+				continue
+			avg_n += fn
+			for wp_v in [w0, w1, w2]:
+				var wp: Vector3 = wp_v
+				var ty := clampf((wp.y - 500.0) / 230.0, 0.0, 1.0)
+				# Parabolic outward spill arc curving forward toward the plunge pool
+				var push := 2.4 + pow(1.0 - ty, 1.85) * 16.0
+				var vp := wp + fn * push
+				if vp.y < 504.0:
+					base_pts.append(vp)
+				st_fall.set_normal(fn)
+				st_fall.set_uv(Vector2(clampf((wp.x + 56016.0) / 288.0, 0.0, 1.0), 1.0 - ty))
+				st_fall.add_vertex(vp)
+			tri_cnt += 1
+	if tri_cnt == 0:
+		return
+
+	var grp := Node3D.new()
+	grp.name = "IronhornDamSpillwayFX"
+	add_child(grp)
+	var out_n := Vector3(avg_n.x, 0.0, avg_n.z).normalized()
+	if out_n.length() < 0.1:
+		out_n = Vector3(-0.4065, 0.0, 0.9137)
+	var side_n := Vector3(-out_n.z, 0.0, out_n.x)
+
+	# 1. Animated cascading whitewater spillway curtain (smooth scrolling texture noise — zero grid blocks!)
+	var noise_tex := load("res://assets/pbr_cc0/cliff_side/cliff_side_diffuse_1k.png") as Texture2D
+	var wave_tex := load("res://assets/foliage/tex_ocean_wave_normal.png") as Texture2D
+	var sh_fall := Shader.new()
+	sh_fall.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+uniform sampler2D streak_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ripple_tex : filter_linear_mipmap, repeat_enable;
+varying vec3 v_wp;
+varying vec2 v_uv;
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_uv = UV;
+}
+void fragment() {
+	float t = TIME * 0.42;
+	float s1 = texture(streak_tex, vec2(v_uv.x * 3.8, v_wp.y * 0.0055 + t)).g;
+	float s2 = texture(streak_tex, vec2(v_uv.x * 7.5 + 0.37, v_wp.y * 0.0115 + t * 1.48)).r;
+	float s3 = texture(ripple_tex, vec2(v_uv.x * 5.2 - 0.19, v_wp.y * 0.0080 + t * 1.12)).g;
+	float flow = clamp(s1 * 0.44 + s2 * 0.32 + s3 * 0.34, 0.0, 1.0);
+	float ribbon = smoothstep(0.18, 0.72, flow);
+	float fine_str = smoothstep(0.32, 0.85, sin(v_uv.x * 95.0 + s3 * 8.0) * 0.25 + flow * 0.85);
+	float crest_foam = smoothstep(0.0, 0.10, 1.0 - v_uv.y);
+	float plunge_foam = smoothstep(0.72, 1.0, v_uv.y);
+	float side_fade = smoothstep(0.0, 0.14, v_uv.x) * (1.0 - smoothstep(0.86, 1.0, v_uv.x));
+	float white_mix = clamp(ribbon * 0.65 + fine_str * 0.35 + crest_foam * 0.4 + plunge_foam * 0.6, 0.0, 1.0);
+	ALBEDO = mix(vec3(0.42, 0.64, 0.74), vec3(0.92, 0.96, 1.0), white_mix);
+	ALPHA = clamp((0.34 + ribbon * 0.48 + plunge_foam * 0.36) * side_fade, 0.0, 0.88);
+}
+"""
+	var fall_mat := ShaderMaterial.new()
+	fall_mat.shader = sh_fall
+	if noise_tex != null:
+		fall_mat.set_shader_parameter("streak_tex", noise_tex)
+	if wave_tex != null:
+		fall_mat.set_shader_parameter("ripple_tex", wave_tex)
+	var fall_mi := MeshInstance3D.new()
+	fall_mi.name = "SpillwayCurtain"
+	fall_mi.mesh = st_fall.commit()
+	fall_mi.material_override = fall_mat
+	fall_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grp.add_child(fall_mi)
+
+	# 2. Compute plunge center right below the spillway arc
+	var plunge_c := Vector3(-55872.0, 500.4, -5835.0)
+	if not base_pts.is_empty():
+		var sum_p := Vector3.ZERO
+		for p in base_pts:
+			sum_p += p
+		plunge_c = sum_p / float(base_pts.size())
+		plunge_c.y = 500.4
+
+	# 3. Churning plunge-pool whitewater foam apron extending 240 m downstream along canyon river
+	var st_foam := SurfaceTool.new()
+	st_foam.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_w := 160.0
+	var len_d := 230.0
+	var f0 := plunge_c - side_n * half_w - out_n * 18.0
+	var f1 := plunge_c + side_n * half_w - out_n * 18.0
+	var f2 := plunge_c + side_n * (half_w * 1.10) + out_n * len_d
+	var f3 := plunge_c - side_n * (half_w * 1.10) + out_n * len_d
+	st_foam.set_normal(Vector3.UP); st_foam.set_uv(Vector2(0, 0)); st_foam.add_vertex(f0)
+	st_foam.set_normal(Vector3.UP); st_foam.set_uv(Vector2(1, 0)); st_foam.add_vertex(f1)
+	st_foam.set_normal(Vector3.UP); st_foam.set_uv(Vector2(1, 1)); st_foam.add_vertex(f2)
+	st_foam.set_normal(Vector3.UP); st_foam.set_uv(Vector2(0, 0)); st_foam.add_vertex(f0)
+	st_foam.set_normal(Vector3.UP); st_foam.set_uv(Vector2(1, 1)); st_foam.add_vertex(f2)
+	st_foam.set_normal(Vector3.UP); st_foam.set_uv(Vector2(0, 1)); st_foam.add_vertex(f3)
+	var sh_foam := Shader.new()
+	sh_foam.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D wave_tex : filter_linear_mipmap, repeat_enable;
+varying vec2 v_uv;
+void vertex() { v_uv = UV; }
+void fragment() {
+	float t = TIME * 0.22;
+	float f1 = texture(foam_tex, vec2(v_uv.x * 3.0, v_uv.y * 2.4 - t)).r;
+	float f2 = texture(wave_tex, vec2(v_uv.x * 4.8 + 0.31, v_uv.y * 3.6 - t * 1.55)).g;
+	float boil = smoothstep(0.18, 0.78, f1 * 0.56 + f2 * 0.52);
+	float side_fade = smoothstep(0.0, 0.28, v_uv.x) * (1.0 - smoothstep(0.72, 1.0, v_uv.x));
+	float down_fade = (1.0 - smoothstep(0.16, 0.96, v_uv.y)) * smoothstep(0.0, 0.08, v_uv.y);
+	float core_boil = (1.0 - smoothstep(0.0, 0.30, v_uv.y)) * 0.58;
+	ALBEDO = mix(vec3(0.64, 0.78, 0.84), vec3(0.95, 0.97, 1.0), clamp(boil + core_boil, 0.0, 1.0));
+	ALPHA = clamp((boil * 0.76 + core_boil) * side_fade * down_fade, 0.0, 0.82);
+}
+"""
+	var foam_mat := ShaderMaterial.new()
+	foam_mat.shader = sh_foam
+	if noise_tex != null:
+		foam_mat.set_shader_parameter("foam_tex", noise_tex)
+	if wave_tex != null:
+		foam_mat.set_shader_parameter("wave_tex", wave_tex)
+	var foam_mi := MeshInstance3D.new()
+	foam_mi.name = "SpillwayPlungeFoam"
+	foam_mi.mesh = st_foam.commit()
+	foam_mi.material_override = foam_mat
+	foam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grp.add_child(foam_mi)
+
+	# 4. Soft rising spray mist sheets at the plunge base (smooth texture FBM + radial UV fade)
+	var sh_mist := Shader.new()
+	sh_mist.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+uniform sampler2D mist_tex : filter_linear_mipmap, repeat_enable;
+varying vec2 v_uv;
+void vertex() { v_uv = UV; }
+void fragment() {
+	vec2 centered = v_uv * 2.0 - 1.0;
+	float rad = 1.0 - smoothstep(0.15, 0.95, length(centered));
+	float w = texture(mist_tex, vec2(v_uv.x * 1.4, v_uv.y * 1.1 + TIME * 0.09)).r * 0.62
+		+ texture(mist_tex, vec2(v_uv.x * 2.8 + 0.43, v_uv.y * 2.2 + TIME * 0.14)).g * 0.48;
+	ALBEDO = vec3(0.86, 0.90, 0.94);
+	ALPHA = clamp(rad * smoothstep(0.14, 0.72, w) * 0.62, 0.0, 0.56);
+}
+"""
+	var mist_mat := ShaderMaterial.new()
+	mist_mat.shader = sh_mist
+	if noise_tex != null:
+		mist_mat.set_shader_parameter("mist_tex", noise_tex)
+	var dam_yaw := -atan2(out_n.z, out_n.x) + PI * 0.5
+	for mi_i in 3:
+		var q := QuadMesh.new()
+		q.size = Vector2(310.0 - float(mi_i) * 35.0, 82.0 + float(mi_i) * 14.0)
+		var m_mi := MeshInstance3D.new()
+		m_mi.name = "SpillwayMist_%d" % mi_i
+		m_mi.mesh = q
+		m_mi.position = plunge_c + out_n * (18.0 + float(mi_i) * 28.0) + Vector3(0.0, 26.0 + float(mi_i) * 8.0, 0.0)
+		m_mi.rotation.y = dam_yaw + (float(mi_i) - 1.0) * 0.14
+		m_mi.material_override = mist_mat
+		m_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grp.add_child(m_mi)
+	print("IRONHORN spillway VFX emitted tris=%d plunge=%s" % [tri_cnt, plunge_c])
+
+
+func _find_lm_mesh(n: Node, px: Transform3D, target: String) -> Array:
+	var xf := px * ((n as Node3D).transform if n is Node3D else Transform3D.IDENTITY)
+	if n is MeshInstance3D and String(n.name) == target:
+		return [n, xf]
+	for ch in n.get_children():
+		var r := _find_lm_mesh(ch, xf, target)
+		if not r.is_empty():
+			return r
+	return []
 
 
 # Remove misplaced floating concrete viaduct arch near Sidewinder Forward (D10: zero canyon/road underneath)
