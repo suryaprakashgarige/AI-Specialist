@@ -1,0 +1,392 @@
+{
+  "region": "Aegis Bay & Proving Plains",
+  "x_min_m": -12800.0,
+  "x_max_m": 107200.0,
+  "z_min_m": 50000.0,
+  "z_max_m": 170000.0,
+  "height_grid_n": 1025,
+  "airfields": [
+    {
+      "id": "bay_intl_l",
+      "name": "Bay Intl 18L/36R",
+      "zone": "TRACON_BAY",
+      "e": 28.0,
+      "n": 96.5,
+      "len_m": 3400.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0,
+      "elev_a_m": 5.0,
+      "elev_b_m": 5.0,
+      "grade_pct": 0.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.78,
+      "ils": true,
+      "lighting": "CAT_IIIB",
+      "x": 15200.0,
+      "y": 5.0,
+      "z": 73500.0,
+      "elev_m": 5.0
+    },
+    {
+      "id": "bay_intl_r",
+      "name": "Bay Intl 18R/36L",
+      "zone": "TRACON_BAY",
+      "e": 29.35,
+      "n": 96.5,
+      "len_m": 3400.0,
+      "width_m": 60.0,
+      "hdg_deg": 0.0,
+      "elev_a_m": 5.0,
+      "elev_b_m": 5.0,
+      "grade_pct": 0.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.78,
+      "ils": true,
+      "lighting": "CAT_IIIB",
+      "x": 16550.0,
+      "y": 5.0,
+      "z": 73500.0,
+      "elev_m": 5.0
+    },
+    {
+      "id": "harbor_city",
+      "name": "Harbor City Regional",
+      "zone": "TRACON_BAY",
+      "e": 45.2,
+      "n": 92.6,
+      "len_m": 1900.0,
+      "width_m": 45.0,
+      "hdg_deg": 55.0,
+      "elev_a_m": 8.0,
+      "elev_b_m": 8.0,
+      "grade_pct": 0.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.76,
+      "ils": true,
+      "lighting": "PRECISION",
+      "x": 32400.0,
+      "y": 8.0,
+      "z": 77400.0,
+      "elev_m": 8.0
+    },
+    {
+      "id": "breakwater_stol",
+      "name": "Breakwater STOL",
+      "zone": "TRACON_BAY",
+      "e": 16.5,
+      "n": 77.6,
+      "len_m": 840.0,
+      "width_m": 30.0,
+      "hdg_deg": 12.0,
+      "elev_a_m": 4.5,
+      "elev_b_m": 4.5,
+      "grade_pct": 0.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.74,
+      "ils": false,
+      "lighting": "VFR_EDGE",
+      "x": 3700.0,
+      "y": 4.5,
+      "z": 92400.0,
+      "elev_m": 4.5
+    },
+    {
+      "id": "bay_heliport",
+      "name": "Downtown Bay Heliport",
+      "zone": "TRACON_BAY",
+      "e": 31.0,
+      "n": 78.2,
+      "len_m": 180.0,
+      "width_m": 90.0,
+      "hdg_deg": 90.0,
+      "elev_a_m": 5.0,
+      "elev_b_m": 5.0,
+      "grade_pct": 0.0,
+      "surface": "CONCRETE",
+      "friction_mu": 0.8,
+      "ils": false,
+      "lighting": "HELIPAD",
+      "x": 18200.0,
+      "y": 5.0,
+      "z": 91800.0,
+      "elev_m": 5.0
+    },
+    {
+      "id": "prairie_field",
+      "name": "Prairie GA Field",
+      "zone": "FARMLAND_PLAIN",
+      "e": 53.5,
+      "n": 50.8,
+      "len_m": 1150.0,
+      "width_m": 30.0,
+      "hdg_deg": 90.0,
+      "elev_a_m": 16.0,
+      "elev_b_m": 16.0,
+      "grade_pct": 0.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.72,
+      "ils": false,
+      "lighting": "VFR_EDGE",
+      "x": 40700.0,
+      "y": 16.0,
+      "z": 119200.0,
+      "elev_m": 16.0
+    },
+    {
+      "id": "atoll_dark",
+      "name": "Atoll Dark (Unlit)",
+      "zone": "BLACK_HOLE_ATOLL",
+      "e": 91.0,
+      "n": 94.0,
+      "len_m": 1650.0,
+      "width_m": 36.0,
+      "hdg_deg": 72.0,
+      "elev_a_m": 5.0,
+      "elev_b_m": 5.0,
+      "grade_pct": 0.0,
+      "surface": "CORAL_ASPHALT",
+      "friction_mu": 0.7,
+      "ils": false,
+      "lighting": "BLACK_HOLE_UNLIT",
+      "black_hole": true,
+      "x": 78200.0,
+      "y": 5.0,
+      "z": 76000.0,
+      "elev_m": 5.0
+    },
+    {
+      "id": "ridge_6",
+      "name": "Ridge 6% Sloped",
+      "zone": "SLOPED_RIDGE",
+      "e": 92.2,
+      "n": 59.0,
+      "len_m": 1100.0,
+      "width_m": 36.0,
+      "hdg_deg": 90.0,
+      "elev_a_m": 185.0,
+      "elev_b_m": 251.0,
+      "grade_pct": 6.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.74,
+      "ils": false,
+      "lighting": "STOL_SLOPE",
+      "x": 79400.0,
+      "y": 218.0,
+      "z": 111000.0,
+      "elev_m": 218.0
+    },
+    {
+      "id": "terrace_10",
+      "name": "Terrace 10% Sloped",
+      "zone": "SLOPED_RIDGE",
+      "e": 99.0,
+      "n": 49.5,
+      "len_m": 820.0,
+      "width_m": 30.0,
+      "hdg_deg": 20.0,
+      "elev_a_m": 340.0,
+      "elev_b_m": 422.0,
+      "grade_pct": 10.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.72,
+      "ils": false,
+      "lighting": "STOL_SLOPE",
+      "x": 86200.0,
+      "y": 381.0,
+      "z": 120500.0,
+      "elev_m": 381.0
+    },
+    {
+      "id": "lukla_16",
+      "name": "Lukla-16 Extreme",
+      "zone": "SLOPED_RIDGE",
+      "e": 104.8,
+      "n": 42.5,
+      "len_m": 560.0,
+      "width_m": 26.0,
+      "hdg_deg": 345.0,
+      "elev_a_m": 560.0,
+      "elev_b_m": 649.6,
+      "grade_pct": 16.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.68,
+      "ils": false,
+      "lighting": "STOL_SLOPE",
+      "x": 92000.0,
+      "y": 604.8,
+      "z": 127500.0,
+      "elev_m": 604.8
+    },
+    {
+      "id": "whiteout_ice",
+      "name": "Whiteout Ice Shelf",
+      "zone": "ARCTIC_WHITEOUT",
+      "e": 61.5,
+      "n": 16.5,
+      "len_m": 2400.0,
+      "width_m": 60.0,
+      "hdg_deg": 105.0,
+      "elev_a_m": 18.0,
+      "elev_b_m": 18.0,
+      "grade_pct": 0.0,
+      "surface": "ICE",
+      "friction_mu": 0.15,
+      "ils": true,
+      "lighting": "WHITEOUT_FLAGS",
+      "x": 48700.0,
+      "y": 18.0,
+      "z": 153500.0,
+      "elev_m": 18.0
+    }
+  ],
+  "hazards": [
+    {
+      "id": "tracon_bay",
+      "name": "Megacity Class B TRACON",
+      "type": "MULTI_AIRPORT_TRAFFIC",
+      "x": 20200.0,
+      "z": 84000.0,
+      "radius_m": 22000.0,
+      "notes": "Parallel ILS + crossing Harbor City departures + skyscraper obstacles + port cranes"
+    },
+    {
+      "id": "farmland_engine_out",
+      "name": "Forced-Landing Plain",
+      "type": "DECOY_HIGHWAY_ENGINE_OUT",
+      "x": 39200.0,
+      "z": 120000.0,
+      "radius_m": 24000.0,
+      "notes": "Organic fields vs straight decoy highways (Route 1 & Route 7) + powerline corridor"
+    },
+    {
+      "id": "black_hole_atoll",
+      "name": "Black-Hole Night Atoll",
+      "type": "BLACK_HOLE_OPTICAL_ILLUSION",
+      "x": 78200.0,
+      "z": 76000.0,
+      "radius_m": 12000.0,
+      "notes": "Zero peripheral lights over pitch-black ocean; forces radar altimeter / instrument slope discipline"
+    },
+    {
+      "id": "sloped_ridge",
+      "name": "Sloped Runway Ridge",
+      "type": "SLOPED_STOL_GRADE_6_16",
+      "x": 85700.0,
+      "z": 120000.0,
+      "radius_m": 15000.0,
+      "notes": "True 6%, 10%, 16% uphill-landing / downhill-takeoff grades"
+    },
+    {
+      "id": "arctic_whiteout",
+      "name": "Arctic Whiteout Shelf",
+      "type": "IFR_WHITEOUT_LOW_MU",
+      "x": 48700.0,
+      "z": 153500.0,
+      "radius_m": 25000.0,
+      "ceiling_m": 60.0,
+      "vis_m": 450.0,
+      "friction_mu": 0.15,
+      "notes": "Featureless zero-horizon snow/ice sheet with mu=0.15 ice runway"
+    }
+  ],
+  "landmarks": [
+    {
+      "pos": [
+        15000.0,
+        260.0,
+        93800.0
+      ],
+      "label": "CITY",
+      "name": "Aegis Megacity",
+      "color": [
+        0.76,
+        0.88,
+        1.0
+      ]
+    },
+    {
+      "pos": [
+        6800.0,
+        45.0,
+        83500.0
+      ],
+      "label": "PORT",
+      "name": "Container Port",
+      "color": [
+        1.0,
+        0.72,
+        0.36
+      ]
+    },
+    {
+      "pos": [
+        18900.0,
+        65.0,
+        82400.0
+      ],
+      "label": "BRDG",
+      "name": "Bay Bridges",
+      "color": [
+        0.85,
+        0.9,
+        0.96
+      ]
+    },
+    {
+      "pos": [
+        29200.0,
+        22.0,
+        120000.0
+      ],
+      "label": "HWY",
+      "name": "Decoy Highways",
+      "color": [
+        0.98,
+        0.86,
+        0.42
+      ]
+    },
+    {
+      "pos": [
+        78200.0,
+        12.0,
+        76000.0
+      ],
+      "label": "DARK",
+      "name": "Black-Hole Atoll",
+      "color": [
+        0.65,
+        0.45,
+        0.98
+      ]
+    },
+    {
+      "pos": [
+        92000.0,
+        650.0,
+        127500.0
+      ],
+      "label": "16%",
+      "name": "Lukla-16 Slope",
+      "color": [
+        1.0,
+        0.42,
+        0.36
+      ]
+    },
+    {
+      "pos": [
+        50800.0,
+        28.0,
+        151800.0
+      ],
+      "label": "ICE",
+      "name": "Arctic Station",
+      "color": [
+        0.58,
+        0.92,
+        1.0
+      ]
+    }
+  ]
+}

@@ -92,6 +92,27 @@ var fs_x_max := 74240.0
 var fs_z_min := -30720.0
 var fs_z_max := 30720.0
 var fs_airfields: Array = []
+var ih_heights := PackedFloat32Array()
+var ih_n := 0
+var ih_x_min := -112800.0
+var ih_x_max := -12800.0
+var ih_z_min := -50000.0
+var ih_z_max := 50000.0
+var ih_airfields: Array = []
+var va_heights := PackedFloat32Array()
+var va_n := 0
+var va_x_min := -94280.0
+var va_x_max := 55720.0
+var va_z_min := -200000.0
+var va_z_max := -50000.0
+var va_airfields: Array = []
+var ae_heights := PackedFloat32Array()
+var ae_n := 0
+var ae_x_min := -12800.0
+var ae_x_max := 107200.0
+var ae_z_min := 50000.0
+var ae_z_max := 170000.0
+var ae_airfields: Array = []
 
 
 func load_airport(aid: String) -> void:
@@ -107,6 +128,15 @@ func load_airport(aid: String) -> void:
 	fs_heights = PackedFloat32Array()
 	fs_n = 0
 	fs_airfields.clear()
+	ih_heights = PackedFloat32Array()
+	ih_n = 0
+	ih_airfields.clear()
+	va_heights = PackedFloat32Array()
+	va_n = 0
+	va_airfields.clear()
+	ae_heights = PackedFloat32Array()
+	ae_n = 0
+	ae_airfields.clear()
 	loaded = false
 
 	var base_path := "res://assets/world_colliders/%s.json" % aid
@@ -143,6 +173,9 @@ func load_airport(aid: String) -> void:
 							palette.append(["BUILDING", String(row[0])])
 							boxes.append([float(row[1]), 0.0, float(row[2]), float(row[3]), float(row[5]), float(row[4]), pid])
 		_load_frostspine_collider()
+		_load_ironhorn_collider()
+		_load_valencroft_collider()
+		_load_aegis_collider()
 
 	if aid == "modern_airport_v2" or aid == "intl_hub_v1":
 		_add_static_gse_boxes()
@@ -371,6 +404,173 @@ func get_frostspine_runway_elev(x: float, z: float) -> float:
 	return -9999.0
 
 
+func _load_ironhorn_collider() -> void:
+	var mpath := "res://assets/ironhorn/ironhorn_meta.json"
+	var hpath := "res://assets/ironhorn/ironhorn_height_1025.f32"
+	if not FileAccess.file_exists(mpath) or not FileAccess.file_exists(hpath):
+		return
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(mpath))
+	if not (meta is Dictionary):
+		return
+	ih_x_min = float(meta.get("x_min_m", -112800.0))
+	ih_x_max = float(meta.get("x_max_m", -12800.0))
+	ih_z_min = float(meta.get("z_min_m", -50000.0))
+	ih_z_max = float(meta.get("z_max_m", 50000.0))
+	ih_n = int(meta.get("height_grid_n", 1025))
+	ih_airfields = meta.get("airfields", [])
+	var hf := FileAccess.open(hpath, FileAccess.READ)
+	if hf != null:
+		ih_heights = hf.get_buffer(ih_n * ih_n * 4).to_float32_array()
+		hf.close()
+
+
+func sample_ironhorn_y(x: float, z: float) -> float:
+	if ih_heights.is_empty() or ih_n < 2:
+		return 0.0
+	if x < ih_x_min or x > ih_x_max or z < ih_z_min or z > ih_z_max:
+		return 0.0
+	var u := (x - ih_x_min) / maxf(ih_x_max - ih_x_min, 1.0) * float(ih_n - 1)
+	var v := (z - ih_z_min) / maxf(ih_z_max - ih_z_min, 1.0) * float(ih_n - 1)
+	var ix := mini(ih_n - 2, maxi(0, int(u)))
+	var iz := mini(ih_n - 2, maxi(0, int(v)))
+	var fu := u - float(ix)
+	var fv := v - float(iz)
+	var h0 := lerpf(ih_heights[iz * ih_n + ix], ih_heights[iz * ih_n + ix + 1], fu)
+	var h1 := lerpf(ih_heights[(iz + 1) * ih_n + ix], ih_heights[(iz + 1) * ih_n + ix + 1], fu)
+	return lerpf(h0, h1, fv)
+
+
+func get_ironhorn_runway_elev(x: float, z: float) -> float:
+	for af in ih_airfields:
+		if af is Dictionary:
+			var ax := float(af.get("x", 0.0))
+			var az := float(af.get("z", 0.0))
+			var hdg := deg_to_rad(float(af.get("hdg_deg", 0.0)))
+			var dx := x - ax
+			var dz := z - az
+			# Godot heading: 0=-Z (North), +90=+X (East)
+			var along := dx * sin(hdg) - dz * cos(hdg)
+			var across := dx * cos(hdg) + dz * sin(hdg)
+			var hl := float(af.get("len_m", 1000.0)) * 0.5 + 45.0
+			var hw := maxf(float(af.get("width_m", 45.0)) * 0.5 + 45.0, 90.0)
+			if absf(along) <= hl and absf(across) <= hw:
+				return float(af.get("elev_m", 0.0)) + (3.0 if String(af.get("surface", "")) == "CARRIER" else 1.8)
+	return -9999.0
+
+
+func _load_valencroft_collider() -> void:
+	var mpath := "res://assets/valencroft/valencroft_meta.json"
+	var hpath := "res://assets/valencroft/valencroft_height_1025.f32"
+	if not FileAccess.file_exists(mpath) or not FileAccess.file_exists(hpath):
+		return
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(mpath))
+	if not (meta is Dictionary):
+		return
+	va_x_min = float(meta.get("x_min_m", -94280.0))
+	va_x_max = float(meta.get("x_max_m", 55720.0))
+	va_z_min = float(meta.get("z_min_m", -200000.0))
+	va_z_max = float(meta.get("z_max_m", -50000.0))
+	va_n = int(meta.get("height_grid_n", 1025))
+	va_airfields = meta.get("airfields", [])
+	var hf := FileAccess.open(hpath, FileAccess.READ)
+	if hf != null:
+		va_heights = hf.get_buffer(va_n * va_n * 4).to_float32_array()
+		hf.close()
+
+
+func sample_valencroft_y(x: float, z: float) -> float:
+	if va_heights.is_empty() or va_n < 2:
+		return 0.0
+	if x < va_x_min or x > va_x_max or z < va_z_min or z > va_z_max:
+		return 0.0
+	var u := (x - va_x_min) / maxf(va_x_max - va_x_min, 1.0) * float(va_n - 1)
+	var v := (z - va_z_min) / maxf(va_z_max - va_z_min, 1.0) * float(va_n - 1)
+	var ix := mini(va_n - 2, maxi(0, int(u)))
+	var iz := mini(va_n - 2, maxi(0, int(v)))
+	var fu := u - float(ix)
+	var fv := v - float(iz)
+	var h0 := lerpf(va_heights[iz * va_n + ix], va_heights[iz * va_n + ix + 1], fu)
+	var h1 := lerpf(va_heights[(iz + 1) * va_n + ix], va_heights[(iz + 1) * va_n + ix + 1], fu)
+	return lerpf(h0, h1, fv)
+
+
+func get_valencroft_runway_elev(x: float, z: float) -> float:
+	for af in va_airfields:
+		if af is Dictionary:
+			if String(af.get("surface", "")) == "WATER":
+				continue
+			var ax := float(af.get("x", 0.0))
+			var az := float(af.get("z", 0.0))
+			var hdg := deg_to_rad(float(af.get("hdg_deg", 0.0)))
+			var dx := x - ax
+			var dz := z - az
+			var along := dx * sin(hdg) - dz * cos(hdg)
+			var across := dx * cos(hdg) + dz * sin(hdg)
+			var hl := float(af.get("len_m", 1000.0)) * 0.5 + 45.0
+			var hw := maxf(float(af.get("width_m", 45.0)) * 0.5 + 45.0, 90.0)
+			if absf(along) <= hl and absf(across) <= hw:
+				return float(af.get("elev_m", 0.0)) + 0.7
+	return -9999.0
+
+
+func _load_aegis_collider() -> void:
+	var mpath := "res://assets/aegis/aegis_meta.json"
+	var hpath := "res://assets/aegis/aegis_height_1025.f32"
+	if not FileAccess.file_exists(mpath) or not FileAccess.file_exists(hpath):
+		return
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(mpath))
+	if not (meta is Dictionary):
+		return
+	ae_x_min = float(meta.get("x_min_m", -12800.0))
+	ae_x_max = float(meta.get("x_max_m", 107200.0))
+	ae_z_min = float(meta.get("z_min_m", 50000.0))
+	ae_z_max = float(meta.get("z_max_m", 170000.0))
+	ae_n = int(meta.get("height_grid_n", 1025))
+	ae_airfields = meta.get("airfields", [])
+	var hf := FileAccess.open(hpath, FileAccess.READ)
+	if hf != null:
+		ae_heights = hf.get_buffer(ae_n * ae_n * 4).to_float32_array()
+		hf.close()
+
+
+func sample_aegis_y(x: float, z: float) -> float:
+	if ae_heights.is_empty() or ae_n < 2:
+		return 0.0
+	if x < ae_x_min or x > ae_x_max or z < ae_z_min or z > ae_z_max:
+		return 0.0
+	var u := (x - ae_x_min) / maxf(ae_x_max - ae_x_min, 1.0) * float(ae_n - 1)
+	var v := (z - ae_z_min) / maxf(ae_z_max - ae_z_min, 1.0) * float(ae_n - 1)
+	var ix := mini(ae_n - 2, maxi(0, int(u)))
+	var iz := mini(ae_n - 2, maxi(0, int(v)))
+	var fu := u - float(ix)
+	var fv := v - float(iz)
+	var h0 := lerpf(ae_heights[iz * ae_n + ix], ae_heights[iz * ae_n + ix + 1], fu)
+	var h1 := lerpf(ae_heights[(iz + 1) * ae_n + ix], ae_heights[(iz + 1) * ae_n + ix + 1], fu)
+	return lerpf(h0, h1, fv)
+
+
+# TRUE SLOPED-RUNWAY ELEVATION (linearly interpolates elev_a_m -> elev_b_m along runway heading!)
+func get_aegis_runway_elev(x: float, z: float) -> float:
+	for af in ae_airfields:
+		if af is Dictionary:
+			var ax := float(af.get("x", 0.0))
+			var az := float(af.get("z", 0.0))
+			var rlen := maxf(float(af.get("len_m", 1000.0)), 1.0)
+			var hdg := deg_to_rad(float(af.get("hdg_deg", 0.0)))
+			var dx := x - ax
+			var dz := z - az
+			var along := dx * sin(hdg) - dz * cos(hdg)
+			var across := dx * cos(hdg) + dz * sin(hdg)
+			var hl := rlen * 0.5 + 45.0
+			var hw := maxf(float(af.get("width_m", 45.0)) * 0.5 + 45.0, 90.0)
+			if absf(along) <= hl and absf(across) <= hw:
+				var ea := float(af.get("elev_a_m", af.get("elev_m", 0.0)))
+				var eb := float(af.get("elev_b_m", ea))
+				var t := clampf((along + rlen * 0.5) / rlen, 0.0, 1.0)
+				return lerpf(ea, eb, t) + 0.72
+	return -9999.0
+
+
 func _sample_skirt_y(x: float, z: float) -> float:
 	if terrain.is_empty():
 		return 0.0
@@ -421,6 +621,11 @@ func _sample_mountain_y(x: float, z: float) -> float:
 		if dir_e > 0.25:
 			var te := clampf((dir_e - 0.25) / 0.45, 0.0, 1.0)
 			east_cut = 1.0 - te * te * (3.0 - 2.0 * te)
+	if is_hub and x < -2600.0:
+		var dir_w := -x / maxf(r, 1.0)
+		if dir_w > 0.25:
+			var tw := clampf((dir_w - 0.25) / 0.45, 0.0, 1.0)
+			east_cut *= 1.0 - tw * tw * (3.0 - 2.0 * tw)
 	var best := 0.0
 	for L in layers:
 		var r_in := float(L["r_in"])
@@ -602,6 +807,45 @@ func check_motion(ac_id: String, p_prev: Vector3, p_curr: Vector3, pitch_rad: fl
 						"obstacle_name": "Frostspine Terrain",
 						"part": parts[k],
 						"impact_point": [s.x, fy, s.z],
+						"safe_pos": prev_safe,
+					}
+				continue
+			if is_hub and not ih_heights.is_empty() and s.x >= ih_x_min and s.x <= ih_x_max and s.z >= ih_z_min and s.z <= ih_z_max:
+				if get_ironhorn_runway_elev(s.x, s.z) > -9000.0:
+					continue
+				var iy := sample_ironhorn_y(s.x, s.z)
+				if iy > 1.2 and s.y - radii[k] * 0.5 < iy:
+					return {
+						"category": "MOUNTAIN" if iy > 300.0 else "TERRAIN",
+						"obstacle_name": "Ironhorn Terrain",
+						"part": parts[k],
+						"impact_point": [s.x, iy, s.z],
+						"safe_pos": prev_safe,
+					}
+				continue
+			if is_hub and not va_heights.is_empty() and s.x >= va_x_min and s.x <= va_x_max and s.z >= va_z_min and s.z <= va_z_max:
+				if get_valencroft_runway_elev(s.x, s.z) > -9000.0:
+					continue
+				var vy := sample_valencroft_y(s.x, s.z)
+				if vy > 1.2 and s.y - radii[k] * 0.5 < vy:
+					return {
+						"category": "MOUNTAIN" if vy > 300.0 else "TERRAIN",
+						"obstacle_name": "Valencroft Terrain",
+						"part": parts[k],
+						"impact_point": [s.x, vy, s.z],
+						"safe_pos": prev_safe,
+					}
+				continue
+			if is_hub and not ae_heights.is_empty() and s.x >= ae_x_min and s.x <= ae_x_max and s.z >= ae_z_min and s.z <= ae_z_max:
+				if get_aegis_runway_elev(s.x, s.z) > -9000.0:
+					continue
+				var ay := sample_aegis_y(s.x, s.z)
+				if ay > 1.2 and s.y - radii[k] * 0.5 < ay:
+					return {
+						"category": "MOUNTAIN" if ay > 300.0 else "TERRAIN",
+						"obstacle_name": "Aegis Terrain",
+						"part": parts[k],
+						"impact_point": [s.x, ay, s.z],
 						"safe_pos": prev_safe,
 					}
 				continue

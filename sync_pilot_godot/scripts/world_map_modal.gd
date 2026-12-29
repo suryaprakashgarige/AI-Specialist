@@ -13,7 +13,7 @@ signal waypoint_changed(active: bool, xz: Vector2)
 signal mode_changed(track_up: bool, show_sat: bool)
 
 const MIN_SPAN_M := 420.0
-const MAX_SPAN_M := 115000.0
+const MAX_SPAN_M := 700000.0
 
 var data: Dictionary = {}
 var airport_name := "Modern Airport v2"
@@ -56,6 +56,9 @@ var _rwy_info_lbl: Label
 var _wp_info_lbl: Label
 var _clear_wp_btn: Button
 var _fs_card: PanelContainer
+var _ih_card: PanelContainer
+var _va_card: PanelContainer
+var _ae_card: PanelContainer
 var _cursor_lbl: Label
 
 
@@ -242,11 +245,15 @@ func _build_ui() -> void:
 	)
 	canvas_frame.add_child(_map_canvas)
 
-	# Sidebar
+	# Sidebar (scrollable so all 3-map quick-jump cards remain reachable at 720p)
+	var side_scroll := ScrollContainer.new()
+	side_scroll.custom_minimum_size = Vector2(246.0, 0.0)
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mid.add_child(side_scroll)
 	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(236.0, 0.0)
-	side.add_theme_constant_override("separation", 8)
-	mid.add_child(side)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.add_theme_constant_override("separation", 6)
+	side_scroll.add_child(side)
 
 	_ac_info_lbl = _make_side_card(side, "AIRCRAFT TELEMETRY")
 	_rwy_info_lbl = _make_side_card(side, "RUNWAY & ILS")
@@ -337,6 +344,129 @@ func _build_ui() -> void:
 		)
 		fs_grid.add_child(fsp_btn)
 
+	# Ironhorn Reach West Quick-Jump Card (Intl Hub v1 only)
+	_ih_card = PanelContainer.new()
+	_ih_card.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.07, 0.12, 0.90), Color(0.76, 0.50, 0.28, 0.72), 7, 10, 8))
+	side.add_child(_ih_card)
+	var ih_vb := VBoxContainer.new()
+	ih_vb.add_theme_constant_override("separation", 5)
+	_ih_card.add_child(ih_vb)
+	var ih_hdr := Label.new()
+	ih_hdr.text = "IRONHORN WEST (100 km)"
+	ih_hdr.add_theme_color_override("font_color", Color(1.0, 0.78, 0.44))
+	ih_hdr.add_theme_font_size_override("font_size", 11)
+	ih_vb.add_child(ih_hdr)
+	var fit_3_btn := Button.new()
+	fit_3_btn.text = "FIT ALL 3 MAPS (187 km)"
+	_style_btn(fit_3_btn)
+	fit_3_btn.pressed.connect(func():
+		follow_aircraft = false
+		cam_center_xz = Vector2(-19280.0, 0.0)
+		span_x_m = 212000.0
+		_sync_toggle_styles()
+		_refresh_draw()
+	)
+	ih_vb.add_child(fit_3_btn)
+	var ih_grid := GridContainer.new()
+	ih_grid.columns = 2
+	ih_grid.add_theme_constant_override("h_separation", 5)
+	ih_grid.add_theme_constant_override("v_separation", 5)
+	ih_vb.add_child(ih_grid)
+	for entry in [
+		["ih:korshaven", "Korshaven"], ["ih:fjords", "3 Fjords"],
+		["ih:canyon", "Canyon Run"], ["ih:dam", "Arch Dam"],
+		["ih:dry_lake", "Dry Lake"], ["ih:cvn09", "CVN-09"],
+		["ih:karst", "Karst Spires"], ["ih:glacier", "Glacier STOL"],
+	]:
+		var ihp_id: String = entry[0]
+		var ihp_btn := Button.new()
+		ihp_btn.text = String(entry[1])
+		ihp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(ihp_btn)
+		ihp_btn.pressed.connect(func():
+			spawn_requested.emit(ihp_id)
+			close_requested.emit()
+		)
+		ih_grid.add_child(ihp_btn)
+
+	# Valencroft Alps North Quick-Jump Card (Intl Hub v1 only)
+	_va_card = PanelContainer.new()
+	_va_card.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.09, 0.11, 0.90), Color(0.36, 0.78, 0.58, 0.72), 7, 10, 8))
+	side.add_child(_va_card)
+	var va_vb := VBoxContainer.new()
+	va_vb.add_theme_constant_override("separation", 5)
+	_va_card.add_child(va_vb)
+	var va_hdr := Label.new()
+	va_hdr.text = "VALENCROFT NORTH (150 km)"
+	va_hdr.add_theme_color_override("font_color", Color(0.56, 0.98, 0.74))
+	va_hdr.add_theme_font_size_override("font_size", 11)
+	va_vb.add_child(va_hdr)
+	var fit_4_btn := Button.new()
+	fit_4_btn.text = "FIT ALL 4 MAPS (187x250 km)"
+	_style_btn(fit_4_btn)
+	fit_4_btn.pressed.connect(fit_all_four_maps)
+	va_vb.add_child(fit_4_btn)
+	var va_grid := GridContainer.new()
+	va_grid.columns = 2
+	va_grid.add_theme_constant_override("h_separation", 5)
+	va_grid.add_theme_constant_override("v_separation", 5)
+	va_vb.add_child(va_grid)
+	for entry in [
+		["va:lake_verena", "Lake Verena"], ["va:valley_afb", "Valley AFB"],
+		["va:gorge", "Dagger Gorge"], ["va:dams", "Twin Dams"],
+		["va:fjords", "NW Fjords"], ["va:castle", "Castle"],
+		["va:city", "Valencroft"], ["va:ski", "Ski / Glacier"],
+	]:
+		var vap_id: String = entry[0]
+		var vap_btn := Button.new()
+		vap_btn.text = String(entry[1])
+		vap_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(vap_btn)
+		vap_btn.pressed.connect(func():
+			spawn_requested.emit(vap_id)
+			close_requested.emit()
+		)
+		va_grid.add_child(vap_btn)
+
+	# Aegis Bay & Proving Plains South Quick-Jump Card (Intl Hub v1 only)
+	_ae_card = PanelContainer.new()
+	_ae_card.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.07, 0.14, 0.90), Color(0.56, 0.62, 0.98, 0.75), 7, 10, 8))
+	side.add_child(_ae_card)
+	var ae_vb := VBoxContainer.new()
+	ae_vb.add_theme_constant_override("separation", 5)
+	_ae_card.add_child(ae_vb)
+	var ae_hdr := Label.new()
+	ae_hdr.text = "AEGIS BAY SOUTH (120 km)"
+	ae_hdr.add_theme_color_override("font_color", Color(0.70, 0.78, 1.0))
+	ae_hdr.add_theme_font_size_override("font_size", 11)
+	ae_vb.add_child(ae_hdr)
+	var fit_5_btn := Button.new()
+	fit_5_btn.text = "FIT ALL 5 MAPS (220x370 km)"
+	_style_btn(fit_5_btn)
+	fit_5_btn.pressed.connect(fit_all_five_maps)
+	ae_vb.add_child(fit_5_btn)
+	var ae_grid := GridContainer.new()
+	ae_grid.columns = 2
+	ae_grid.add_theme_constant_override("h_separation", 5)
+	ae_grid.add_theme_constant_override("v_separation", 5)
+	ae_vb.add_child(ae_grid)
+	for entry in [
+		["ae:bay_intl", "Bay Intl"], ["ae:megacity", "Megacity"],
+		["ae:port", "Port / Bridge"], ["ae:farmland", "Farmland"],
+		["ae:atoll", "Dark Atoll"], ["ae:ridge6", "Ridge 6%"],
+		["ae:lukla16", "Lukla 16%"], ["ae:whiteout", "Whiteout Ice"],
+	]:
+		var aep_id: String = entry[0]
+		var aep_btn := Button.new()
+		aep_btn.text = String(entry[1])
+		aep_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(aep_btn)
+		aep_btn.pressed.connect(func():
+			spawn_requested.emit(aep_id)
+			close_requested.emit()
+		)
+		ae_grid.add_child(aep_btn)
+
 	# --- Bottom Cursor Telemetry Bar ---
 	_cursor_lbl = Label.new()
 	_cursor_lbl.text = "Drag: Pan  •  Scroll: Zoom  •  Click: Drop Waypoint  •  Right-Click: Clear  •  M / Tab / Esc: Close"
@@ -381,6 +511,12 @@ func _sync_toggle_styles() -> void:
 	_style_btn(_follow_btn, follow_aircraft)
 	if is_instance_valid(_fs_card):
 		_fs_card.visible = has_sat
+	if is_instance_valid(_ih_card):
+		_ih_card.visible = has_sat
+	if is_instance_valid(_va_card):
+		_va_card.visible = has_sat
+	if is_instance_valid(_ae_card):
+		_ae_card.visible = has_sat
 
 
 func _input(event: InputEvent) -> void:
@@ -462,6 +598,26 @@ func fit_runway_and_aircraft() -> void:
 	var aspect := maxf(0.6, _map_canvas.size.x / maxf(_map_canvas.size.y, 1.0)) if _map_canvas.size.y > 10.0 else 1.45
 	var need_x := maxf(max_x - min_x, (max_z - min_z) * aspect)
 	span_x_m = clampf(maxf(need_x * 1.18, rwy_len * 2.2), MIN_SPAN_M, MAX_SPAN_M)
+	_sync_toggle_styles()
+	_refresh_draw()
+
+
+func fit_all_four_maps() -> void:
+	follow_aircraft = false
+	cam_center_xz = Vector2(-19280.0, -75000.0)
+	var aspect := maxf(0.6, _map_canvas.size.x / maxf(_map_canvas.size.y, 1.0)) if _map_canvas.size.y > 10.0 else 1.55
+	var need_x := maxf(187040.0, 250000.0 * aspect) * 1.08
+	span_x_m = clampf(need_x, MIN_SPAN_M, MAX_SPAN_M)
+	_sync_toggle_styles()
+	_refresh_draw()
+
+
+func fit_all_five_maps() -> void:
+	follow_aircraft = false
+	cam_center_xz = Vector2(-2800.0, -15000.0)
+	var aspect := maxf(0.6, _map_canvas.size.x / maxf(_map_canvas.size.y, 1.0)) if _map_canvas.size.y > 10.0 else 1.55
+	var need_x := maxf(220000.0, 370000.0 * aspect) * 1.08
+	span_x_m = clampf(need_x, MIN_SPAN_M, MAX_SPAN_M)
 	_sync_toggle_styles()
 	_refresh_draw()
 

@@ -14,9 +14,35 @@ uniform float night_rough_boost : hint_range(0.0, 0.3) = 0.0;
 
 varying vec3 v_world_pos;
 
-vec3 unpack_nrm(vec3 rgb) {
-	vec2 xy = rgb.xy * 2.0 - 1.0;
-	return vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.001)));
+float w_hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float w_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return mix(
+		mix(w_hash(i), w_hash(i + vec2(1.0, 0.0)), f.x),
+		mix(w_hash(i + vec2(0.0, 1.0)), w_hash(i + vec2(1.0, 1.0)), f.x),
+		f.y
+	);
+}
+
+// 6 non-orthogonal directional wave derivatives (exact analytic slope: ZERO grid, ZERO moire!)
+vec2 ocean_slope(vec2 p, float t, float near_f, float mid_f) {
+	vec2 s = vec2(0.0);
+	// Low-frequency long swells (visible from high altitude & mid distance)
+	vec2 d0 = vec2(0.985, 0.169); float p0 = dot(p, d0) * 0.024 + t * 0.85; s += d0 * cos(p0) * (0.045 * mid_f);
+	vec2 d1 = vec2(0.462, 0.887); float p1 = dot(p, d1) * 0.039 - t * 1.05; s += d1 * cos(p1) * (0.040 * mid_f);
+	vec2 d2 = vec2(-0.673, 0.740); float p2 = dot(p, d2) * 0.068 + t * 1.32; s += d2 * cos(p2) * (0.032 * mid_f);
+	// Higher-frequency chop & ripples (attenuated cleanly with distance to eliminate aliasing)
+	vec2 d3 = vec2(0.745, -0.667); float p3 = dot(p, d3) * 0.129 - t * 1.75; s += d3 * cos(p3) * (0.030 * near_f);
+	vec2 d4 = vec2(-0.296, -0.955); float p4 = dot(p, d4) * 0.231 + t * 2.25; s += d4 * cos(p4) * (0.024 * near_f);
+	vec2 d5 = vec2(-0.851, -0.525); float p5 = dot(p, d5) * 0.397 - t * 2.85; s += d5 * cos(p5) * (0.018 * near_f);
+	return s;
 }
 
 void vertex() {
@@ -32,21 +58,18 @@ void fragment() {
 	float shore = msk.b;      // ocean-connected shore proximity (0 in Mirror Lake)
 
 	float dist = length(v_world_pos - CAMERA_POSITION_WORLD);
-	float near_fade = 1.0 - smoothstep(2200.0, 14000.0, dist);
-	float mid_fade = 1.0 - smoothstep(8000.0, 38000.0, dist);
-	float t = TIME * 0.014;
-	mat2 r1 = mat2(vec2(0.60, -0.80), vec2(0.80, 0.60));
-	vec2 n0 = unpack_nrm(texture(wave_normal_map, wp * 0.0011 + vec2(t * 0.6, -t * 0.35)).rgb).xy;
-	vec2 n1 = unpack_nrm(texture(wave_normal_map, (r1 * wp) * 0.0038 + vec2(-t * 0.9, t * 0.55)).rgb).xy;
-	vec2 slope = n0 * (0.14 * (0.15 + 0.85 * mid_fade)) + n1 * (0.11 * near_fade);
+	float near_fade = 1.0 - smoothstep(1200.0, 9500.0, dist);
+	float mid_fade = 1.0 - smoothstep(5500.0, 26000.0, dist);
+	float t = TIME * 0.45;
+	vec2 slope = ocean_slope(wp, t, near_fade, mid_fade);
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 
 	vec3 water_col = mix(shallow_color, mid_color, smoothstep(0.0, 0.16, depth_n));
 	water_col = mix(water_col, deep_color, smoothstep(0.14, 0.65, depth_n));
 
-	// Animated white surf foam strictly along ocean-connected coasts
-	float fn = texture(wave_normal_map, wp * 0.011 + vec2(t * 0.5, t * 0.35)).r;
-	float foam = clamp(pow(shore, 6.0) * clamp((fn - 0.36) * 4.5, 0.0, 1.0), 0.0, 1.0);
+	// Animated white surf foam strictly along ocean-connected coasts (non-periodic noise)
+	float fn = w_noise(wp * 0.032 + vec2(t * 0.18, t * 0.12)) * 0.6 + w_noise(wp * 0.095 - vec2(t * 0.24, -t * 0.09)) * 0.4;
+	float foam = clamp(pow(shore, 6.0) * clamp((fn - 0.34) * 3.8, 0.0, 1.0), 0.0, 1.0);
 
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 4.0);
@@ -55,6 +78,6 @@ void fragment() {
 	col = mix(col, vec3(foam_luma), foam * 0.65);
 
 	ALBEDO = col;
-	ROUGHNESS = clamp(0.08 + foam * 0.42 + night_rough_boost, 0.05, 0.70);
-	SPECULAR = 0.55;
+	ROUGHNESS = clamp(0.075 + (1.0 - near_fade) * 0.055 + foam * 0.42 + night_rough_boost, 0.05, 0.70);
+	SPECULAR = 0.58;
 }

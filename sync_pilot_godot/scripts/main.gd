@@ -555,6 +555,12 @@ func _setup_world_map() -> void:
 	world_map.spawn_requested.connect(func(sp_id: String):
 		if sp_id.begins_with("fs:"):
 			_teleport_to_frostspine(sp_id.trim_prefix("fs:"))
+		elif sp_id.begins_with("ih:"):
+			_teleport_to_ironhorn(sp_id.trim_prefix("ih:"))
+		elif sp_id.begins_with("va:"):
+			_teleport_to_valencroft(sp_id.trim_prefix("va:"))
+		elif sp_id.begins_with("ae:"):
+			_teleport_to_aegis(sp_id.trim_prefix("ae:"))
 		elif SPAWN_KEYS.has(sp_id):
 			spawn_id = sp_id
 			spawn_select.select(maxi(0, SPAWN_KEYS.find(sp_id)))
@@ -618,6 +624,162 @@ func _teleport_to_frostspine(dest: String) -> void:
 		var sp_out := {
 			"label": dest, "x": state["x"], "groundY": state["groundY"], "z": state["z"],
 			"altOffset": maxf(0.0, float(state["y"]) - float(state["groundY"]) - float(spec["gear_h"])),
+			"headingDeg": state["headingDeg"], "speedMps": state["speedMps"], "airborne": bool(s["air"]),
+		}
+		_ws_send({"type": "reset", "airport": airport_id, "spawn": sp_out, "epoch": sim_epoch})
+
+
+func _teleport_to_ironhorn(dest: String) -> void:
+	if airport_id != "intl_hub_v1":
+		return
+	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
+	var gh := float(spec["gear_h"])
+	var spots := {
+		"korshaven": {"x": -29800.0, "y": 9.8 + gh, "z": 4000.0, "hdg": 130.0, "spd": 0.0, "air": false, "gy": 9.8},
+		"fjords": {"x": -64800.0, "y": 1350.0, "z": -42000.0, "hdg": 168.0, "spd": float(spec["stall_mps"]) * 1.75, "air": true, "gy": 0.0},
+		"canyon": {"x": -73800.0, "y": 920.0, "z": 5200.0, "hdg": 45.0, "spd": float(spec["stall_mps"]) * 1.85, "air": true, "gy": 0.0},
+		"dam": {"x": -57800.0, "y": 1220.0, "z": -3800.0, "hdg": 125.0, "spd": float(spec["stall_mps"]) * 1.55, "air": true, "gy": 0.0},
+		"dry_lake": {"x": -64800.0, "y": 741.8 + gh, "z": 34000.0, "hdg": 40.0, "spd": 0.0, "air": false, "gy": 741.8},
+		"cvn09": {"x": -100800.0, "y": 21.0 + gh, "z": 2000.0, "hdg": 70.0, "spd": 0.0, "air": false, "gy": 21.0},
+		"karst": {"x": -40800.0, "y": 980.0, "z": 38000.0, "hdg": 45.0, "spd": float(spec["stall_mps"]) * 1.6, "air": true, "gy": 0.0},
+		"glacier": {"x": -85800.0, "y": 2861.8 + gh, "z": -24000.0, "hdg": 60.0, "spd": 0.0, "air": false, "gy": 2861.8},
+	}
+	if not spots.has(dest):
+		return
+	var s: Dictionary = spots[dest]
+	state["x"] = float(s["x"])
+	state["y"] = float(s["y"])
+	state["z"] = float(s["z"])
+	state["groundY"] = float(s["gy"])
+	state["headingDeg"] = float(s["hdg"])
+	state["headingRad"] = -deg_to_rad(float(s["hdg"]))
+	state["pitchRad"] = 0.0
+	state["rollRad"] = 0.0
+	state["rollDeg"] = 0.0
+	state["speedMps"] = float(s["spd"])
+	state["groundSpeedMps"] = float(s["spd"])
+	state["verticalSpeedFpm"] = 0.0
+	state["onGround"] = not bool(s["air"])
+	state["gear01"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["gearTarget"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["throttle01"] = 0.72 if bool(s["air"]) else 0.0
+	state["throttle01"] = cmd["throttle01"]
+	state["activeFault"] = "none"
+	state["lastLanding"] = null
+	scorecard_modal.visible = false
+	map_trail.clear()
+	crash_shake_t = 0.0
+	render_pos = Vector3(state["x"], state["y"], state["z"])
+	render_quat = Quaternion.from_euler(Vector3(state["pitchRad"], state["headingRad"], state["rollRad"]))
+	snap_next_frame = true
+	if ws_connected:
+		var sp_out := {
+			"label": dest, "x": state["x"], "groundY": state["groundY"], "z": state["z"],
+			"altOffset": maxf(0.0, float(state["y"]) - float(state["groundY"]) - gh),
+			"headingDeg": state["headingDeg"], "speedMps": state["speedMps"], "airborne": bool(s["air"]),
+		}
+		_ws_send({"type": "reset", "airport": airport_id, "spawn": sp_out, "epoch": sim_epoch})
+
+
+func _teleport_to_valencroft(dest: String) -> void:
+	if airport_id != "intl_hub_v1":
+		return
+	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
+	var gh := float(spec["gear_h"])
+	var spots := {
+		"lake_verena": {"x": -43280.0, "y": 420.0, "z": -123200.0, "hdg": 65.0, "spd": float(spec["stall_mps"]) * 1.8, "air": true, "gy": 0.0},
+		"valley_afb": {"x": -16280.0, "y": 14.7 + gh, "z": -132000.0, "hdg": 65.0, "spd": 0.0, "air": false, "gy": 14.7},
+		"gorge": {"x": -280.0, "y": 900.0, "z": -120500.0, "hdg": 145.0, "spd": float(spec["stall_mps"]) * 1.85, "air": true, "gy": 0.0},
+		"dams": {"x": -1780.0, "y": 1580.0, "z": -136000.0, "hdg": 120.0, "spd": float(spec["stall_mps"]) * 1.65, "air": true, "gy": 0.0},
+		"fjords": {"x": -61280.0, "y": 950.0, "z": -192000.0, "hdg": 195.0, "spd": float(spec["stall_mps"]) * 1.7, "air": true, "gy": 0.0},
+		"castle": {"x": -62280.0, "y": 960.0, "z": -97800.0, "hdg": 45.0, "spd": float(spec["stall_mps"]) * 1.5, "air": true, "gy": 0.0},
+		"city": {"x": 23720.0, "y": 12.7 + gh, "z": -78000.0, "hdg": 45.0, "spd": 0.0, "air": false, "gy": 12.7},
+		"ski": {"x": -34280.0, "y": 3850.0, "z": -147000.0, "hdg": 55.0, "spd": float(spec["stall_mps"]) * 1.75, "air": true, "gy": 0.0},
+	}
+	if not spots.has(dest):
+		return
+	var s: Dictionary = spots[dest]
+	state["x"] = float(s["x"])
+	state["y"] = float(s["y"])
+	state["z"] = float(s["z"])
+	state["groundY"] = float(s["gy"])
+	state["headingDeg"] = float(s["hdg"])
+	state["headingRad"] = -deg_to_rad(float(s["hdg"]))
+	state["pitchRad"] = 0.0
+	state["rollRad"] = 0.0
+	state["rollDeg"] = 0.0
+	state["speedMps"] = float(s["spd"])
+	state["groundSpeedMps"] = float(s["spd"])
+	state["verticalSpeedFpm"] = 0.0
+	state["onGround"] = not bool(s["air"])
+	state["gear01"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["gearTarget"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["throttle01"] = 0.72 if bool(s["air"]) else 0.0
+	state["throttle01"] = cmd["throttle01"]
+	state["activeFault"] = "none"
+	state["lastLanding"] = null
+	scorecard_modal.visible = false
+	map_trail.clear()
+	crash_shake_t = 0.0
+	render_pos = Vector3(state["x"], state["y"], state["z"])
+	render_quat = Quaternion.from_euler(Vector3(state["pitchRad"], state["headingRad"], state["rollRad"]))
+	snap_next_frame = true
+	if ws_connected:
+		var sp_out := {
+			"label": dest, "x": state["x"], "groundY": state["groundY"], "z": state["z"],
+			"altOffset": maxf(0.0, float(state["y"]) - float(state["groundY"]) - gh),
+			"headingDeg": state["headingDeg"], "speedMps": state["speedMps"], "airborne": bool(s["air"]),
+		}
+		_ws_send({"type": "reset", "airport": airport_id, "spawn": sp_out, "epoch": sim_epoch})
+
+
+func _teleport_to_aegis(dest: String) -> void:
+	if airport_id != "intl_hub_v1":
+		return
+	var spec: Dictionary = AIRCRAFT_SPECS[aircraft_id]
+	var gh := float(spec["gear_h"])
+	var spots := {
+		"bay_intl": {"x": 15200.0, "y": 5.72 + gh, "z": 73500.0, "hdg": 0.0, "spd": 0.0, "air": false, "gy": 5.72},
+		"megacity": {"x": 21200.0, "y": 420.0, "z": 97000.0, "hdg": 295.0, "spd": float(spec["stall_mps"]) * 1.6, "air": true, "gy": 0.0},
+		"port": {"x": 4200.0, "y": 240.0, "z": 78500.0, "hdg": 150.0, "spd": float(spec["stall_mps"]) * 1.5, "air": true, "gy": 0.0},
+		"farmland": {"x": 29200.0, "y": 380.0, "z": 128000.0, "hdg": 70.0, "spd": float(spec["stall_mps"]) * 1.5, "air": true, "gy": 0.0},
+		"atoll": {"x": 75500.0, "y": 240.0, "z": 77200.0, "hdg": 72.0, "spd": float(spec["stall_mps"]) * 1.6, "air": true, "gy": 0.0},
+		"ridge6": {"x": 79400.0, "y": 185.72 + gh, "z": 111000.0, "hdg": 90.0, "spd": 0.0, "air": false, "gy": 185.72},
+		"lukla16": {"x": 92000.0, "y": 820.0, "z": 131500.0, "hdg": 345.0, "spd": float(spec["stall_mps"]) * 1.4, "air": true, "gy": 0.0},
+		"whiteout": {"x": 48700.0, "y": 18.72 + gh, "z": 153500.0, "hdg": 105.0, "spd": 0.0, "air": false, "gy": 18.72},
+	}
+	if not spots.has(dest):
+		return
+	var s: Dictionary = spots[dest]
+	state["x"] = float(s["x"])
+	state["y"] = float(s["y"])
+	state["z"] = float(s["z"])
+	state["groundY"] = float(s["gy"])
+	state["headingDeg"] = float(s["hdg"])
+	state["headingRad"] = -deg_to_rad(float(s["hdg"]))
+	state["pitchRad"] = 0.0
+	state["rollRad"] = 0.0
+	state["rollDeg"] = 0.0
+	state["speedMps"] = float(s["spd"])
+	state["groundSpeedMps"] = float(s["spd"])
+	state["verticalSpeedFpm"] = 0.0
+	state["onGround"] = not bool(s["air"])
+	state["gear01"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["gearTarget"] = 0.0 if bool(s["air"]) else 1.0
+	cmd["throttle01"] = 0.72 if bool(s["air"]) else 0.0
+	state["throttle01"] = cmd["throttle01"]
+	state["activeFault"] = "none"
+	state["lastLanding"] = null
+	scorecard_modal.visible = false
+	map_trail.clear()
+	crash_shake_t = 0.0
+	render_pos = Vector3(state["x"], state["y"], state["z"])
+	render_quat = Quaternion.from_euler(Vector3(state["pitchRad"], state["headingRad"], state["rollRad"]))
+	snap_next_frame = true
+	if ws_connected:
+		var sp_out := {
+			"label": dest, "x": state["x"], "groundY": state["groundY"], "z": state["z"],
+			"altOffset": maxf(0.0, float(state["y"]) - float(state["groundY"]) - gh),
 			"headingDeg": state["headingDeg"], "speedMps": state["speedMps"], "airborne": bool(s["air"]),
 		}
 		_ws_send({"type": "reset", "airport": airport_id, "spawn": sp_out, "epoch": sim_epoch})
@@ -1716,6 +1878,24 @@ func _step_local_or_controls(dt: float) -> void:
 			state["groundY"] = fs_rwy_y
 		elif state["onGround"]:
 			state["groundY"] = maxf(0.0, world_collider.sample_frostspine_y(float(state["x"]), float(state["z"])))
+	elif world_collider != null and airport_id == "intl_hub_v1" and float(state["z"]) <= -50000.0:
+		var va_rwy_y := world_collider.get_valencroft_runway_elev(float(state["x"]), float(state["z"]))
+		if va_rwy_y > -9000.0:
+			state["groundY"] = va_rwy_y
+		elif state["onGround"]:
+			state["groundY"] = maxf(0.0, world_collider.sample_valencroft_y(float(state["x"]), float(state["z"])))
+	elif world_collider != null and airport_id == "intl_hub_v1" and float(state["z"]) >= 50000.0 and float(state["x"]) >= -12800.0:
+		var ae_rwy_y := world_collider.get_aegis_runway_elev(float(state["x"]), float(state["z"]))
+		if ae_rwy_y > -9000.0:
+			state["groundY"] = ae_rwy_y
+		elif state["onGround"]:
+			state["groundY"] = maxf(0.0, world_collider.sample_aegis_y(float(state["x"]), float(state["z"])))
+	elif world_collider != null and airport_id == "intl_hub_v1" and float(state["x"]) <= -12800.0:
+		var ih_rwy_y := world_collider.get_ironhorn_runway_elev(float(state["x"]), float(state["z"]))
+		if ih_rwy_y > -9000.0:
+			state["groundY"] = ih_rwy_y
+		elif state["onGround"]:
+			state["groundY"] = maxf(0.0, world_collider.sample_ironhorn_y(float(state["x"]), float(state["z"])))
 	var floor_y: float = float(state.get("groundY", 0.105)) + float(spec["gear_h"])
 	var lift_ready: bool = float(state["speedMps"]) >= float(spec["stall_mps"]) * (1.0 - float(cmd["flapDeg"]) * 0.004)
 	if state["onGround"]:

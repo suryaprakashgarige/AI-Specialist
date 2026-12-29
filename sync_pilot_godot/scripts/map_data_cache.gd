@@ -14,10 +14,31 @@ const FS_ALB_PATH := "res://assets/frostspine/frostspine_albedo.png"
 const FS_META_PATH := "res://assets/frostspine/frostspine_meta.json"
 const FS_HEIGHT_PATH := "res://assets/frostspine/frostspine_height_513.f32"
 const FS_RECT := Rect2(12800.0, -30720.0, 61440.0, 61440.0)
+const IH_ALB_PATH := "res://assets/ironhorn/ironhorn_albedo.png"
+const IH_META_PATH := "res://assets/ironhorn/ironhorn_meta.json"
+const IH_HEIGHT_PATH := "res://assets/ironhorn/ironhorn_height_1025.f32"
+const IH_RECT := Rect2(-112800.0, -50000.0, 100000.0, 100000.0)
+const VA_ALB_PATH := "res://assets/valencroft/valencroft_albedo.png"
+const VA_META_PATH := "res://assets/valencroft/valencroft_meta.json"
+const VA_HEIGHT_PATH := "res://assets/valencroft/valencroft_height_1025.f32"
+const VA_RECT := Rect2(-94280.0, -200000.0, 150000.0, 150000.0)
+const AE_ALB_PATH := "res://assets/aegis/aegis_albedo.png"
+const AE_META_PATH := "res://assets/aegis/aegis_meta.json"
+const AE_HEIGHT_PATH := "res://assets/aegis/aegis_height_1025.f32"
+const AE_RECT := Rect2(-12800.0, 50000.0, 120000.0, 120000.0)
 
 static var _fs_loaded := false
 static var _fs_heights := PackedFloat32Array()
 static var _fs_n := 0
+static var _ih_loaded := false
+static var _ih_heights := PackedFloat32Array()
+static var _ih_n := 0
+static var _va_loaded := false
+static var _va_heights := PackedFloat32Array()
+static var _va_n := 0
+static var _ae_loaded := false
+static var _ae_heights := PackedFloat32Array()
+static var _ae_n := 0
 
 const MTN_LAYERS := {
 	true: [
@@ -154,6 +175,11 @@ static func sample_mountain_elev(wx: float, wz: float, is_hub: bool) -> float:
 		if dir_e > 0.25:
 			var te := clampf((dir_e - 0.25) / 0.45, 0.0, 1.0)
 			east_cut = 1.0 - te * te * (3.0 - 2.0 * te)
+	if is_hub and wx < -2600.0:
+		var dir_w := -wx / maxf(r, 1.0)
+		if dir_w > 0.25:
+			var tw := clampf((dir_w - 0.25) / 0.45, 0.0, 1.0)
+			east_cut *= 1.0 - tw * tw * (3.0 - 2.0 * tw)
 	var best := 0.0
 	for L_raw in layers:
 		var L: Dictionary = L_raw
@@ -186,6 +212,45 @@ static func _ensure_fs_heights() -> void:
 		hf.close()
 
 
+static func _ensure_ih_heights() -> void:
+	if _ih_loaded:
+		return
+	_ih_loaded = true
+	if not FileAccess.file_exists(IH_HEIGHT_PATH):
+		return
+	_ih_n = 1025
+	var hf := FileAccess.open(IH_HEIGHT_PATH, FileAccess.READ)
+	if hf != null:
+		_ih_heights = hf.get_buffer(_ih_n * _ih_n * 4).to_float32_array()
+		hf.close()
+
+
+static func _ensure_va_heights() -> void:
+	if _va_loaded:
+		return
+	_va_loaded = true
+	if not FileAccess.file_exists(VA_HEIGHT_PATH):
+		return
+	_va_n = 1025
+	var hf := FileAccess.open(VA_HEIGHT_PATH, FileAccess.READ)
+	if hf != null:
+		_va_heights = hf.get_buffer(_va_n * _va_n * 4).to_float32_array()
+		hf.close()
+
+
+static func _ensure_ae_heights() -> void:
+	if _ae_loaded:
+		return
+	_ae_loaded = true
+	if not FileAccess.file_exists(AE_HEIGHT_PATH):
+		return
+	_ae_n = 1025
+	var hf := FileAccess.open(AE_HEIGHT_PATH, FileAccess.READ)
+	if hf != null:
+		_ae_heights = hf.get_buffer(_ae_n * _ae_n * 4).to_float32_array()
+		hf.close()
+
+
 static func sample_elevation_m(airport_id: String, wx: float, wz: float) -> float:
 	if airport_id == "challenge_strip_v1":
 		return sample_coast_elev(wx, wz)
@@ -201,6 +266,42 @@ static func sample_elevation_m(airport_id: String, wx: float, wz: float) -> floa
 			var h0 := lerpf(_fs_heights[iz * _fs_n + ix], _fs_heights[iz * _fs_n + ix + 1], fu)
 			var h1 := lerpf(_fs_heights[(iz + 1) * _fs_n + ix], _fs_heights[(iz + 1) * _fs_n + ix + 1], fu)
 			return lerpf(h0, h1, fv)
+	if airport_id == "intl_hub_v1" and IH_RECT.has_point(Vector2(wx, wz)):
+		_ensure_ih_heights()
+		if not _ih_heights.is_empty() and _ih_n >= 2:
+			var u := (wx - IH_RECT.position.x) / IH_RECT.size.x * float(_ih_n - 1)
+			var v := (wz - IH_RECT.position.y) / IH_RECT.size.y * float(_ih_n - 1)
+			var ix := mini(_ih_n - 2, maxi(0, int(u)))
+			var iz := mini(_ih_n - 2, maxi(0, int(v)))
+			var fu := u - float(ix)
+			var fv := v - float(iz)
+			var h0 := lerpf(_ih_heights[iz * _ih_n + ix], _ih_heights[iz * _ih_n + ix + 1], fu)
+			var h1 := lerpf(_ih_heights[(iz + 1) * _ih_n + ix], _ih_heights[(iz + 1) * _ih_n + ix + 1], fu)
+			return lerpf(h0, h1, fv)
+	if airport_id == "intl_hub_v1" and VA_RECT.has_point(Vector2(wx, wz)):
+		_ensure_va_heights()
+		if not _va_heights.is_empty() and _va_n >= 2:
+			var u := (wx - VA_RECT.position.x) / VA_RECT.size.x * float(_va_n - 1)
+			var v := (wz - VA_RECT.position.y) / VA_RECT.size.y * float(_va_n - 1)
+			var ix := mini(_va_n - 2, maxi(0, int(u)))
+			var iz := mini(_va_n - 2, maxi(0, int(v)))
+			var fu := u - float(ix)
+			var fv := v - float(iz)
+			var h0 := lerpf(_va_heights[iz * _va_n + ix], _va_heights[iz * _va_n + ix + 1], fu)
+			var h1 := lerpf(_va_heights[(iz + 1) * _va_n + ix], _va_heights[(iz + 1) * _va_n + ix + 1], fu)
+			return lerpf(h0, h1, fv)
+	if airport_id == "intl_hub_v1" and AE_RECT.has_point(Vector2(wx, wz)):
+		_ensure_ae_heights()
+		if not _ae_heights.is_empty() and _ae_n >= 2:
+			var u := (wx - AE_RECT.position.x) / AE_RECT.size.x * float(_ae_n - 1)
+			var v := (wz - AE_RECT.position.y) / AE_RECT.size.y * float(_ae_n - 1)
+			var ix := mini(_ae_n - 2, maxi(0, int(u)))
+			var iz := mini(_ae_n - 2, maxi(0, int(v)))
+			var fu := u - float(ix)
+			var fv := v - float(iz)
+			var h0 := lerpf(_ae_heights[iz * _ae_n + ix], _ae_heights[iz * _ae_n + ix + 1], fu)
+			var h1 := lerpf(_ae_heights[(iz + 1) * _ae_n + ix], _ae_heights[(iz + 1) * _ae_n + ix + 1], fu)
+			return lerpf(h0, h1, fv)
 	return sample_mountain_elev(wx, wz, airport_id == "intl_hub_v1")
 
 
@@ -215,11 +316,26 @@ static func _build_airport_map(airport_id: String) -> Dictionary:
 	var sat_rect := Rect2()
 	var fs_tex: Texture2D = null
 	var fs_airfields: Array = []
+	var ih_tex: Texture2D = null
+	var ih_airfields: Array = []
+	var ih_hazards: Array = []
+	var va_tex: Texture2D = null
+	var va_airfields: Array = []
+	var va_hazards: Array = []
+	var ae_tex: Texture2D = null
+	var ae_airfields: Array = []
+	var ae_hazards: Array = []
 	if is_hub and ResourceLoader.exists(SAT_HUB_PATH):
 		sat_tex = load(SAT_HUB_PATH) as Texture2D
 		sat_rect = SAT_HUB_RECT
 	if is_hub and ResourceLoader.exists(FS_ALB_PATH):
 		fs_tex = _build_fs_map_texture()
+	if is_hub and ResourceLoader.exists(IH_ALB_PATH):
+		ih_tex = _build_ih_map_texture()
+	if is_hub and ResourceLoader.exists(VA_ALB_PATH):
+		va_tex = _build_va_map_texture()
+	if is_hub and ResourceLoader.exists(AE_ALB_PATH):
+		ae_tex = _build_ae_map_texture()
 
 	var buildings: Array = []
 	var river_pts := PackedVector2Array()
@@ -290,6 +406,31 @@ static func _build_airport_map(airport_id: String) -> Dictionary:
 								"name": String(lmr.get("name", "Landmark")),
 								"color": Color(float(c_arr[0]), float(c_arr[1]), float(c_arr[2])),
 							})
+			if FileAccess.file_exists(IH_META_PATH):
+				var ihm: Variant = JSON.parse_string(FileAccess.get_file_as_string(IH_META_PATH))
+				if ihm is Dictionary:
+					ih_airfields = ihm.get("airfields", [])
+					ih_hazards = ihm.get("hazards", [])
+					for lmr in ihm.get("landmarks", []):
+						if lmr is Dictionary:
+							var p_arr: Array = lmr.get("pos", [0, 0, 0])
+							var c_arr: Array = lmr.get("color", [0.9, 0.9, 0.9])
+							landmarks.append({
+								"pos": Vector2(float(p_arr[0]), float(p_arr[2])),
+								"label": String(lmr.get("label", "LM")),
+								"name": String(lmr.get("name", "Landmark")),
+								"color": Color(float(c_arr[0]), float(c_arr[1]), float(c_arr[2])),
+							})
+			if FileAccess.file_exists(VA_META_PATH):
+				var vam: Variant = JSON.parse_string(FileAccess.get_file_as_string(VA_META_PATH))
+				if vam is Dictionary:
+					va_airfields = vam.get("airfields", [])
+					va_hazards = vam.get("hazards", [])
+			if FileAccess.file_exists(AE_META_PATH):
+				var aem: Variant = JSON.parse_string(FileAccess.get_file_as_string(AE_META_PATH))
+				if aem is Dictionary:
+					ae_airfields = aem.get("airfields", [])
+					ae_hazards = aem.get("hazards", [])
 			# Load river spline
 			var wpath := "res://assets/world_colliders/water_metadata.json"
 			if FileAccess.file_exists(wpath):
@@ -351,6 +492,18 @@ static func _build_airport_map(airport_id: String) -> Dictionary:
 		"fs_tex": fs_tex,
 		"fs_rect": FS_RECT,
 		"fs_airfields": fs_airfields,
+		"ih_tex": ih_tex,
+		"ih_rect": IH_RECT,
+		"ih_airfields": ih_airfields,
+		"ih_hazards": ih_hazards,
+		"va_tex": va_tex,
+		"va_rect": VA_RECT,
+		"va_airfields": va_airfields,
+		"va_hazards": va_hazards,
+		"ae_tex": ae_tex,
+		"ae_rect": AE_RECT,
+		"ae_airfields": ae_airfields,
+		"ae_hazards": ae_hazards,
 		"buildings": buildings,
 		"river_pts": river_pts,
 		"river_w": river_w,
@@ -380,7 +533,82 @@ static func _build_fs_map_texture() -> Texture2D:
 			var h := sample_elevation_m("intl_hub_v1", wx, wz)
 			if h <= 2.0:
 				var dt := clampf(-h / 260.0, 0.0, 1.0)
-				var sea_col := Color(0.11, 0.42, 0.50).lerp(Color(0.03, 0.11, 0.22), smoothstep(0.0, 0.45, dt))
+				var sea_col := Color(0.09, 0.42, 0.48).lerp(Color(0.025, 0.09, 0.19), smoothstep(0.0, 0.45, dt))
+				img.set_pixel(ix, iy, sea_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _build_ih_map_texture() -> Texture2D:
+	var src_tex := load(IH_ALB_PATH) as Texture2D
+	if src_tex == null:
+		return null
+	_ensure_ih_heights()
+	if _ih_heights.is_empty() or _ih_n < 2:
+		return src_tex
+	var img := src_tex.get_image()
+	if img == null or img.is_empty():
+		return src_tex
+	img = img.duplicate() as Image
+	img.decompress()
+	img.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+	for iy in 512:
+		var wz := IH_RECT.position.y + IH_RECT.size.y * (float(iy) / 511.0)
+		for ix in 512:
+			var wx := IH_RECT.position.x + IH_RECT.size.x * (float(ix) / 511.0)
+			var h := sample_elevation_m("intl_hub_v1", wx, wz)
+			if h <= 2.0:
+				var dt := clampf(-h / 230.0, 0.0, 1.0)
+				var sea_col := Color(0.09, 0.36, 0.42).lerp(Color(0.025, 0.09, 0.19), smoothstep(0.0, 0.45, dt))
+				img.set_pixel(ix, iy, sea_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _build_va_map_texture() -> Texture2D:
+	var src_tex := load(VA_ALB_PATH) as Texture2D
+	if src_tex == null:
+		return null
+	_ensure_va_heights()
+	if _va_heights.is_empty() or _va_n < 2:
+		return src_tex
+	var img := src_tex.get_image()
+	if img == null or img.is_empty():
+		return src_tex
+	img = img.duplicate() as Image
+	img.decompress()
+	img.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+	for iy in 512:
+		var wz := VA_RECT.position.y + VA_RECT.size.y * (float(iy) / 511.0)
+		for ix in 512:
+			var wx := VA_RECT.position.x + VA_RECT.size.x * (float(ix) / 511.0)
+			var h := sample_elevation_m("intl_hub_v1", wx, wz)
+			if h <= 2.0:
+				var dt := clampf(-h / 180.0, 0.0, 1.0)
+				var sea_col := Color(0.09, 0.42, 0.44).lerp(Color(0.025, 0.09, 0.19), smoothstep(0.0, 0.45, dt))
+				img.set_pixel(ix, iy, sea_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _build_ae_map_texture() -> Texture2D:
+	var src_tex := load(AE_ALB_PATH) as Texture2D
+	if src_tex == null:
+		return null
+	_ensure_ae_heights()
+	if _ae_heights.is_empty() or _ae_n < 2:
+		return src_tex
+	var img := src_tex.get_image()
+	if img == null or img.is_empty():
+		return src_tex
+	img = img.duplicate() as Image
+	img.decompress()
+	img.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+	for iy in 512:
+		var wz := AE_RECT.position.y + AE_RECT.size.y * (float(iy) / 511.0)
+		for ix in 512:
+			var wx := AE_RECT.position.x + AE_RECT.size.x * (float(ix) / 511.0)
+			var h := sample_elevation_m("intl_hub_v1", wx, wz)
+			if h <= 2.0:
+				var dt := clampf(-h / 180.0, 0.0, 1.0)
+				var sea_col := Color(0.08, 0.42, 0.45).lerp(Color(0.025, 0.09, 0.19), smoothstep(0.0, 0.45, dt))
 				img.set_pixel(ix, iy, sea_col)
 	return ImageTexture.create_from_image(img)
 
@@ -507,8 +735,9 @@ static func draw_tactical_map(
 			)
 		return Vector2(center_px.x + dx, center_px.y + dz)
 
-	# Background base (ocean blue for coastal strip, slate-green terrain elsewhere)
-	var bg_col := Color(0.035, 0.095, 0.175, 1.0) if is_coast else Color(0.065, 0.095, 0.105, 1.0)
+	var is_hub := bool(cache.get("is_hub", false))
+	# Background base (matching deep ocean blue for coastal & combined 4-map world)
+	var bg_col := Color(0.020, 0.077, 0.168, 1.0) if (is_coast or is_hub) else Color(0.065, 0.095, 0.105, 1.0)
 	ci.draw_rect(rect, bg_col, true)
 
 	# Apply rotation transform for raster textures cleanly via CanvasItem draw_set_transform
@@ -534,7 +763,40 @@ static func draw_tactical_map(
 			fb.size.x * px_per_m,
 			fb.size.y * px_per_m
 		)
-		ci.draw_texture_rect(fs_tex, fdest, false, Color(0.70, 0.76, 0.84, 0.90 if is_full else 0.82))
+		ci.draw_texture_rect(fs_tex, fdest, false, Color(0.80, 0.86, 0.89, 0.96 if is_full else 0.88))
+
+	var ih_tex: Texture2D = cache.get("ih_tex", null)
+	if ih_tex != null:
+		var ib: Rect2 = cache["ih_rect"]
+		var idest := Rect2(
+			(ib.position.x - cam_center_xz.x) * px_per_m,
+			(ib.position.y - cam_center_xz.y) * px_per_m,
+			ib.size.x * px_per_m,
+			ib.size.y * px_per_m
+		)
+		ci.draw_texture_rect(ih_tex, idest, false, Color(0.80, 0.86, 0.89, 0.96 if is_full else 0.88))
+
+	var va_tex: Texture2D = cache.get("va_tex", null)
+	if va_tex != null:
+		var vb: Rect2 = cache["va_rect"]
+		var vdest := Rect2(
+			(vb.position.x - cam_center_xz.x) * px_per_m,
+			(vb.position.y - cam_center_xz.y) * px_per_m,
+			vb.size.x * px_per_m,
+			vb.size.y * px_per_m
+		)
+		ci.draw_texture_rect(va_tex, vdest, false, Color(0.80, 0.86, 0.89, 0.96 if is_full else 0.88))
+
+	var ae_tex: Texture2D = cache.get("ae_tex", null)
+	if ae_tex != null:
+		var ab: Rect2 = cache["ae_rect"]
+		var adest := Rect2(
+			(ab.position.x - cam_center_xz.x) * px_per_m,
+			(ab.position.y - cam_center_xz.y) * px_per_m,
+			ab.size.x * px_per_m,
+			ab.size.y * px_per_m
+		)
+		ci.draw_texture_rect(ae_tex, adest, false, Color(0.80, 0.86, 0.89, 0.96 if is_full else 0.88))
 
 	var sat_tex: Texture2D = cache.get("sat_tex", null)
 	if show_sat and sat_tex != null:
@@ -610,6 +872,8 @@ static func draw_tactical_map(
 
 	# Apron & Taxiways
 	var draw_world_rect := func(wr: Rect2, fill: Color, stroke: Color = Color(0, 0, 0, 0)) -> void:
+		if wr.size.x * px_per_m < 1.5 and wr.size.y * px_per_m < 1.5:
+			return
 		var p0: Vector2 = w2p.call(wr.position.x, wr.position.y)
 		var p1: Vector2 = w2p.call(wr.end.x, wr.position.y)
 		var p2: Vector2 = w2p.call(wr.end.x, wr.end.y)
@@ -744,6 +1008,65 @@ static func draw_tactical_map(
 				ci.draw_line(a0, a1, Color(0.95, 0.98, 1.0, 0.96), maxf(2.6, 60.0 * px_per_m))
 				_draw_halo_text(ci, font, a0 + Vector2(6.0, 4.0), String(afr.get("name", "")), 10 if is_full else 8, Color(0.66, 0.96, 1.0))
 
+	var ih_hzs: Array = cache.get("ih_hazards", [])
+	if is_full and span_x_m >= 30000.0:
+		for hzr in ih_hzs:
+			if hzr is Dictionary:
+				var hp: Vector2 = w2p.call(float(hzr.get("x", 0.0)), float(hzr.get("z", 0.0)))
+				var hr_px := float(hzr.get("radius_m", 8000.0)) * px_per_m
+				if rect.grow(hr_px).has_point(hp) and hr_px >= 8.0:
+					ci.draw_arc(hp, hr_px, 0.0, TAU, 36, Color(1.0, 0.52, 0.24, 0.28), 1.3, true)
+
+	var ih_afs: Array = cache.get("ih_airfields", [])
+	for air in ih_afs:
+		if air is Dictionary:
+			var ax := float(air.get("x", 0.0))
+			var az := float(air.get("z", 0.0))
+			var al := maxf(float(air.get("len_m", 1000.0)), 600.0)
+			var hdg := deg_to_rad(float(air.get("hdg_deg", 0.0)))
+			var dir_v := Vector2(sin(hdg), -cos(hdg)) * (al * 0.5)
+			var a0: Vector2 = w2p.call(ax - dir_v.x, az - dir_v.y)
+			var a1: Vector2 = w2p.call(ax + dir_v.x, az + dir_v.y)
+			if rect.grow(24.0).has_point((a0 + a1) * 0.5):
+				var is_cvn := String(air.get("surface", "")) == "CARRIER"
+				var acol := Color(1.0, 0.82, 0.32, 0.98) if is_cvn else Color(0.95, 0.98, 1.0, 0.96)
+				ci.draw_line(a0, a1, acol, maxf(2.6, 55.0 * px_per_m))
+				_draw_halo_text(ci, font, a0 + Vector2(6.0, 4.0), String(air.get("name", "")), 9 if is_full else 8, Color(1.0, 0.84, 0.56))
+
+	var va_afs: Array = cache.get("va_airfields", [])
+	for vaf in va_afs:
+		if vaf is Dictionary:
+			var ax := float(vaf.get("x", 0.0))
+			var az := float(vaf.get("z", 0.0))
+			var al := maxf(float(vaf.get("len_m", 1000.0)), 600.0)
+			var hdg := deg_to_rad(float(vaf.get("hdg_deg", 0.0)))
+			var dir_v := Vector2(sin(hdg), -cos(hdg)) * (al * 0.5)
+			var a0: Vector2 = w2p.call(ax - dir_v.x, az - dir_v.y)
+			var a1: Vector2 = w2p.call(ax + dir_v.x, az + dir_v.y)
+			if rect.grow(24.0).has_point((a0 + a1) * 0.5):
+				var is_w := String(vaf.get("surface", "")) == "WATER"
+				var acol := Color(0.32, 0.92, 0.98, 0.98) if is_w else Color(0.95, 0.98, 1.0, 0.96)
+				ci.draw_line(a0, a1, acol, maxf(2.6, 55.0 * px_per_m))
+				_draw_halo_text(ci, font, a0 + Vector2(6.0, 4.0), String(vaf.get("name", "")), 9 if is_full else 8, Color(0.72, 0.98, 0.78))
+
+	var ae_afs: Array = cache.get("ae_airfields", [])
+	for aaf in ae_afs:
+		if aaf is Dictionary:
+			var ax := float(aaf.get("x", 0.0))
+			var az := float(aaf.get("z", 0.0))
+			var al := maxf(float(aaf.get("len_m", 900.0)), 600.0)
+			var hdg := deg_to_rad(float(aaf.get("hdg_deg", 0.0)))
+			var dir_v := Vector2(sin(hdg), -cos(hdg)) * (al * 0.5)
+			var a0: Vector2 = w2p.call(ax - dir_v.x, az - dir_v.y)
+			var a1: Vector2 = w2p.call(ax + dir_v.x, az + dir_v.y)
+			if rect.grow(24.0).has_point((a0 + a1) * 0.5):
+				var gr := float(aaf.get("grade_pct", 0.0))
+				var is_ice := String(aaf.get("surface", "")) == "ICE"
+				var is_bh := bool(aaf.get("black_hole", false))
+				var acol := Color(1.0, 0.44, 0.34, 0.98) if gr >= 6.0 else (Color(0.45, 0.92, 1.0, 0.98) if is_ice else (Color(0.74, 0.52, 1.0, 0.98) if is_bh else Color(0.95, 0.98, 1.0, 0.96)))
+				ci.draw_line(a0, a1, acol, maxf(2.6, 55.0 * px_per_m))
+				_draw_halo_text(ci, font, a0 + Vector2(6.0, 4.0), String(aaf.get("name", "")), 9 if is_full else 8, acol)
+
 	# Landmarks (with dark halo pill for crisp readability over ortho/cliff lines)
 	if show_landmarks:
 		var lms: Array = cache.get("landmarks", [])
@@ -751,7 +1074,7 @@ static func draw_tactical_map(
 			var lm: Dictionary = lm_raw
 			var lpos: Vector2 = lm["pos"]
 			# Keep zoomed-out combined world map clean (skip dense Hub sub-labels)
-			if is_full and span_x_m >= 35000.0 and lpos.x < 12800.0 and String(lm["label"]) != "TWR":
+			if is_full and span_x_m >= 35000.0 and lpos.x > -12800.0 and lpos.x < 12800.0 and String(lm["label"]) != "TWR":
 				continue
 			var lp: Vector2 = w2p.call(lpos.x, lpos.y)
 			if not rect.grow(-14.0).has_point(lp):

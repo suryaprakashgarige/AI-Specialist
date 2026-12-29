@@ -1,0 +1,639 @@
+{
+  "origin_x_m": -112800.0,
+  "center_x_m": -62800.0,
+  "center_z_m": 0.0,
+  "origin_z_m": -50000.0,
+  "world_size_m": 100000.0,
+  "x_min_m": -112800.0,
+  "x_max_m": -12800.0,
+  "z_min_m": -50000.0,
+  "z_max_m": 50000.0,
+  "vex": 1.0,
+  "height_grid_n": 1025,
+  "height_min_m": -397.33,
+  "height_max_m": 5433.41,
+  "volcano_crater": [
+    -32800.0,
+    1778.83,
+    -37000.0
+  ],
+  "airfields": [
+    {
+      "name": "Korshaven Intl",
+      "sector": "E",
+      "x": -29800.0,
+      "y": 8.0,
+      "z": 4000.0,
+      "elev_m": 8.0,
+      "len_m": 3400.0,
+      "width_m": 60.0,
+      "hdg_deg": 130.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.75,
+      "one_way": false,
+      "role": "A320neo",
+      "challenge": "Kai Tak offset approach and sea fog"
+    },
+    {
+      "name": "Highpass Plateau",
+      "sector": "NW",
+      "x": -96800.0,
+      "y": 3550.0,
+      "z": -32000.0,
+      "elev_m": 3550.0,
+      "len_m": 3000.0,
+      "width_m": 45.0,
+      "hdg_deg": 70.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.7,
+      "one_way": false,
+      "role": "A320neo/F-16C",
+      "challenge": "Thin air, OEI climb"
+    },
+    {
+      "name": "Glacier Cliff Strip",
+      "sector": "NW",
+      "x": -85800.0,
+      "y": 2860.0,
+      "z": -24000.0,
+      "elev_m": 2860.0,
+      "len_m": 620.0,
+      "width_m": 24.0,
+      "hdg_deg": 60.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.55,
+      "one_way": true,
+      "role": "DA40",
+      "challenge": "Steep valley STOL"
+    },
+    {
+      "name": "Fjord Base",
+      "sector": "N",
+      "x": -64800.0,
+      "y": 18.0,
+      "z": -34000.0,
+      "elev_m": 18.0,
+      "len_m": 2400.0,
+      "width_m": 45.0,
+      "hdg_deg": 160.0,
+      "surface": "ICE",
+      "friction_mu": 0.15,
+      "one_way": false,
+      "role": "A320neo/F-16C",
+      "challenge": "Icy braking and katabatic shear"
+    },
+    {
+      "name": "Ashguard Divert",
+      "sector": "NE",
+      "x": -36800.0,
+      "y": 45.0,
+      "z": -25000.0,
+      "elev_m": 45.0,
+      "len_m": 2100.0,
+      "width_m": 45.0,
+      "hdg_deg": 20.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.65,
+      "one_way": false,
+      "role": "F-16C/A320neo",
+      "challenge": "Volcanic ash avoidance"
+    },
+    {
+      "name": "CVN-09 Carrier Group",
+      "sector": "W",
+      "x": -100800.0,
+      "y": 21.0,
+      "z": 2000.0,
+      "elev_m": 18.0,
+      "len_m": 330.0,
+      "width_m": 72.0,
+      "hdg_deg": 70.0,
+      "surface": "CARRIER",
+      "friction_mu": 0.65,
+      "one_way": false,
+      "role": "F-16C",
+      "challenge": "Moving deck, ocean headwind"
+    },
+    {
+      "name": "Rockwell Outpost",
+      "sector": "W",
+      "x": -88800.0,
+      "y": 32.0,
+      "z": -6000.0,
+      "elev_m": 32.0,
+      "len_m": 1850.0,
+      "width_m": 40.0,
+      "hdg_deg": 100.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.7,
+      "one_way": false,
+      "role": "A320neo/F-16C",
+      "challenge": "Severe Atlantic crosswind"
+    },
+    {
+      "name": "Sidewinder Forward",
+      "sector": "C",
+      "x": -70800.0,
+      "y": 680.0,
+      "z": 2000.0,
+      "elev_m": 680.0,
+      "len_m": 1300.0,
+      "width_m": 30.0,
+      "hdg_deg": 40.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.78,
+      "one_way": false,
+      "role": "F-16C/DA40",
+      "challenge": "Canyon run staging"
+    },
+    {
+      "name": "Ironhorn AFB",
+      "sector": "S",
+      "x": -64800.0,
+      "y": 740.0,
+      "z": 34000.0,
+      "elev_m": 740.0,
+      "len_m": 3800.0,
+      "width_m": 60.0,
+      "hdg_deg": 40.0,
+      "surface": "CONCRETE",
+      "friction_mu": 0.8,
+      "one_way": false,
+      "role": "F-16C/A320neo",
+      "challenge": "Parallel 2.4 km runway and 5 km lakebed"
+    },
+    {
+      "name": "Atoll NAS",
+      "sector": "SW",
+      "x": -94800.0,
+      "y": 6.0,
+      "z": 34000.0,
+      "elev_m": 6.0,
+      "len_m": 2500.0,
+      "width_m": 45.0,
+      "hdg_deg": 140.0,
+      "surface": "ASPHALT",
+      "friction_mu": 0.6,
+      "one_way": false,
+      "role": "F-16C/A320neo",
+      "challenge": "Microburst windshear, typhoon rain"
+    },
+    {
+      "name": "Karst Dispersed Strip",
+      "sector": "SE",
+      "x": -36800.0,
+      "y": 190.0,
+      "z": 32000.0,
+      "elev_m": 190.0,
+      "len_m": 1050.0,
+      "width_m": 28.0,
+      "hdg_deg": 110.0,
+      "surface": "WET",
+      "friction_mu": 0.4,
+      "one_way": false,
+      "role": "DA40/F-16C",
+      "challenge": "Hydroplaning and karst spires"
+    }
+  ],
+  "landmarks": [
+    {
+      "name": "Korshaven Megacity",
+      "label": "CITY",
+      "kind": "city",
+      "pos": [
+        -34300.0,
+        4.0,
+        -4000.0
+      ],
+      "color": [
+        0.95,
+        0.86,
+        0.45
+      ]
+    },
+    {
+      "name": "Harbor Bridge",
+      "label": "BRG",
+      "kind": "bridge",
+      "pos": [
+        -31332.67,
+        0.0,
+        1558.23
+      ],
+      "color": [
+        0.96,
+        0.46,
+        0.3
+      ]
+    },
+    {
+      "name": "Checkerboard Hill",
+      "label": "CHK",
+      "kind": "marker",
+      "pos": [
+        -38300.0,
+        12.25,
+        -2500.0
+      ],
+      "color": [
+        1.0,
+        0.32,
+        0.32
+      ]
+    },
+    {
+      "name": "Cape Lighthouse",
+      "label": "LH",
+      "kind": "lighthouse",
+      "pos": [
+        -26582.99,
+        46.97,
+        25073.31
+      ],
+      "color": [
+        1.0,
+        0.88,
+        0.36
+      ]
+    },
+    {
+      "name": "Offshore Rigs & Wind Farm",
+      "label": "RIGS",
+      "kind": "obstacle",
+      "pos": [
+        -90300.0,
+        0.0,
+        7500.0
+      ],
+      "color": [
+        1.0,
+        0.62,
+        0.25
+      ]
+    },
+    {
+      "name": "Canyon Arch Dam",
+      "label": "DAM",
+      "kind": "dam",
+      "pos": [
+        -55908.04,
+        597.12,
+        -5951.82
+      ],
+      "color": [
+        0.58,
+        0.82,
+        0.98
+      ]
+    },
+    {
+      "name": "Gorge Powerline",
+      "label": "WIRE",
+      "kind": "obstacle",
+      "pos": [
+        -64800.0,
+        1177.27,
+        1500.0
+      ],
+      "color": [
+        1.0,
+        0.62,
+        0.25
+      ]
+    },
+    {
+      "name": "MOA Range West",
+      "label": "MOA-W",
+      "kind": "range",
+      "pos": [
+        -72800.0,
+        733.14,
+        40000.0
+      ],
+      "color": [
+        0.96,
+        0.44,
+        0.44
+      ]
+    },
+    {
+      "name": "MOA Range East",
+      "label": "MOA-E",
+      "kind": "range",
+      "pos": [
+        -53800.0,
+        651.14,
+        41000.0
+      ],
+      "color": [
+        0.96,
+        0.44,
+        0.44
+      ]
+    },
+    {
+      "name": "Ironhorn Caldera",
+      "label": "VOLC",
+      "kind": "volcano",
+      "pos": [
+        -32800.0,
+        1778.83,
+        -37000.0
+      ],
+      "color": [
+        1.0,
+        0.38,
+        0.16
+      ]
+    },
+    {
+      "name": "Rockwell Island",
+      "label": "ROCK",
+      "kind": "island",
+      "pos": [
+        -88800.0,
+        32.0,
+        -6000.0
+      ],
+      "color": [
+        0.65,
+        0.86,
+        0.72
+      ]
+    },
+    {
+      "name": "Sidewinder Canyon",
+      "label": "CYN",
+      "kind": "canyon",
+      "pos": [
+        -64883.99,
+        479.15,
+        -2195.93
+      ],
+      "color": [
+        0.96,
+        0.66,
+        0.32
+      ]
+    },
+    {
+      "name": "Great Dry Lake",
+      "label": "DRY",
+      "kind": "lakebed",
+      "pos": [
+        -57800.0,
+        735.0,
+        31000.0
+      ],
+      "color": [
+        0.9,
+        0.86,
+        0.68
+      ]
+    }
+  ],
+  "hazards": [
+    {
+      "radiusKm": 13,
+      "altMinM": 2800,
+      "altMaxM": 7500,
+      "tempOffsetC": -12,
+      "frictionMu": null,
+      "visibilityM": 10000,
+      "ceilingM": null,
+      "crosswindKt": 0,
+      "gustKt": 0,
+      "downdraftFpm": -900,
+      "turbulence": 0.55,
+      "ashExclusion": false,
+      "radarThreat": false,
+      "id": "HZ-NW",
+      "sector": "NW",
+      "type": "ROTOR",
+      "e": 20,
+      "n": 79,
+      "x": -92800.0,
+      "z": -29000.0,
+      "radius_m": 13000.0
+    },
+    {
+      "radiusKm": 10,
+      "altMinM": 0,
+      "altMaxM": 2500,
+      "tempOffsetC": -20,
+      "frictionMu": 0.15,
+      "visibilityM": 10000,
+      "ceilingM": 250,
+      "crosswindKt": 28,
+      "gustKt": 42,
+      "downdraftFpm": 0,
+      "turbulence": 0.45,
+      "ashExclusion": false,
+      "radarThreat": false,
+      "id": "HZ-N",
+      "sector": "N",
+      "type": "ICING",
+      "e": 48,
+      "n": 84,
+      "x": -64800.0,
+      "z": -34000.0,
+      "radius_m": 10000.0
+    },
+    {
+      "radiusKm": 4.5,
+      "altMinM": 1400,
+      "altMaxM": 8500,
+      "tempOffsetC": 0,
+      "frictionMu": null,
+      "visibilityM": 800,
+      "ceilingM": null,
+      "crosswindKt": 0,
+      "gustKt": 0,
+      "downdraftFpm": 0,
+      "turbulence": 0.5,
+      "ashExclusion": true,
+      "radarThreat": false,
+      "id": "HZ-NE",
+      "sector": "NE",
+      "type": "VOLCANIC_ASH",
+      "e": 80,
+      "n": 87,
+      "x": -32800.0,
+      "z": -37000.0,
+      "radius_m": 4500.0
+    },
+    {
+      "radiusKm": 15,
+      "altMinM": 0,
+      "altMaxM": 3000,
+      "tempOffsetC": 0,
+      "frictionMu": null,
+      "visibilityM": 4500,
+      "ceilingM": null,
+      "crosswindKt": 26,
+      "gustKt": 38,
+      "downdraftFpm": 0,
+      "turbulence": 0.45,
+      "ashExclusion": false,
+      "radarThreat": false,
+      "id": "HZ-W",
+      "sector": "W",
+      "type": "OCEAN_WIND",
+      "e": 18,
+      "n": 50,
+      "x": -94800.0,
+      "z": 0.0,
+      "radius_m": 15000.0
+    },
+    {
+      "radiusKm": 13,
+      "altMinM": 0,
+      "altMaxM": 1600,
+      "tempOffsetC": 0,
+      "frictionMu": null,
+      "visibilityM": 10000,
+      "ceilingM": null,
+      "crosswindKt": 0,
+      "gustKt": 0,
+      "downdraftFpm": -1200,
+      "turbulence": 0.65,
+      "ashExclusion": false,
+      "radarThreat": true,
+      "id": "HZ-C",
+      "sector": "Center",
+      "type": "CANYON_MOA",
+      "e": 50,
+      "n": 51,
+      "radarCeilingAglM": 300,
+      "x": -62800.0,
+      "z": -1000.0,
+      "radius_m": 13000.0
+    },
+    {
+      "radiusKm": 9,
+      "altMinM": 0,
+      "altMaxM": 900,
+      "tempOffsetC": 0,
+      "frictionMu": null,
+      "visibilityM": 2200,
+      "ceilingM": 180,
+      "crosswindKt": 18,
+      "gustKt": 0,
+      "downdraftFpm": 0,
+      "turbulence": 0.4,
+      "ashExclusion": false,
+      "radarThreat": false,
+      "id": "HZ-E",
+      "sector": "E",
+      "type": "SEA_FOG",
+      "e": 82,
+      "n": 48,
+      "x": -30800.0,
+      "z": 2000.0,
+      "radius_m": 9000.0
+    },
+    {
+      "radiusKm": 7,
+      "altMinM": 0,
+      "altMaxM": 2000,
+      "tempOffsetC": 0,
+      "frictionMu": null,
+      "visibilityM": 1600,
+      "ceilingM": 150,
+      "crosswindKt": 30,
+      "gustKt": 48,
+      "downdraftFpm": -1600,
+      "turbulence": 0.75,
+      "ashExclusion": false,
+      "radarThreat": false,
+      "id": "HZ-SW",
+      "sector": "SW",
+      "type": "MICROBURST",
+      "e": 18,
+      "n": 17,
+      "x": -94800.0,
+      "z": 33000.0,
+      "radius_m": 7000.0
+    },
+    {
+      "radiusKm": 15,
+      "altMinM": 0,
+      "altMaxM": 4000,
+      "tempOffsetC": 30,
+      "frictionMu": null,
+      "visibilityM": 1200,
+      "ceilingM": null,
+      "crosswindKt": 0,
+      "gustKt": 0,
+      "downdraftFpm": 0,
+      "turbulence": 0.7,
+      "ashExclusion": false,
+      "radarThreat": true,
+      "id": "HZ-S",
+      "sector": "S",
+      "type": "HABOOB_MOA",
+      "e": 50,
+      "n": 15,
+      "x": -62800.0,
+      "z": 35000.0,
+      "radius_m": 15000.0
+    },
+    {
+      "radiusKm": 12,
+      "altMinM": 0,
+      "altMaxM": 2500,
+      "tempOffsetC": 0,
+      "frictionMu": 0.4,
+      "visibilityM": 1800,
+      "ceilingM": 220,
+      "crosswindKt": 0,
+      "gustKt": 0,
+      "downdraftFpm": -800,
+      "turbulence": 0.5,
+      "ashExclusion": false,
+      "radarThreat": false,
+      "id": "HZ-SE",
+      "sector": "SE",
+      "type": "MONSOON",
+      "e": 77,
+      "n": 18,
+      "x": -35800.0,
+      "z": 32000.0,
+      "radius_m": 12000.0
+    }
+  ],
+  "sites_godot": {
+    "bridge": [
+      -31332.67,
+      55.0,
+      1558.23
+    ],
+    "dam": [
+      -55908.04,
+      620.0,
+      -5951.82
+    ],
+    "light": [
+      -26582.99,
+      46.97,
+      25073.31
+    ],
+    "canyon": [
+      -64883.99,
+      479.15,
+      -2195.93
+    ],
+    "viaducts": [
+      [
+        -72059.34,
+        682.89,
+        3220.79
+      ],
+      [
+        -55425.43,
+        561.07,
+        -3103.46
+      ]
+    ]
+  }
+}

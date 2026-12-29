@@ -1,0 +1,251 @@
+extends Node3D
+class_name IronhornRegion
+
+# Runtime loader for the attached 100 x 100 km Ironhorn Reach world west of Intl Hub v1.
+# Coordinate system: +X East [-112800..-12800 m], +Y Up (VEX=1.0, sea=0.0 m), Z [-50000..50000 m].
+
+const ASSET_DIR := "res://assets/ironhorn"
+const ORIGIN_X := -112800.0
+const ORIGIN_Z := -50000.0
+const CENTER_X := -62800.0
+const CENTER_Z := 0.0
+const WORLD_SIZE := 100000.0
+
+var meta: Dictionary = {}
+var ocean_mat: ShaderMaterial = null
+var _crater_light: OmniLight3D = null
+var _loaded := false
+
+
+func build(
+	tex_pine: Texture2D,
+	tex_broadleaf: Texture2D,
+	tex_ocean_nrm: Texture2D,
+	sh_foliage: Shader
+) -> bool:
+	var meta_path := ASSET_DIR.path_join("ironhorn_meta.json")
+	if not FileAccess.file_exists(meta_path):
+		push_warning("IronhornRegion missing %s" % meta_path)
+		return false
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+	if not (parsed is Dictionary):
+		return false
+	meta = parsed
+
+	var alb_tex := load(ASSET_DIR.path_join("ironhorn_albedo.png")) as Texture2D
+	var nrm_tex := load(ASSET_DIR.path_join("ironhorn_normal.png")) as Texture2D
+	var msk_tex := load(ASSET_DIR.path_join("ironhorn_masks.png")) as Texture2D
+	var sh_terr := load("res://shaders/ironhorn_terrain.gdshader") as Shader
+	var sh_sea := load("res://shaders/frostspine_ocean.gdshader") as Shader
+
+	# 1. Tiled 1:1 terrain mesh (8x8 = 64 tiles, seamless global normals, frustum-culled)
+	var terr_path := ASSET_DIR.path_join("ironhorn_terrain_lod0.glb")
+	if ResourceLoader.exists(terr_path) and sh_terr != null:
+		var tmat := ShaderMaterial.new()
+		tmat.shader = sh_terr
+		tmat.set_shader_parameter("albedo_map", alb_tex)
+		tmat.set_shader_parameter("normal_map", nrm_tex)
+		tmat.set_shader_parameter("masks_map", msk_tex)
+		var terr_scene := load(terr_path) as PackedScene
+		if terr_scene != null:
+			var tinst := terr_scene.instantiate()
+			tinst.name = "IronhornTerrain"
+			tinst.position = Vector3(CENTER_X, 0.0, CENTER_Z)
+			_apply_terrain_mat(tinst, tmat)
+			add_child(tinst)
+
+	# 2. Landmarks: 11 airfields (incl. CVN-09), Megacity, Harbor Bridge, 2 Viaducts, Dam, Lighthouse, Rigs/Turbines
+	var land_path := ASSET_DIR.path_join("ironhorn_landmarks.glb")
+	if ResourceLoader.exists(land_path):
+		var land_scene := load(land_path) as PackedScene
+		if land_scene != null:
+			var linst := land_scene.instantiate()
+			linst.name = "IronhornLandmarks"
+			linst.position = Vector3(CENTER_X, 0.0, CENTER_Z)
+			_apply_landmark_fixups(linst)
+			add_child(linst)
+
+	# 3. Flush sea plane + non-overlapping outer horizon aprons (connects flush to Hub & Frostspine!)
+	if sh_sea != null:
+		ocean_mat = ShaderMaterial.new()
+		ocean_mat.shader = sh_sea
+		ocean_mat.set_shader_parameter("masks_map", msk_tex)
+		ocean_mat.set_shader_parameter("wave_normal_map", tex_ocean_nrm)
+		ocean_mat.set_shader_parameter("origin_xz", Vector2(ORIGIN_X, ORIGIN_Z))
+		ocean_mat.set_shader_parameter("world_size_m", WORLD_SIZE)
+		var sea_mesh := PlaneMesh.new()
+		sea_mesh.size = Vector2(WORLD_SIZE, WORLD_SIZE)
+		sea_mesh.subdivide_width = 1
+		sea_mesh.subdivide_depth = 1
+		var sea := MeshInstance3D.new()
+		sea.name = "IronhornSea"
+		sea.mesh = sea_mesh
+		sea.position = Vector3(CENTER_X, 0.0, CENTER_Z)
+		sea.material_override = ocean_mat
+		sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(sea)
+
+		# Non-overlapping aprons (z < -50000 is Valencroft, x >= -12800 & z >= 50000 is Aegis!)
+		var apron_specs := [
+			["IronhornOceanWest", Vector3(-162800.0, -0.05, 45000.0), Vector2(100000.0, 190000.0)],
+			["IronhornOceanSouth", Vector3(-62800.0, -0.05, 125000.0), Vector2(100000.0, 150000.0)],
+			["HubNorthGap", Vector3(0.0, -0.05, -31400.0), Vector2(25600.0, 37200.0)],
+			["HubSouthGap", Vector3(0.0, -0.05, 31400.0), Vector2(25600.0, 37200.0)],
+		]
+		for spec in apron_specs:
+			var pm := PlaneMesh.new()
+			pm.size = spec[2]
+			var mi := MeshInstance3D.new()
+			mi.name = String(spec[0])
+			mi.mesh = pm
+			mi.position = spec[1]
+			mi.material_override = ocean_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+
+	# 4. Ironhorn Caldera volcano ash plume + crater glow
+	var vc: Array = meta.get("volcano_crater", [-32800.0, 1770.0, -37000.0])
+	_build_volcano_plume(Vector3(float(vc[0]), float(vc[1]), float(vc[2])))
+
+	# 5. Instanced conifer pines + SE karst broadleaf trees
+	_build_forests(tex_pine, tex_broadleaf, sh_foliage)
+
+	_loaded = true
+	return true
+
+
+func _apply_terrain_mat(node: Node, mat: ShaderMaterial) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	for ch in node.get_children():
+		_apply_terrain_mat(ch, mat)
+
+
+func _apply_landmark_fixups(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if String(mi.name).begins_with("Airfields_"):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for ch in node.get_children():
+		_apply_landmark_fixups(ch)
+
+
+func _build_volcano_plume(crater_pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "IronhornVolcanoPlume"
+	add_child(root)
+
+	_crater_light = OmniLight3D.new()
+	_crater_light.position = crater_pos + Vector3(0.0, 120.0, 0.0)
+	_crater_light.light_color = Color(1.0, 0.34, 0.08)
+	_crater_light.light_energy = 18.0
+	_crater_light.omni_range = 2800.0
+	root.add_child(_crater_light)
+
+	var sh_smoke := load("res://shaders/volumetric_smoke.gdshader") as Shader
+	for i in 10:
+		var k := float(i) / 9.0
+		var sz := 920.0 + k * 2800.0
+		var qm := QuadMesh.new()
+		qm.size = Vector2(sz, sz)
+		var mi := MeshInstance3D.new()
+		mi.name = "IH_AshPuff_%d" % i
+		mi.mesh = qm
+		mi.position = crater_pos + Vector3(k * k * 5400.0, 420.0 + k * 3400.0, -k * 2600.0 + sin(float(i) * 1.9) * k * 480.0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if sh_smoke != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh_smoke
+			sm.set_shader_parameter("smoke_color", Color(0.42, 0.39, 0.37).lerp(Color(0.68, 0.65, 0.63), k))
+			sm.set_shader_parameter("base_alpha", 0.65 - 0.32 * k)
+			mi.material_override = sm
+		else:
+			var bm := StandardMaterial3D.new()
+			bm.albedo_color = Color(0.56, 0.52, 0.49, 0.40 - 0.25 * k)
+			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mi.material_override = bm
+		root.add_child(mi)
+
+
+func _make_tree_card_mesh(w: float, h: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := w * 0.5
+	for rot_deg in [0.0, 60.0, 120.0]:
+		var basis := Basis(Vector3.UP, deg_to_rad(rot_deg))
+		var p0 := basis * Vector3(-hw, -2.0, 0.0)
+		var p1 := basis * Vector3(hw, -2.0, 0.0)
+		var p2 := basis * Vector3(hw, h, 0.0)
+		var p3 := basis * Vector3(-hw, h, 0.0)
+		var n := (basis * Vector3(0.0, 0.25, 1.0)).normalized()
+		st.set_normal(n); st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
+		st.set_normal(n); st.set_uv(Vector2(1, 1)); st.add_vertex(p1)
+		st.set_normal(n); st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
+		st.set_normal(n); st.set_uv(Vector2(0, 1)); st.add_vertex(p0)
+		st.set_normal(n); st.set_uv(Vector2(1, 0)); st.add_vertex(p2)
+		st.set_normal(n); st.set_uv(Vector2(0, 0)); st.add_vertex(p3)
+	return st.commit()
+
+
+func _build_forests(tex_pine: Texture2D, tex_broadleaf: Texture2D, sh_foliage: Shader) -> void:
+	var tpath := ASSET_DIR.path_join("ironhorn_trees.json")
+	if not FileAccess.file_exists(tpath) or sh_foliage == null:
+		return
+	var arr: Variant = JSON.parse_string(FileAccess.get_file_as_string(tpath))
+	if not (arr is Array):
+		return
+	var pines: Array = []
+	var leafs: Array = []
+	for row in arr:
+		if row is Array and row.size() >= 6:
+			if int(row[5]) == 1:
+				pines.append(row)
+			else:
+				leafs.append(row)
+	_spawn_tree_mm("IronhornPines", pines, _make_tree_card_mesh(28.0, 42.0), tex_pine, sh_foliage, Color(0.74, 0.86, 0.70))
+	_spawn_tree_mm("IronhornBroadleaf", leafs, _make_tree_card_mesh(34.0, 32.0), tex_broadleaf, sh_foliage, Color(0.80, 0.88, 0.66))
+
+
+func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Texture2D, sh: Shader, tint: Color) -> void:
+	if rows.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = rows.size()
+	for i in rows.size():
+		var r: Array = rows[i]
+		var sc := float(r[3])
+		var yaw := float(r[4])
+		var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc))
+		mm.set_instance_transform(i, Transform3D(b, Vector3(float(r[0]), float(r[1]), float(r[2]))))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 26000.0
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("foliage_tex", tex)
+	mat.set_shader_parameter("tint_color", tint)
+	mat.set_shader_parameter("normal_lift", 0.55)
+	mmi.material_override = mat
+	add_child(mmi)
+
+
+func set_lighting_mode(idx: int) -> void:
+	var w_sky := Color(0.50, 0.69, 0.88) if idx == 0 else (Color(0.56, 0.56, 0.64) if idx == 1 else Color(0.06, 0.10, 0.18))
+	var w_deep := Color(0.018, 0.082, 0.150) if idx == 0 else (Color(0.018, 0.055, 0.110) if idx == 1 else Color(0.008, 0.022, 0.048))
+	var w_nboost := 0.0 if idx == 0 else (0.055 if idx == 1 else 0.06)
+	if ocean_mat != null:
+		ocean_mat.set_shader_parameter("sky_reflect_tint", w_sky)
+		ocean_mat.set_shader_parameter("deep_color", w_deep)
+		ocean_mat.set_shader_parameter("night_rough_boost", w_nboost)
+	if is_instance_valid(_crater_light):
+		_crater_light.light_energy = 16.0 if idx == 0 else (30.0 if idx == 1 else 64.0)

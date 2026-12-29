@@ -65,11 +65,17 @@ const GLB_LIGHT_PREFIXES := [
 const WorldPropsScatterScript := preload("res://scripts/world_props_scatter.gd")
 const WorldGSEFleetScript := preload("res://scripts/world_gse_fleet.gd")
 const FrostspineRegionScript := preload("res://scripts/frostspine_region.gd")
+const IronhornRegionScript := preload("res://scripts/ironhorn_region.gd")
+const ValencroftRegionScript := preload("res://scripts/valencroft_region.gd")
+const AegisRegionScript := preload("res://scripts/aegis_region.gd")
 
 var enhancer_root: Node3D = null
 var props_scatter = null
 var gse_fleet = null
 var frostspine_region = null
+var ironhorn_region = null
+var valencroft_region = null
+var aegis_region = null
 var tree_colliders: Array = []
 var light_mats: Array[StandardMaterial3D] = []
 var city_window_mats: Array[StandardMaterial3D] = []
@@ -160,6 +166,9 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 	props_scatter = null
 	gse_fleet = null
 	frostspine_region = null
+	ironhorn_region = null
+	valencroft_region = null
+	aegis_region = null
 	light_mats.clear()
 	city_window_mats.clear()
 	city_window_nodes.clear()
@@ -212,6 +221,18 @@ func enhance_airport(airport_node: Node3D, airport_id: String, ap_cfg := {}) -> 
 		frostspine_region.name = "FrostspineRegion"
 		enhancer_root.add_child(frostspine_region)
 		frostspine_region.build(tex_pine, tex_broadleaf, tex_ocean_nrm, sh_foliage)
+		ironhorn_region = IronhornRegionScript.new()
+		ironhorn_region.name = "IronhornRegion"
+		enhancer_root.add_child(ironhorn_region)
+		ironhorn_region.build(tex_pine, tex_broadleaf, tex_ocean_nrm, sh_foliage)
+		valencroft_region = ValencroftRegionScript.new()
+		valencroft_region.name = "ValencroftRegion"
+		enhancer_root.add_child(valencroft_region)
+		valencroft_region.build(tex_pine, tex_broadleaf, tex_ocean_nrm, sh_foliage)
+		aegis_region = AegisRegionScript.new()
+		aegis_region.name = "AegisRegion"
+		enhancer_root.add_child(aegis_region)
+		aegis_region.build(tex_pine, tex_broadleaf, tex_ocean_nrm, sh_foliage)
 	props_scatter = WorldPropsScatterScript.new()
 	props_scatter.name = "WorldPropsScatter"
 	enhancer_root.add_child(props_scatter)
@@ -736,6 +757,11 @@ func _build_mountains(is_hub: bool) -> void:
 					if dir_e > 0.25:
 						var te := clampf((dir_e - 0.25) / 0.45, 0.0, 1.0)
 						east_cut = 1.0 - te * te * (3.0 - 2.0 * te)
+				if is_hub and wx < -2600.0:
+					var dir_w := -wx / maxf(r, 1.0)
+					if dir_w > 0.25:
+						var tw := clampf((dir_w - 0.25) / 0.45, 0.0, 1.0)
+						east_cut *= 1.0 - tw * tw * (3.0 - 2.0 * tw)
 				var n_macro := _ridged_fbm(wx * freq + seed_off, wz * freq - seed_off, 5)
 				var n_spur := _ridged_fbm(wx * freq * 2.4 - seed_off * 1.7, wz * freq * 2.4 + seed_off * 1.1, 3)
 				var n := clampf(n_macro * 0.78 + n_spur * 0.30, 0.0, 1.15)
@@ -1325,6 +1351,12 @@ func set_lighting_mode(idx: int) -> void:
 		gse_fleet.set_lighting_mode(idx)
 	if frostspine_region != null:
 		frostspine_region.set_lighting_mode(idx)
+	if ironhorn_region != null:
+		ironhorn_region.set_lighting_mode(idx)
+	if valencroft_region != null:
+		valencroft_region.set_lighting_mode(idx)
+	if aegis_region != null:
+		aegis_region.set_lighting_mode(idx)
 
 
 func update_papi(ac_x: float, ac_agl_m: float, heading_deg: float = 90.0) -> void:

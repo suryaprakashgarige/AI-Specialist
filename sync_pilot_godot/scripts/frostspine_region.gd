@@ -83,13 +83,11 @@ func build(
 		sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(sea)
 
-		# Outer deep-ocean apron extending east/north/south (leaves Hub land open on west x < 12800)
+		# Outer deep-ocean apron extending east/north/south (stops cleanly at z=-50000 & z=+50000!)
 		var apron_specs := [
-			["OceanEast", Vector3(ORIGIN_X + WORLD_SIZE + 45000.0, -0.05, 0.0), Vector2(90000.0, 240000.0)],
-			["OceanNorth", Vector3(ORIGIN_X + WORLD_SIZE * 0.5, -0.05, -30720.0 - 45000.0), Vector2(WORLD_SIZE, 90000.0)],
-			["OceanSouth", Vector3(ORIGIN_X + WORLD_SIZE * 0.5, -0.05, 30720.0 + 45000.0), Vector2(WORLD_SIZE, 90000.0)],
-			["OceanWestN", Vector3(-28000.0, -0.05, -51400.0), Vector2(81600.0, 77200.0)],
-			["OceanWestS", Vector3(-28000.0, -0.05, 51400.0), Vector2(81600.0, 77200.0)],
+			["OceanEast", Vector3(142120.0, -0.05, 0.0), Vector2(135760.0, 100000.0)],
+			["OceanNorth", Vector3(ORIGIN_X + WORLD_SIZE * 0.5, -0.05, -40360.0), Vector2(WORLD_SIZE, 19280.0)],
+			["OceanSouth", Vector3(ORIGIN_X + WORLD_SIZE * 0.5, -0.05, 40360.0), Vector2(WORLD_SIZE, 19280.0)],
 		]
 		for spec in apron_specs:
 			var pm := PlaneMesh.new()
