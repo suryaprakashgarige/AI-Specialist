@@ -70,17 +70,20 @@ void fragment() {
 	float slab_ao = mix(0.76, 1.0, smoothstep(0.0, 0.14, f.y));
 	f_col *= mix(slab_ao, 1.0, aa);
 
-	// Clustered warm/cool office lighting at dusk & night (distant mip keeps patchy dark/lit windows, no beige lanterns!)
+	// Clustered warm/cool office lighting at dusk & night (tight distant frequency fixes G03 amber blocks!)
 	float fl_on = step(0.50, hash21(vec2(cell.y, bid.x * 3.1 + bid.y * 5.7)));
 	float rm_on = step(0.50, hash21(cell + vec2(17.1, 4.9) + bid * 2.3));
-	float far_patch = smoothstep(0.45, 0.82, hash21(floor(vec2(u * 0.12, v * 0.14)))) * 0.42;
+	float fl_band = 0.36 + 0.64 * smoothstep(0.22, 0.72, sin(v * 1.65) * 0.5 + 0.5);
+	float far_patch = smoothstep(0.58, 0.90, hash21(floor(vec2(u * 0.32, v * 0.28)) + bid * 1.9)) * 0.38 * fl_band;
 	float temp = hash21(cell * 1.7 + vec2(9.3, 1.1));
 	vec3 lit_col = mix(vec3(1.0, 0.62, 0.24), vec3(0.58, 0.76, 1.0), step(0.72, temp));
-	vec3 far_col = mix(vec3(1.0, 0.62, 0.26), vec3(0.58, 0.76, 1.0), step(0.76, hash21(floor(vec2(u * 0.08, v * 0.10)) + vec2(3.1, 7.7))));
+	vec3 far_col = mix(vec3(1.0, 0.64, 0.28), vec3(0.60, 0.78, 1.0), step(0.74, hash21(floor(vec2(u * 0.22, v * 0.22)) + vec2(3.1, 7.7))));
 	float lit_val = mix(fl_on * rm_on, far_patch, aa);
-	vec3 emis = mix(lit_col, far_col, aa) * lit_val * is_glass * (1.0 - is_roof) * night_factor * mix(1.85, 1.15, aa);
+	vec3 emis = mix(lit_col, far_col, aa) * lit_val * is_glass * (1.0 - is_roof) * night_factor * mix(1.85, 1.18, aa);
 
 	vec3 wall_alb = mix(f_col, g_col, is_glass);
+	// Soft nocturnal sky reflection tint so unlit glass towers keep silhouette depth at night
+	wall_alb = mix(wall_alb, vec3(0.08, 0.12, 0.19), night_factor * 0.36 * is_glass * (1.0 - is_roof));
 	ALBEDO = mix(wall_alb, roof_col, is_roof);
 	METALLIC = mix(mix(0.05, 0.56, is_glass), 0.0, is_roof);
 	ROUGHNESS = mix(mix(0.82, 0.12, is_glass), 0.90, is_roof);

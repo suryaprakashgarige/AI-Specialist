@@ -116,6 +116,20 @@ func build(
 	# 4. Dense instanced conifer pines + leafy broadleaf trees
 	_build_forests(tex_pine, tex_broadleaf, sh_foliage)
 
+	# 4B. Urban street-grid pad, concrete podiums, rooftop penthouses & low-rise infill blocks around Valencroft City
+	var linst_city := get_node_or_null("ValencroftLandmarks")
+	if linst_city != null:
+		var wc_u := WorldCollider.new()
+		wc_u.load_airport("intl_hub_v1")
+		var ex_u: Array = []
+		for afr in meta.get("airfields", []):
+			if afr is Dictionary:
+				ex_u.append(Vector3(float(afr.get("x", 0.0)), float(afr.get("z", 0.0)), maxf(float(afr.get("len_m", 1000.0)) * 0.65, 950.0)))
+		var sh_c := load("res://shaders/skyscraper_facade.gdshader") as Shader
+		var umats := CityUrbanBuilder.find_and_build(self, linst_city, Transform3D.IDENTITY, "Val_Valencroft_City", Callable(wc_u, "sample_valencroft_y"), [0, 1, 2], 0, sh_c, ex_u)
+		for sm in umats:
+			_city_mats.append(sm)
+
 	_loaded = true
 	return true
 
