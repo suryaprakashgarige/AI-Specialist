@@ -318,6 +318,11 @@ func _apply_challenge_strip_fixups(node: Node) -> void:
 					mi.set_surface_override_material(s, gdup)
 		elif n.begins_with("Lights_") and mi.mesh != null:
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			# Replace oversized glowing cube threshold blocks on Challenge Strip with real-scale stanchions
+			if n == "Lights_Runway_Threshold":
+				mi.visible = false
+				_build_challenge_threshold_lights()
+				return
 			for s in mi.mesh.get_surface_count():
 				var lm := mi.mesh.surface_get_material(s)
 				if lm is BaseMaterial3D:
@@ -330,6 +335,47 @@ func _apply_challenge_strip_fixups(node: Node) -> void:
 						light_mats.append(ldup)
 	for child in node.get_children():
 		_apply_challenge_strip_fixups(child)
+
+
+func _build_challenge_threshold_lights() -> void:
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.24, 0.26, 0.28)
+	post_mat.metallic = 0.65
+	post_mat.roughness = 0.45
+	var green_mat := StandardMaterial3D.new()
+	green_mat.albedo_color = Color(0.18, 0.96, 0.42)
+	green_mat.emission_enabled = true
+	green_mat.emission = Color(0.12, 0.96, 0.36)
+	green_mat.emission_energy_multiplier = 2.6
+	light_mats.append(green_mat)
+	var red_mat := StandardMaterial3D.new()
+	red_mat.albedo_color = Color(0.96, 0.16, 0.12)
+	red_mat.emission_enabled = true
+	red_mat.emission = Color(1.0, 0.14, 0.10)
+	red_mat.emission_energy_multiplier = 2.6
+	light_mats.append(red_mat)
+
+	var post_m := CylinderMesh.new()
+	post_m.top_radius = 0.045; post_m.bottom_radius = 0.065; post_m.height = 0.24; post_m.radial_segments = 6
+	var bulb_m := SphereMesh.new()
+	bulb_m.radius = 0.095; bulb_m.height = 0.16; bulb_m.radial_segments = 8; bulb_m.rings = 4
+
+	var p_mm := MultiMesh.new(); p_mm.transform_format = MultiMesh.TRANSFORM_3D; p_mm.mesh = post_m; p_mm.instance_count = 20
+	var g_mm := MultiMesh.new(); g_mm.transform_format = MultiMesh.TRANSFORM_3D; g_mm.mesh = bulb_m; g_mm.instance_count = 10
+	var r_mm := MultiMesh.new(); r_mm.transform_format = MultiMesh.TRANSFORM_3D; r_mm.mesh = bulb_m; r_mm.instance_count = 10
+	for i in 10:
+		var z := lerpf(-13.5, 13.5, float(i) / 9.0)
+		p_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(-720.0, 0.22, z)))
+		g_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(-720.0, 0.36, z)))
+		p_mm.set_instance_transform(10 + i, Transform3D(Basis.IDENTITY, Vector3(720.0, 0.22, z)))
+		r_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(720.0, 0.36, z)))
+	for pair in [["ChallThrPosts", p_mm, post_mat], ["ChallThrGreen", g_mm, green_mat], ["ChallEndRed", r_mm, red_mat]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = String(pair[0])
+		mmi.multimesh = pair[1]
+		mmi.material_override = pair[2]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		enhancer_root.add_child(mmi)
 
 
 func _attach_hub_terrain3d(airport_node: Node) -> void:

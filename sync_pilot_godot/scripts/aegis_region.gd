@@ -73,6 +73,9 @@ func build(
 	# 2B. Real-world meter PBR sloped runways (ICAO piano keys, numbers, dirty concrete shoulders, flush retaining walls)
 	_build_sloped_runways()
 
+	# 2C. Sculpted glacial icebergs replacing flat square tofu slabs in Aegis Arctic channel
+	_build_sculpted_icebergs()
+
 	# 3. Flush sea plane covering Aegis [-12800..+107200] x [+50000..+170000] + non-overlapping aprons
 	if sh_sea != null:
 		ocean_mat = ShaderMaterial.new()
@@ -132,8 +135,203 @@ func _apply_landmark_fixups(node: Node) -> void:
 		var nm := String(mi.name).to_lower()
 		if nm.contains("airfields") or nm.contains("highways"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Hide flat square white tofu iceberg surfaces (replaced by _build_sculpted_icebergs)
+		if (nm.contains("arctic") or nm.contains("airfields")) and mi.mesh != null:
+			var hidden := StandardMaterial3D.new()
+			hidden.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+			hidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			hidden.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			hidden.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			for si in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(si)
+				if m != null and String(m.resource_name) == "iceberg":
+					mi.set_surface_override_material(si, hidden)
+		# Strip giant salmon placeholder beacon cubes around the 3 sloped runways (replaced with 0.35 m stanchions + PAPI + windsock)
+		if nm.contains("airfields") and mi.mesh is ArrayMesh:
+			_strip_sloped_beacons(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _strip_sloped_beacons(mi: MeshInstance3D) -> void:
+	var src := mi.mesh as ArrayMesh
+	var b_idx := -1
+	for si in src.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m != null and String(m.resource_name) == "beacon":
+			b_idx = si
+			break
+	if b_idx < 0:
+		return
+	var sloped_pts: Array[Vector2] = []
+	for afr in meta.get("airfields", []):
+		if afr is Dictionary and float((afr as Dictionary).get("grade_pct", 0.0)) >= 6.0:
+			sloped_pts.append(Vector2(float(afr["x"]), float(afr["z"])))
+	if sloped_pts.is_empty():
+		return
+	var arrays := src.surface_get_arrays(b_idx)
+	var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idxs: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if vs.is_empty() or idxs.is_empty():
+		return
+	var keep := PackedInt32Array()
+	for ti in range(0, idxs.size(), 3):
+		var v0 := vs[idxs[ti]]
+		var wx := CENTER_X + v0.x
+		var wz := CENTER_Z + v0.z
+		var near_slope := false
+		for sp in sloped_pts:
+			if Vector2(wx - sp.x, wz - sp.y).length() < 950.0:
+				near_slope = true
+				break
+		if not near_slope:
+			keep.append(idxs[ti]); keep.append(idxs[ti + 1]); keep.append(idxs[ti + 2])
+	if keep.size() == idxs.size():
+		return
+	if keep.is_empty():
+		var hidden := StandardMaterial3D.new()
+		hidden.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+		hidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		hidden.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		hidden.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.set_surface_override_material(b_idx, hidden)
+		return
+	# Rebuild ArrayMesh preserving all other surfaces + overrides
+	var mats: Array[Material] = []
+	var prims: Array[int] = []
+	var surfs: Array[Array] = []
+	for si in src.get_surface_count():
+		mats.append(mi.get_surface_override_material(si) if mi.get_surface_override_material(si) != null else src.surface_get_material(si))
+		prims.append(src.surface_get_primitive_type(si))
+		var sa := src.surface_get_arrays(si)
+		if si == b_idx:
+			sa[Mesh.ARRAY_INDEX] = keep
+		surfs.append(sa)
+	var dst := ArrayMesh.new()
+	for si in surfs.size():
+		dst.add_surface_from_arrays(prims[si], surfs[si])
+		if mats[si] != null:
+			dst.surface_set_material(si, mats[si])
+	mi.mesh = dst
+
+
+func _build_sculpted_icebergs() -> void:
+	var hpath := ASSET_DIR.path_join("aegis_hazards.json")
+	if not FileAccess.file_exists(hpath):
+		return
+	var hz: Variant = JSON.parse_string(FileAccess.get_file_as_string(hpath))
+	if not (hz is Dictionary):
+		return
+	var bergs: Array = (hz as Dictionary).get("icebergs", [])
+	if bergs.is_empty():
+		return
+	var grp := Node3D.new()
+	grp.name = "AegisSculptedIcebergs"
+	add_child(grp)
+
+	var ice_mat := StandardMaterial3D.new()
+	ice_mat.vertex_color_use_as_albedo = true
+	ice_mat.vertex_color_is_srgb = true
+	ice_mat.roughness = 0.42
+	ice_mat.metallic_specular = 0.65
+	ice_mat.normal_enabled = true
+	ice_mat.normal_texture = load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png") as Texture2D
+	ice_mat.normal_scale = 0.35
+	ice_mat.uv1_triplanar = true
+	ice_mat.uv1_world_triplanar = true
+	ice_mat.uv1_scale = Vector3(0.015, 0.015, 0.015)
+
+	var foam_mat := StandardMaterial3D.new()
+	foam_mat.albedo_color = Color(0.84, 0.93, 0.96, 0.46)
+	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	foam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91827
+	for bi in bergs.size():
+		var row: Array = bergs[bi]
+		if row.size() < 5:
+			continue
+		var bx := ORIGIN_X + float(row[0]) * 1000.0
+		var bz := 170000.0 - float(row[1]) * 1000.0
+		var b_rad := float(row[2]) * 0.38
+		var b_h := maxf(float(row[3]) * 1.95, 42.0)
+		var yaw := float(row[4])
+
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var segs := 14
+		var rings := 5
+		var ring_pts: Array = []
+		var ring_cols: Array = []
+		for ri in rings:
+			var r_scale := 1.05 if ri == 0 else (0.94 if ri == 1 else (0.76 if ri == 2 else (0.48 if ri == 3 else 0.14)))
+			var base_y := -8.0 if ri == 0 else (0.8 if ri == 1 else (b_h * 0.34 if ri == 2 else (b_h * 0.72 if ri == 3 else b_h)))
+			var pts_r: Array = []
+			var cols_r: Array = []
+			for si in segs:
+				var ang := (float(si) / float(segs)) * TAU
+				var jag := 0.68 + 0.56 * rng.randf()
+				if ri == rings - 1:
+					jag *= 0.65
+				var rx := cos(ang) * b_rad * r_scale * jag
+				var rz := sin(ang) * b_rad * 0.68 * r_scale * jag
+				var py := base_y + (rng.randf_range(-0.18, 0.24) * b_h if ri >= 2 else rng.randf_range(-1.2, 2.0))
+				pts_r.append(Vector3(rx, py, rz))
+				# Wet glacial turquoise base -> crisp frost blue-white facets -> sunlit snow crest
+				var c := Color(0.18, 0.54, 0.68) if ri == 0 else (Color(0.42, 0.69, 0.84) if ri == 1 else (Color(0.70, 0.82, 0.92) if ri == 2 else Color(0.90, 0.94, 0.98)))
+				cols_r.append(c)
+			ring_pts.append(pts_r)
+			ring_cols.append(cols_r)
+
+		for ri in (rings - 1):
+			for si in segs:
+				var sn := (si + 1) % segs
+				var p00: Vector3 = ring_pts[ri][si]
+				var p01: Vector3 = ring_pts[ri][sn]
+				var p11: Vector3 = ring_pts[ri + 1][sn]
+				var p10: Vector3 = ring_pts[ri + 1][si]
+				# Outward-facing Godot front-face winding (verified against AC_16 pixels)
+				st.set_color(ring_cols[ri][si]); st.add_vertex(p00)
+				st.set_color(ring_cols[ri][sn]); st.add_vertex(p01)
+				st.set_color(ring_cols[ri + 1][sn]); st.add_vertex(p11)
+				st.set_color(ring_cols[ri][si]); st.add_vertex(p00)
+				st.set_color(ring_cols[ri + 1][sn]); st.add_vertex(p11)
+				st.set_color(ring_cols[ri + 1][si]); st.add_vertex(p10)
+		st.generate_normals()
+		var bmi := MeshInstance3D.new()
+		bmi.name = "Iceberg_%d" % bi
+		bmi.mesh = st.commit()
+		bmi.position = Vector3(bx, 0.0, bz)
+		bmi.rotation.y = yaw
+		bmi.material_override = ice_mat
+		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		bmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		grp.add_child(bmi)
+
+		# Subtle waterline foam skirt around iceberg
+		var fst := SurfaceTool.new()
+		fst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for si in segs:
+			var sn := (si + 1) % segs
+			var i0: Vector3 = ring_pts[1][si]
+			var i1: Vector3 = ring_pts[1][sn]
+			var o0 := Vector3(i0.x * 1.18, 0.25, i0.z * 1.18)
+			var o1 := Vector3(i1.x * 1.18, 0.25, i1.z * 1.18)
+			var ii0 := Vector3(i0.x * 0.90, 0.25, i0.z * 0.90)
+			var ii1 := Vector3(i1.x * 0.90, 0.25, i1.z * 0.90)
+			fst.set_normal(Vector3.UP)
+			fst.add_vertex(ii0); fst.add_vertex(ii1); fst.add_vertex(o1)
+			fst.add_vertex(ii0); fst.add_vertex(o1); fst.add_vertex(o0)
+		var fmi := MeshInstance3D.new()
+		fmi.name = "IcebergFoam_%d" % bi
+		fmi.mesh = fst.commit()
+		fmi.position = Vector3(bx, 0.0, bz)
+		fmi.rotation.y = yaw
+		fmi.material_override = foam_mat
+		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grp.add_child(fmi)
 
 
 func _build_sloped_runways() -> void:
@@ -270,6 +468,187 @@ func _build_sloped_runways() -> void:
 		wall_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		wall_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		grp.add_child(wall_mi)
+
+		# Real-scale 0.35 m steel stanchions (green thr / white edge / red end) + 4-light PAPI + windsock + shack
+		_build_sloped_runway_props(grp, id, pa, pb, fwd, right, width_m, length_m)
+
+
+func _build_sloped_runway_props(
+	grp: Node3D,
+	id: String,
+	pa: Vector3,
+	pb: Vector3,
+	fwd: Vector3,
+	right: Vector3,
+	width_m: float,
+	length_m: float
+) -> void:
+	var pgrp := Node3D.new()
+	pgrp.name = "%s_props" % id
+	grp.add_child(pgrp)
+
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.24, 0.26, 0.28)
+	post_mat.metallic = 0.65
+	post_mat.roughness = 0.45
+
+	var green_mat := StandardMaterial3D.new()
+	green_mat.albedo_color = Color(0.18, 0.95, 0.42)
+	green_mat.emission_enabled = true
+	green_mat.emission = Color(0.12, 0.95, 0.36)
+	green_mat.emission_energy_multiplier = 2.6
+
+	var white_mat := StandardMaterial3D.new()
+	white_mat.albedo_color = Color(0.98, 0.94, 0.82)
+	white_mat.emission_enabled = true
+	white_mat.emission = Color(1.0, 0.92, 0.72)
+	white_mat.emission_energy_multiplier = 2.2
+
+	var red_mat := StandardMaterial3D.new()
+	red_mat.albedo_color = Color(0.96, 0.16, 0.12)
+	red_mat.emission_enabled = true
+	red_mat.emission = Color(1.0, 0.12, 0.08)
+	red_mat.emission_energy_multiplier = 2.6
+
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.05
+	post_mesh.bottom_radius = 0.07
+	post_mesh.height = 0.35
+	post_mesh.radial_segments = 6
+
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.11
+	bulb_mesh.height = 0.20
+	bulb_mesh.radial_segments = 8
+	bulb_mesh.rings = 4
+
+	var post_xfs: Array[Transform3D] = []
+	var green_xfs: Array[Transform3D] = []
+	var white_xfs: Array[Transform3D] = []
+	var red_xfs: Array[Transform3D] = []
+
+	var hw := width_m * 0.5 + 1.6
+	# Lower threshold: 8 green stanchions across threshold edge
+	for i in 8:
+		var u: float = lerpf(-width_m * 0.46, width_m * 0.46, float(i) / 7.0)
+		var base: Vector3 = pa + right * u
+		post_xfs.append(Transform3D(Basis.IDENTITY, base + Vector3(0.0, 0.175, 0.0)))
+		green_xfs.append(Transform3D(Basis.IDENTITY, base + Vector3(0.0, 0.40, 0.0)))
+	# Upper end: 8 red end stanchions
+	for i in 8:
+		var u: float = lerpf(-width_m * 0.46, width_m * 0.46, float(i) / 7.0)
+		var base: Vector3 = pb + right * u
+		post_xfs.append(Transform3D(Basis.IDENTITY, base + Vector3(0.0, 0.175, 0.0)))
+		red_xfs.append(Transform3D(Basis.IDENTITY, base + Vector3(0.0, 0.40, 0.0)))
+	# Side edge lights every 60 m
+	var n_edge := maxi(4, int(length_m / 60.0) + 1)
+	for i in n_edge:
+		var t: float = float(i) / float(n_edge - 1)
+		var c: Vector3 = pa.lerp(pb, t)
+		for side: float in [-1.0, 1.0]:
+			var base: Vector3 = c + right * (side * hw)
+			post_xfs.append(Transform3D(Basis.IDENTITY, base + Vector3(0.0, 0.175, 0.0)))
+			white_xfs.append(Transform3D(Basis.IDENTITY, base + Vector3(0.0, 0.40, 0.0)))
+
+	# 4-light PAPI bar on left side, 115 m up from lower threshold (2 white, 2 red) with slope-anchored pedestals
+	var papi_origin := pa.lerp(pb, clampf(115.0 / length_m, 0.1, 0.25)) - right * (width_m * 0.5 + 8.5)
+	var papi_box := BoxMesh.new()
+	papi_box.size = Vector3(1.1, 0.45, 0.7)
+	var papi_ped := BoxMesh.new()
+	papi_ped.size = Vector3(0.45, 8.0, 0.45)
+	var papi_stand := StandardMaterial3D.new()
+	papi_stand.albedo_color = Color(0.22, 0.23, 0.24)
+	for pi in 4:
+		var ppos := papi_origin - right * (float(pi) * 3.0)
+		var pmi := MeshInstance3D.new()
+		pmi.mesh = papi_box
+		pmi.position = ppos + Vector3(0.0, 0.35, 0.0)
+		pmi.material_override = papi_stand
+		pgrp.add_child(pmi)
+		var ped := MeshInstance3D.new()
+		ped.mesh = papi_ped
+		ped.position = ppos + Vector3(0.0, -3.75, 0.0)
+		ped.material_override = papi_stand
+		pgrp.add_child(ped)
+		if pi < 2:
+			white_xfs.append(Transform3D(Basis.IDENTITY, ppos + Vector3(0.0, 0.38, 0.0) - fwd * 0.36))
+		else:
+			red_xfs.append(Transform3D(Basis.IDENTITY, ppos + Vector3(0.0, 0.38, 0.0) - fwd * 0.36))
+
+	_add_mm_xfs(pgrp, "Stanchions", post_mesh, post_mat, post_xfs)
+	_add_mm_xfs(pgrp, "ThrGreen", bulb_mesh, green_mat, green_xfs)
+	_add_mm_xfs(pgrp, "EdgeWhite", bulb_mesh, white_mat, white_xfs)
+	_add_mm_xfs(pgrp, "EndRed", bulb_mesh, red_mat, red_xfs)
+
+	# Striped windsock mast (6 m tall) beside lower threshold
+	var ws_pos := pa + right * (width_m * 0.5 + 11.0) + fwd * 30.0
+	var mast_m := CylinderMesh.new()
+	mast_m.top_radius = 0.06
+	mast_m.bottom_radius = 0.11
+	mast_m.height = 6.0
+	var mast := MeshInstance3D.new()
+	mast.mesh = mast_m
+	mast.position = ws_pos + Vector3(0.0, 3.0, 0.0)
+	mast.material_override = post_mat
+	pgrp.add_child(mast)
+	var sock_orange := StandardMaterial3D.new()
+	sock_orange.albedo_color = Color(0.95, 0.32, 0.06)
+	sock_orange.roughness = 0.85
+	var sock_white := StandardMaterial3D.new()
+	sock_white.albedo_color = Color(0.92, 0.92, 0.90)
+	sock_white.roughness = 0.85
+	for si in 5:
+		var seg_m := CylinderMesh.new()
+		seg_m.top_radius = lerpf(0.32, 0.16, float(si) / 5.0)
+		seg_m.bottom_radius = lerpf(0.32, 0.16, float(si + 1) / 5.0)
+		seg_m.height = 0.55
+		var smi := MeshInstance3D.new()
+		smi.mesh = seg_m
+		smi.material_override = sock_orange if (si % 2 == 0) else sock_white
+		smi.position = ws_pos + Vector3(0.0, 5.85, 0.0) + right * (0.45 + float(si) * 0.54)
+		smi.rotation.z = deg_to_rad(-90.0)
+		pgrp.add_child(smi)
+
+	# Small mountain strip operations shack anchored deep into slope
+	var sh_pos := pa + right * (width_m * 0.5 + 16.0) + fwd * 85.0
+	var shack_wall := StandardMaterial3D.new()
+	shack_wall.albedo_color = Color(0.76, 0.72, 0.65)
+	shack_wall.roughness = 0.88
+	var shack_roof := StandardMaterial3D.new()
+	shack_roof.albedo_color = Color(0.34, 0.24, 0.20)
+	shack_roof.roughness = 0.78
+	var body_m := BoxMesh.new()
+	body_m.size = Vector3(8.5, 9.0, 5.5) # sunk 5.8 m into slope -> zero floating overhang
+	var body := MeshInstance3D.new()
+	body.mesh = body_m
+	body.position = sh_pos + Vector3(0.0, -1.3, 0.0)
+	body.material_override = shack_wall
+	pgrp.add_child(body)
+	var roof_m := BoxMesh.new()
+	roof_m.size = Vector3(9.4, 0.35, 6.4)
+	var roof := MeshInstance3D.new()
+	roof.mesh = roof_m
+	roof.position = sh_pos + Vector3(0.0, 3.3, 0.0)
+	roof.material_override = shack_roof
+	pgrp.add_child(roof)
+
+
+func _add_mm_xfs(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, xfs: Array[Transform3D]) -> void:
+	if xfs.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 4200.0
+	parent.add_child(mmi)
 
 
 func _make_tree_card_mesh(w: float, h: float) -> ArrayMesh:

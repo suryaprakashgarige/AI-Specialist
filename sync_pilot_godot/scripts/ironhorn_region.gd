@@ -116,6 +116,9 @@ func build(
 	var vc: Array = meta.get("volcano_crater", [-32800.0, 1770.0, -37000.0])
 	_build_volcano_plume(Vector3(float(vc[0]), float(vc[1]), float(vc[2])))
 
+	# 4B. Translucent animated Kelvin V-wake replacing flat opaque FoamWake rectangle behind CVN-09
+	_build_cvn_wake()
+
 	# 5. Instanced conifer pines + SE karst broadleaf trees
 	_build_forests(tex_pine, tex_broadleaf, sh_foliage)
 
@@ -197,10 +200,77 @@ func _apply_landmark_fixups(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		if String(mi.name).begins_with("Airfields_"):
+		var nm := String(mi.name)
+		if nm.begins_with("Airfields_"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Hide the opaque flat white placeholder wake box (FoamWake) — replaced by cvn_wake.gdshader
+			if mi.mesh != null:
+				var hidden := StandardMaterial3D.new()
+				hidden.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+				hidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				hidden.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+				hidden.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				for si in mi.mesh.get_surface_count():
+					var mat := mi.get_active_material(si)
+					if mat != null and String(mat.resource_name) == "FoamWake":
+						mi.set_surface_override_material(si, hidden)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _build_cvn_wake() -> void:
+	var sh_wake := load("res://shaders/cvn_wake.gdshader") as Shader
+	if sh_wake == null:
+		return
+	var cx := -100800.0
+	var cz := 2000.0
+	var hdg_deg := 70.0
+	for afr in meta.get("airfields", []):
+		if afr is Dictionary and String((afr as Dictionary).get("name", "")).contains("Carrier"):
+			cx = float(afr.get("x", cx))
+			cz = float(afr.get("z", cz))
+			hdg_deg = float(afr.get("hdg_deg", hdg_deg))
+			break
+	var hdg := deg_to_rad(hdg_deg)
+	var fwd := Vector3(sin(hdg), 0.0, -cos(hdg))
+	var right := Vector3(cos(hdg), 0.0, sin(hdg))
+	var wake_len := 880.0
+	var wake_hw_stern := 48.0
+	var wake_hw_tail := 215.0
+	var p_stern := Vector3(cx, 0.35, cz) - fwd * 145.0
+	var p_tail := p_stern - fwd * wake_len
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 12
+	for i in segs:
+		var t0 := float(i) / float(segs)
+		var t1 := float(i + 1) / float(segs)
+		var c0 := p_stern.lerp(p_tail, t0)
+		var c1 := p_stern.lerp(p_tail, t1)
+		var hw0 := lerpf(wake_hw_stern, wake_hw_tail, t0)
+		var hw1 := lerpf(wake_hw_stern, wake_hw_tail, t1)
+		var a0 := c0 - right * hw0
+		var b0 := c0 + right * hw0
+		var a1 := c1 - right * hw1
+		var b1 := c1 + right * hw1
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.0, t0)); st.add_vertex(a0)
+		st.set_uv(Vector2(0.0, t1)); st.add_vertex(a1)
+		st.set_uv(Vector2(1.0, t1)); st.add_vertex(b1)
+		st.set_uv(Vector2(0.0, t0)); st.add_vertex(a0)
+		st.set_uv(Vector2(1.0, t1)); st.add_vertex(b1)
+		st.set_uv(Vector2(1.0, t0)); st.add_vertex(b0)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "CVN09_KelvinWake"
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var wm := ShaderMaterial.new()
+	wm.shader = sh_wake
+	mi.material_override = wm
+	add_child(mi)
 
 
 func _build_volcano_plume(crater_pos: Vector3) -> void:
