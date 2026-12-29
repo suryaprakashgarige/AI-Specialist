@@ -17,6 +17,8 @@ var _rwy_asphalt_mat: ShaderMaterial = null
 var _rwy_conc_mat: StandardMaterial3D = null
 var _rwy_gravel_mat: StandardMaterial3D = null
 var _city_mats: Array[ShaderMaterial] = []
+var _rwy_light_mats: Array[StandardMaterial3D] = []
+var _apron_lights: Array[OmniLight3D] = []
 var _loaded := false
 
 
@@ -76,6 +78,9 @@ func build(
 
 	# 2B. Real-world meter PBR sloped runways (ICAO piano keys, numbers, dirty concrete shoulders, flush retaining walls)
 	_build_sloped_runways()
+
+	# 2B2. High-intensity runway lighting & apron floodlights on Bay Intl, Harbor City Regional, Prairie GA
+	_build_flat_runway_lights()
 
 	# 2C. Sculpted glacial icebergs replacing flat square tofu slabs in Aegis Arctic channel
 	_build_sculpted_icebergs()
@@ -908,3 +913,138 @@ func set_lighting_mode(idx: int) -> void:
 	var nf := 0.0 if idx == 0 else (0.38 if idx == 1 else 1.0)
 	for cm in _city_mats:
 		cm.set_shader_parameter("night_factor", nf)
+	var lm := 1.6 if idx == 0 else (5.5 if idx == 1 else 24.0)
+	for rm in _rwy_light_mats:
+		rm.emission_energy_multiplier = lm
+	for al in _apron_lights:
+		al.visible = (idx != 0)
+		al.light_energy = 12.0 if idx == 1 else 28.0
+
+
+func _build_flat_runway_lights() -> void:
+	var grp := Node3D.new()
+	grp.name = "AegisFlatRunwayLights"
+	add_child(grp)
+	var green_mat := StandardMaterial3D.new()
+	green_mat.albedo_color = Color(0.18, 0.96, 0.42)
+	green_mat.emission_enabled = true
+	green_mat.emission = Color(0.14, 0.98, 0.38)
+	green_mat.emission_energy_multiplier = 2.0
+	var white_mat := StandardMaterial3D.new()
+	white_mat.albedo_color = Color(1.0, 0.96, 0.84)
+	white_mat.emission_enabled = true
+	white_mat.emission = Color(1.0, 0.94, 0.78)
+	white_mat.emission_energy_multiplier = 2.0
+	var red_mat := StandardMaterial3D.new()
+	red_mat.albedo_color = Color(0.98, 0.16, 0.12)
+	red_mat.emission_enabled = true
+	red_mat.emission = Color(1.0, 0.14, 0.10)
+	red_mat.emission_energy_multiplier = 2.0
+	var amber_mat := StandardMaterial3D.new()
+	amber_mat.albedo_color = Color(1.0, 0.78, 0.42)
+	amber_mat.emission_enabled = true
+	amber_mat.emission = Color(1.0, 0.74, 0.36)
+	amber_mat.emission_energy_multiplier = 2.0
+	_rwy_light_mats.append(green_mat)
+	_rwy_light_mats.append(white_mat)
+	_rwy_light_mats.append(red_mat)
+	_rwy_light_mats.append(amber_mat)
+
+	var g_xfs: Array[Transform3D] = []
+	var w_xfs: Array[Transform3D] = []
+	var r_xfs: Array[Transform3D] = []
+	var a_xfs: Array[Transform3D] = []
+	var pole_xfs: Array[Transform3D] = []
+
+	for afr in meta.get("airfields", []):
+		if not (afr is Dictionary):
+			continue
+		var nm := String(afr.get("name", ""))
+		if nm.contains("Unlit") or nm.contains("Heliport") or nm.contains("Ice Shelf") or float(afr.get("grade_pct", 0.0)) >= 6.0:
+			continue
+		if not (nm.contains("Bay Intl") or nm.contains("Harbor City") or nm.contains("Prairie")):
+			continue
+		var cx := float(afr.get("x", 0.0))
+		var cy := float(afr.get("y", 0.0)) + 1.25
+		var cz := float(afr.get("z", 0.0))
+		var l_m := float(afr.get("len_m", 1000.0))
+		var w_m := float(afr.get("width_m", 30.0))
+		var hdg := deg_to_rad(float(afr.get("hdg_deg", 0.0)))
+		var fwd := Vector3(sin(hdg), 0.0, -cos(hdg))
+		var right := Vector3(cos(hdg), 0.0, sin(hdg))
+		var pa := Vector3(cx, cy, cz) - fwd * (l_m * 0.5)
+		var pb := Vector3(cx, cy, cz) + fwd * (l_m * 0.5)
+		var hw := w_m * 0.5 + 2.2
+		for i in 10:
+			var u: float = lerpf(-w_m * 0.46, w_m * 0.46, float(i) / 9.0)
+			g_xfs.append(Transform3D(Basis.IDENTITY, pa + right * u))
+			r_xfs.append(Transform3D(Basis.IDENTITY, pb + right * u))
+		var n_edge := maxi(6, int(l_m / 65.0) + 1)
+		for i in n_edge:
+			var c: Vector3 = pa.lerp(pb, float(i) / float(n_edge - 1))
+			for side: float in [-1.0, 1.0]:
+				w_xfs.append(Transform3D(Basis.IDENTITY, c + right * (side * hw)))
+		# Approach centerline lights extending 600 m off both thresholds on Bay Intl
+		if nm.contains("Bay Intl"):
+			for k in 10:
+				var d := 60.0 * float(k + 1)
+				a_xfs.append(Transform3D(Basis.IDENTITY, pa - fwd * d))
+				a_xfs.append(Transform3D(Basis.IDENTITY, pb + fwd * d))
+
+	# Warm floodlight masts illuminating Bay Intl central apron/terminal slab (x=15850, z=73500)
+	for mz in [73150.0, 73500.0, 73850.0]:
+		for mx in [15650.0, 16050.0]:
+			pole_xfs.append(Transform3D(Basis.IDENTITY, Vector3(mx, 14.0, mz)))
+			a_xfs.append(Transform3D(Basis.IDENTITY, Vector3(mx, 23.5, mz)))
+		var ol := OmniLight3D.new()
+		ol.position = Vector3(15850.0, 38.0, mz)
+		ol.light_color = Color(1.0, 0.84, 0.62)
+		ol.light_energy = 28.0
+		ol.omni_range = 420.0
+		ol.visible = false
+		grp.add_child(ol)
+		_apron_lights.append(ol)
+
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.85
+	bulb.height = 1.40
+	bulb.radial_segments = 6
+	bulb.rings = 3
+	for pair in [["GreenThr", g_xfs, green_mat], ["WhiteEdge", w_xfs, white_mat], ["RedEnd", r_xfs, red_mat], ["AmberApp", a_xfs, amber_mat]]:
+		var arr: Array[Transform3D] = pair[1]
+		if arr.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = bulb
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			mm.set_instance_transform(i, arr[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = String(pair[0])
+		mmi.multimesh = mm
+		mmi.material_override = pair[2]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 18000.0
+		grp.add_child(mmi)
+
+	if not pole_xfs.is_empty():
+		var pole_m := CylinderMesh.new()
+		pole_m.top_radius = 0.25
+		pole_m.bottom_radius = 0.35
+		pole_m.height = 18.0
+		var pm_mat := StandardMaterial3D.new()
+		pm_mat.albedo_color = Color(0.28, 0.30, 0.32)
+		pm_mat.metallic = 0.6
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = pole_m
+		mm.instance_count = pole_xfs.size()
+		for i in pole_xfs.size():
+			mm.set_instance_transform(i, pole_xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "ApronMasts"
+		mmi.multimesh = mm
+		mmi.material_override = pm_mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grp.add_child(mmi)

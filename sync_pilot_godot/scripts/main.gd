@@ -1531,8 +1531,8 @@ func _apply_lighting(idx: int) -> void:
 			sky_mat.set_shader_parameter("sky_energy", 1.08)
 	else:
 		lighting_btn.text = "Night"
-		sun_light.light_color = Color(0.56, 0.68, 0.96)
-		sun_light.light_energy = 0.52
+		sun_light.light_color = Color(0.62, 0.74, 1.0)
+		sun_light.light_energy = 0.74
 		sun_light.rotation_degrees = Vector3(-32, 118, 0)
 		env.tonemap_exposure = 1.14
 		env.fog_light_color = Color(0.04, 0.06, 0.12)
@@ -1548,7 +1548,7 @@ func _apply_lighting(idx: int) -> void:
 		env.volumetric_fog_anisotropy = 0.35
 		env.volumetric_fog_length = 950.0
 		env.volumetric_fog_sky_affect = 0.02
-		env.ambient_light_energy = 0.46
+		env.ambient_light_energy = 0.62
 		env.glow_intensity = 0.26
 		env.glow_hdr_threshold = 1.15
 		env.adjustment_contrast = 1.05
