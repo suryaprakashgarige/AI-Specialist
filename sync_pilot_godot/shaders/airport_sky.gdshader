@@ -83,17 +83,17 @@ void sky() {
 	vec3 col;
 	if (h >= 0.0) {
 		float t = pow(clamp(h, 0.0, 1.0), horizon_pow);
-		vec3 low_to_mid = mix(sky_horizon_color, sky_mid_color, smoothstep(0.0, 0.46, t));
-		col = mix(low_to_mid, sky_top_color, smoothstep(0.26, 0.94, t));
+		vec3 low_to_mid = mix(sky_horizon_color, sky_mid_color, smoothstep(0.0, 0.56, t));
+		col = mix(low_to_mid, sky_top_color, smoothstep(0.32, 0.96, t));
 
 		vec3 sun_dir = LIGHT0_ENABLED ? normalize(LIGHT0_DIRECTION) : normalize(vec3(0.55, 0.42, 0.72));
 		float sun_dot = max(dot(dir, sun_dir), 0.0);
-		float horizon_fade = smoothstep(0.08, 0.28, h);
-		float proj_y = max(h, 0.11);
+		float horizon_fade = smoothstep(0.095, 0.22, h);
+		float proj_y = max(h, 0.095);
 
-		// Crisp warm Mie scatter around sun azimuth (zero mauve wash across zenith)
-		float mie = pow(sun_dot, 14.0) * 0.26 + pow(sun_dot, 160.0) * 0.72;
-		float h_glow = pow(1.0 - clamp(h, 0.0, 1.0), 4.2) * pow(sun_dot, 2.5) * 0.30;
+		// Soft atmospheric Mie scatter around sun azimuth
+		float mie = pow(sun_dot, 10.0) * 0.24 + pow(sun_dot, 120.0) * 0.62;
+		float h_glow = pow(1.0 - clamp(h, 0.0, 1.0), 3.2) * pow(sun_dot, 1.8) * 0.34;
 		float sun_disc = smoothstep(0.99945, 0.99986, sun_dot);
 
 		// 3-slice parallax volumetric cumulus layer (uniform branch per tier: 3 HIGH / 2 MED / 1 LOW)
@@ -110,9 +110,9 @@ void sky() {
 				cloud_slice(dir.xz, proj_y, drift * 1.15, 1.44, 0.48, -0.04, 0.84, horizon_fade, sun_dir.xz, sun_boost, acc_c, acc_a);
 			}
 		}
-		// High thin wispy cirrus deck above cumulus
-		vec2 c_uv = dir.xz / max(h, 0.12) * 0.52 + drift * 0.45 + vec2(9.2, -3.4);
-		float cirrus = smoothstep(0.62, 0.90, fbm3(c_uv * vec2(1.0, 2.2))) * horizon_fade * 0.20;
+		// High thin wispy cirrus deck extending closer to alpine peaks
+		vec2 c_uv = dir.xz / max(h, 0.11) * 0.48 + drift * 0.45 + vec2(9.2, -3.4);
+		float cirrus = smoothstep(0.56, 0.88, fbm3(c_uv * vec2(1.0, 2.4))) * smoothstep(0.11, 0.24, h) * 0.28;
 		col = mix(col, cloud_lit_color, cirrus * (1.0 - acc_a));
 
 		col += sun_color * (mie + h_glow + sun_disc * 4.4) * (1.0 - acc_a * 0.72);

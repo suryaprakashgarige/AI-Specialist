@@ -1402,24 +1402,24 @@ func _configure_environment() -> void:
 	sky_res.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky_res
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.92
+	env.tonemap_exposure = 1.02
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.86
+	env.ambient_light_sky_contribution = 0.90
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ssao_enabled = true
 	env.ssao_radius = 1.35
-	env.ssao_intensity = 1.65
-	env.ssao_power = 1.55
+	env.ssao_intensity = 1.45
+	env.ssao_power = 1.45
 	env.ssao_horizon = 0.08
 	env.ssr_enabled = true
 	env.ssr_max_steps = 48
 	env.ssil_enabled = false
 	env.glow_enabled = true
-	env.glow_intensity = 0.20
-	env.glow_hdr_threshold = 1.55
+	env.glow_intensity = 0.16
+	env.glow_hdr_threshold = 1.25
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.02
+	env.adjustment_saturation = 1.06
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_aerial_perspective = 0.44
@@ -1436,8 +1436,8 @@ func _configure_environment() -> void:
 	sun_light.light_angular_distance = 0.53
 	sun_light.shadow_bias = 0.018
 	sun_light.shadow_normal_bias = 0.9
-	sun_light.shadow_blur = 1.45
-	sun_light.shadow_opacity = 0.94
+	sun_light.shadow_blur = 1.65
+	sun_light.shadow_opacity = 0.82
 	sun_light.directional_shadow_max_distance = 650.0
 	sun_light.directional_shadow_split_1 = 0.04
 	sun_light.directional_shadow_split_2 = 0.13
@@ -1455,78 +1455,80 @@ func _apply_lighting(idx: int) -> void:
 	var cloud_slices := 1 if is_low else (3 if is_high else 2)
 	if idx == 0:
 		lighting_btn.text = "Daylight"
-		sun_light.light_color = Color(1.0, 0.95, 0.86)
-		sun_light.light_energy = 2.85
+		sun_light.light_color = Color(1.0, 0.96, 0.90)
+		sun_light.light_energy = 2.75
 		sun_light.rotation_degrees = Vector3(-34, 52, 0)
-		env.tonemap_exposure = 0.90
-		env.fog_light_color = Color(0.60, 0.74, 0.92)
+		sun_light.shadow_opacity = 0.82
+		env.tonemap_exposure = 1.02
+		env.fog_light_color = Color(0.68, 0.80, 0.94)
 		env.fog_density = 0.000020 if airport_id == "intl_hub_v1" else 0.000045
 		env.fog_aerial_perspective = 0.0 if is_low else 0.44
 		env.fog_sun_scatter = 0.0 if is_low else 0.18
-		env.fog_sky_affect = 0.06
+		env.fog_sky_affect = 0.04
 		env.fog_height = 60.0
 		env.fog_height_density = 0.0
 		env.volumetric_fog_enabled = is_high
-		env.volumetric_fog_density = 0.000026
-		env.volumetric_fog_albedo = Color(0.84, 0.90, 0.98)
+		env.volumetric_fog_density = 0.000024
+		env.volumetric_fog_albedo = Color(0.86, 0.92, 0.99)
 		env.volumetric_fog_anisotropy = 0.50
 		env.volumetric_fog_length = 1100.0
 		env.volumetric_fog_sky_affect = 0.02
-		env.ambient_light_energy = 0.62
-		env.glow_intensity = 0.16
-		env.glow_hdr_threshold = 1.55
-		env.adjustment_contrast = 1.08
-		env.adjustment_saturation = 1.04
+		env.ambient_light_energy = 0.82
+		env.glow_intensity = 0.14
+		env.glow_hdr_threshold = 1.35
+		env.adjustment_contrast = 1.02
+		env.adjustment_saturation = 1.05
 		if sky_mat:
-			sky_mat.set_shader_parameter("sky_top_color", Color(0.068, 0.23, 0.62))
-			sky_mat.set_shader_parameter("sky_mid_color", Color(0.36, 0.58, 0.84))
-			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.56, 0.74, 0.93))
-			sky_mat.set_shader_parameter("ground_color", Color(0.16, 0.19, 0.15))
-			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.94, 0.82))
+			sky_mat.set_shader_parameter("sky_top_color", Color(0.11, 0.30, 0.68))
+			sky_mat.set_shader_parameter("sky_mid_color", Color(0.42, 0.64, 0.88))
+			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.70, 0.82, 0.95))
+			sky_mat.set_shader_parameter("ground_color", Color(0.20, 0.23, 0.19))
+			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.95, 0.86))
 			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 1.0, 1.0))
-			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.46, 0.57, 0.74))
-			sky_mat.set_shader_parameter("cloud_coverage", 0.45)
-			sky_mat.set_shader_parameter("horizon_pow", 0.42)
+			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.56, 0.66, 0.82))
+			sky_mat.set_shader_parameter("cloud_coverage", 0.44)
+			sky_mat.set_shader_parameter("horizon_pow", 0.56)
 			sky_mat.set_shader_parameter("cloud_slices", cloud_slices)
 			sky_mat.set_shader_parameter("star_strength", 0.0)
-			sky_mat.set_shader_parameter("sky_energy", 1.12)
+			sky_mat.set_shader_parameter("sky_energy", 1.18)
 	elif idx == 1:
 		lighting_btn.text = "Golden"
-		sun_light.light_color = Color(1.0, 0.79, 0.48)
-		sun_light.light_energy = 2.75
-		sun_light.rotation_degrees = Vector3(-11, 36, 0)
-		env.tonemap_exposure = 0.95
-		env.fog_light_color = Color(0.58, 0.58, 0.66)
+		sun_light.light_color = Color(1.0, 0.80, 0.58)
+		sun_light.light_energy = 2.60
+		sun_light.rotation_degrees = Vector3(-9.5, 42, 0)
+		sun_light.shadow_opacity = 0.78
+		env.tonemap_exposure = 1.08
+		env.fog_light_color = Color(0.84, 0.70, 0.66)
 		env.fog_density = 0.000028 if airport_id == "intl_hub_v1" else 0.000060
-		env.fog_aerial_perspective = 0.0 if is_low else 0.44
-		env.fog_sun_scatter = 0.0 if is_low else 0.26
-		env.fog_sky_affect = 0.06
+		env.fog_aerial_perspective = 0.0 if is_low else 0.48
+		env.fog_sun_scatter = 0.0 if is_low else 0.34
+		env.fog_sky_affect = 0.03
 		env.fog_height = 50.0
 		env.fog_height_density = 0.0
 		env.volumetric_fog_enabled = is_high
-		env.volumetric_fog_density = 0.000046
-		env.volumetric_fog_albedo = Color(0.92, 0.82, 0.72)
-		env.volumetric_fog_anisotropy = 0.62
+		env.volumetric_fog_density = 0.000042
+		env.volumetric_fog_albedo = Color(0.95, 0.82, 0.74)
+		env.volumetric_fog_anisotropy = 0.66
 		env.volumetric_fog_length = 1200.0
 		env.volumetric_fog_sky_affect = 0.02
-		env.ambient_light_energy = 0.56
-		env.glow_intensity = 0.20
-		env.glow_hdr_threshold = 1.42
-		env.adjustment_contrast = 1.09
-		env.adjustment_saturation = 1.04
+		env.ambient_light_energy = 0.78
+		env.glow_intensity = 0.18
+		env.glow_hdr_threshold = 1.22
+		env.adjustment_contrast = 1.02
+		env.adjustment_saturation = 1.06
 		if sky_mat:
-			sky_mat.set_shader_parameter("sky_top_color", Color(0.045, 0.19, 0.58))
-			sky_mat.set_shader_parameter("sky_mid_color", Color(0.46, 0.62, 0.78))
-			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.98, 0.66, 0.30))
-			sky_mat.set_shader_parameter("ground_color", Color(0.10, 0.11, 0.13))
-			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.82, 0.46))
-			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 0.88, 0.64))
-			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.20, 0.30, 0.50))
-			sky_mat.set_shader_parameter("cloud_coverage", 0.44)
-			sky_mat.set_shader_parameter("horizon_pow", 0.34)
+			sky_mat.set_shader_parameter("sky_top_color", Color(0.22, 0.28, 0.48))
+			sky_mat.set_shader_parameter("sky_mid_color", Color(0.64, 0.54, 0.64))
+			sky_mat.set_shader_parameter("sky_horizon_color", Color(0.94, 0.72, 0.58))
+			sky_mat.set_shader_parameter("ground_color", Color(0.16, 0.15, 0.17))
+			sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.82, 0.56))
+			sky_mat.set_shader_parameter("cloud_lit_color", Color(1.0, 0.84, 0.68))
+			sky_mat.set_shader_parameter("cloud_shadow_color", Color(0.42, 0.36, 0.48))
+			sky_mat.set_shader_parameter("cloud_coverage", 0.48)
+			sky_mat.set_shader_parameter("horizon_pow", 0.62)
 			sky_mat.set_shader_parameter("cloud_slices", cloud_slices)
 			sky_mat.set_shader_parameter("star_strength", 0.0)
-			sky_mat.set_shader_parameter("sky_energy", 0.96)
+			sky_mat.set_shader_parameter("sky_energy", 1.08)
 	else:
 		lighting_btn.text = "Night"
 		sun_light.light_color = Color(0.56, 0.68, 0.96)
