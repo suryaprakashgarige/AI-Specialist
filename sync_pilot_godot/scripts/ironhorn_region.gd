@@ -73,6 +73,8 @@ func build(
 			linst.name = "IronhornLandmarks"
 			linst.position = Vector3(CENTER_X, 0.0, CENTER_Z)
 			_apply_landmark_fixups(linst)
+			_strip_sidewinder_viaduct(linst, Transform3D.IDENTITY)
+			_build_korshaven_wharves(linst, Transform3D.IDENTITY)
 			add_child(linst)
 
 	# 3. Flush sea plane + non-overlapping outer horizon aprons (connects flush to Hub & Frostspine!)
@@ -222,6 +224,116 @@ func _apply_landmark_fixups(node: Node) -> void:
 			_apply_city_facades(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+# Remove misplaced floating concrete viaduct arch near Sidewinder Forward (D10: zero canyon/road underneath)
+func _strip_sidewinder_viaduct(node: Node, parent_xf: Transform3D) -> void:
+	var xf := parent_xf * ((node as Node3D).transform if node is Node3D else Transform3D.IDENTITY)
+	if node is MeshInstance3D and String(node.name) == "Landmarks_All":
+		var mi := node as MeshInstance3D
+		if mi.mesh is ArrayMesh:
+			var src := mi.mesh as ArrayMesh
+			var c_idx := -1
+			for si in src.get_surface_count():
+				var m := mi.get_active_material(si)
+				if m != null and String(m.resource_name) == "Concrete":
+					c_idx = si
+					break
+			if c_idx >= 0:
+				var arrays := src.surface_get_arrays(c_idx)
+				var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var idxs: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				var keep := PackedInt32Array()
+				for ti in range(0, idxs.size(), 3):
+					var w := xf * vs[idxs[ti]]
+					if w.x > -73200.0 and w.x < -71000.0 and w.z > 2500.0 and w.z < 4000.0:
+						continue
+					keep.append(idxs[ti]); keep.append(idxs[ti + 1]); keep.append(idxs[ti + 2])
+				if keep.size() < idxs.size() and keep.size() > 0:
+					var out := ArrayMesh.new()
+					for si in src.get_surface_count():
+						var sa := src.surface_get_arrays(si)
+						if si == c_idx:
+							sa[Mesh.ARRAY_INDEX] = keep
+						out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sa)
+						out.surface_set_material(si, src.surface_get_material(si))
+					mi.mesh = out
+	for ch in node.get_children():
+		_strip_sidewinder_viaduct(ch, xf)
+
+
+# Ground Korshaven's 6 offshore orange gantry cranes + barges on solid concrete pier wharves (fixes X14/D14!)
+func _build_korshaven_wharves(node: Node, parent_xf: Transform3D) -> void:
+	var xf := parent_xf * ((node as Node3D).transform if node is Node3D else Transform3D.IDENTITY)
+	if node is MeshInstance3D and String(node.name) == "Korshaven_Megacity":
+		var mi := node as MeshInstance3D
+		if mi.mesh is ArrayMesh:
+			var am := mi.mesh as ArrayMesh
+			var crane_idx := -1
+			for si in am.get_surface_count():
+				var m := mi.get_active_material(si)
+				if m != null and String(m.resource_name) == "CraneOrange":
+					crane_idx = si
+					break
+			if crane_idx >= 0:
+				var vs: PackedVector3Array = am.surface_get_arrays(crane_idx)[Mesh.ARRAY_VERTEX]
+				var centers: Array[Vector2] = []
+				for v in vs:
+					var w := xf * v
+					var pt := Vector2(w.x, w.z)
+					var merged := false
+					for ci in centers.size():
+						if centers[ci].distance_to(pt) < 160.0:
+							centers[ci] = centers[ci].lerp(pt, 0.25)
+							merged = true
+							break
+					if not merged:
+						centers.append(pt)
+				if not centers.is_empty():
+					_ensure_airfield_pbr_mats()
+					var root := Node3D.new()
+					root.name = "KorshavenWharves"
+					add_child(root)
+					var bm := BoxMesh.new()
+					bm.size = Vector3(135.0, 10.0, 105.0)
+					var mmi := MultiMeshInstance3D.new()
+					mmi.name = "KorshavenPierPads"
+					var mm := MultiMesh.new()
+					mm.transform_format = MultiMesh.TRANSFORM_3D
+					mm.mesh = bm
+					mm.instance_count = centers.size()
+					for i in centers.size():
+						mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(centers[i].x, -2.2, centers[i].y)))
+					mmi.multimesh = mm
+					if _rwy_conc_mat != null:
+						mmi.material_override = _rwy_conc_mat
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					root.add_child(mmi)
+					var p_left := centers[0]
+					var p_right := centers[0]
+					for c in centers:
+						if c.x < p_left.x: p_left = c
+						if c.x > p_right.x: p_right = c
+					var span_len := p_left.distance_to(p_right) + 220.0
+					var deck := BoxMesh.new()
+					deck.size = Vector3(span_len, 9.0, 220.0)
+					var deck_mi := MeshInstance3D.new()
+					deck_mi.name = "KorshavenQuayDeck"
+					deck_mi.mesh = deck
+					var mid_xz := (p_left + p_right) * 0.5
+					var dir := (p_right - p_left).normalized()
+					# Perpendicular pointing inland (toward city center x=-34300, z=-4000)
+					var perp := Vector2(-dir.y, dir.x)
+					if perp.dot(Vector2(-34300.0 - mid_xz.x, -4000.0 - mid_xz.y)) < 0.0:
+						perp = -perp
+					deck_mi.position = Vector3(mid_xz.x + perp.x * 75.0, -3.4, mid_xz.y + perp.y * 75.0)
+					deck_mi.rotation.y = -atan2(p_right.y - p_left.y, maxf(p_right.x - p_left.x, 1.0))
+					if _rwy_conc_mat != null:
+						deck_mi.material_override = _rwy_conc_mat
+					deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					root.add_child(deck_mi)
+	for ch in node.get_children():
+		_build_korshaven_wharves(ch, xf)
 
 
 func _apply_city_facades(mi: MeshInstance3D) -> void:

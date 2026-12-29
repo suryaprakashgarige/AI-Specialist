@@ -156,8 +156,45 @@ func _apply_landmark_fixups(node: Node) -> void:
 			_apply_airfield_pbr(mi)
 		elif nm.contains("megacity") and mi.mesh != null:
 			_apply_city_facades(mi)
+		elif nm.contains("port") and mi.mesh != null:
+			_apply_port_materials(mi)
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _apply_port_materials(mi: MeshInstance3D) -> void:
+	var sh_cont := load("res://shaders/shipping_container.gdshader") as Shader
+	if sh_cont == null:
+		return
+	var cont_specs := {
+		"cont_red": [Color(0.46, 0.14, 0.11), Color(0.28, 0.09, 0.08)],
+		"cont_teal": [Color(0.11, 0.30, 0.33), Color(0.08, 0.19, 0.23)],
+		"cont_ochre": [Color(0.56, 0.38, 0.12), Color(0.38, 0.25, 0.09)],
+		"cont_navy": [Color(0.11, 0.18, 0.30), Color(0.08, 0.13, 0.22)],
+	}
+	var crane_mat := StandardMaterial3D.new()
+	crane_mat.albedo_color = Color(0.76, 0.30, 0.09)
+	crane_mat.metallic = 0.52
+	crane_mat.roughness = 0.44
+	var yellow_mat := StandardMaterial3D.new()
+	yellow_mat.albedo_color = Color(0.74, 0.56, 0.12)
+	yellow_mat.metallic = 0.42
+	yellow_mat.roughness = 0.48
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m == null:
+			continue
+		var rn := String(m.resource_name)
+		if cont_specs.has(rn):
+			var sm := ShaderMaterial.new()
+			sm.shader = sh_cont
+			sm.set_shader_parameter("base_tint", cont_specs[rn][0])
+			sm.set_shader_parameter("alt_tint", cont_specs[rn][1])
+			mi.set_surface_override_material(si, sm)
+		elif rn == "orange":
+			mi.set_surface_override_material(si, crane_mat)
+		elif rn == "yellow":
+			mi.set_surface_override_material(si, yellow_mat)
 
 
 func _apply_city_facades(mi: MeshInstance3D) -> void:
