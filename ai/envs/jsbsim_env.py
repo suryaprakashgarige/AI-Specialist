@@ -342,13 +342,13 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             # Corridor-gated ILS tracking + forward progress-to-TDZ (kills 360-deg loitering),
             # asymmetric below-GS guard (prevents short touchdowns over grass),
             # class-specific flare taper, and pitch-limit envelope.
-            gs_eff = abs(gs_deg) * (1.8 if (gs_deg < 0.0 and agl_m > 12.0) else 1.0)
+            gs_eff = abs(gs_deg) * (1.4 if (gs_deg < 0.0 and agl_m > 12.0) else 1.0)
             gs_r = math.exp(-0.55 * gs_eff)
             loc_r = math.exp(-0.45 * abs(loc_deg))
             hdg_r = math.exp(-4.0 * hdg_err)
             spd_r = math.exp(-0.18 * abs(speed_mps - self.target_speed_mps))
             phi_r = math.exp(-0.08 * abs(phi_deg))
-            corridor = 0.5 * (gs_r + loc_r)
+            corridor = math.sqrt(gs_r * loc_r)
             fwd_gate = 1.0 if hdg_err < math.radians(45.0) else 0.0
 
             flare_h = 13.0 if self.aircraft_id in ("a320", "a320neo") else 10.0
@@ -365,16 +365,19 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
                     + (0.08 * hdg_r + 0.22 * spd_r + 0.08 * phi_r) * corridor
                     + flare_weight * flare_r * loc_r
                 )
+                prog_gate = 1.0
             else:
+                # Gate loc/progress rewards by glideslope tracking so level high flight cannot score highly
                 track_r = fwd_gate * (
-                    0.32 * gs_r
-                    + 0.32 * loc_r
-                    + (0.08 * hdg_r + 0.20 * spd_r + 0.08 * phi_r) * corridor
+                    0.42 * gs_r
+                    + 0.26 * loc_r * (0.25 + 0.75 * gs_r)
+                    + (0.08 * hdg_r + 0.18 * spd_r + 0.08 * phi_r) * corridor
                 )
+                prog_gate = 0.2 + 0.8 * gs_r
 
             dx_raw = float(self.rwy_tdz_x - x)
             nom_step_m = self.target_speed_mps * (self.substeps / SIM_HZ)
-            prog_r = 0.25 * clamp((self.prev_dx - dx_raw) / max(nom_step_m, 0.1), -1.5, 1.5) if dx_raw > 0.0 else 0.0
+            prog_r = 0.25 * prog_gate * clamp((self.prev_dx - dx_raw) / max(nom_step_m, 0.1), -1.5, 1.5) if dx_raw > 0.0 else 0.0
             self.prev_dx = dx_raw
 
             theta_lim = 9.0 if self.aircraft_id in ("a320", "a320neo") else 12.0

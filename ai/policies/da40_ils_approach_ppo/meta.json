@@ -2,15 +2,15 @@
   "run_name": "da40_ils_approach_ppo",
   "aircraft": "da40",
   "task": "ils_approach",
-  "timesteps": 360000,
-  "n_envs": 4,
-  "max_steps": 760,
+  "timesteps": 600000,
+  "n_envs": 8,
+  "max_steps": 820,
   "crosswind_mps": 0.0,
   "crosswind_range_mps": 0.0,
   "slew_limited": true,
   "seed": 42,
   "lr": 0.0003,
   "device": "cpu",
-  "elapsed_sec": 257.67,
-  "steps_per_sec": 1397.1
+  "elapsed_sec": 377.39,
+  "steps_per_sec": 1589.9
 }

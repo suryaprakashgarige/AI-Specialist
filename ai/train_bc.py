@@ -74,6 +74,7 @@ def train_bc(
     slew_limited: bool = True,
     device_name: str = "auto",
     seed: int = 42,
+    prev_action_noise: float = 0.0,
 ) -> dict[str, Any]:
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -162,7 +163,11 @@ def train_bc(
         ep_losses: list[float] = []
         for s0 in range(0, len(tr_x), batch_size):
             b = torch.from_numpy(perm[s0 : s0 + batch_size].astype(np.int64)).to(device)
-            pred = _actor_forward(pol, tr_xt[b])
+            bx = tr_xt[b]
+            if prev_action_noise > 0.0:
+                bx = bx.clone()
+                bx[:, 14:18] = bx[:, 14:18] + torch.randn_like(bx[:, 14:18]) * prev_action_noise
+            pred = _actor_forward(pol, bx)
             mse = torch.mean(tr_wt[b] * (pred - tr_yt[b]) ** 2)
             hub = torch.mean(tr_wt[b] * F.smooth_l1_loss(pred, tr_yt[b], reduction="none", beta=0.15))
             loss = 0.65 * mse + 0.35 * hub
