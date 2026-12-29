@@ -625,8 +625,11 @@ func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
 			am.set_shader_parameter("asphalt_alb", tex_asph_alb)
 			am.set_shader_parameter("asphalt_nrm", tex_asph_nrm)
 			am.set_shader_parameter("asphalt_rgh", tex_asph_rgh)
-			am.set_shader_parameter("base_color", Color(0.14, 0.148, 0.162))
-			am.set_shader_parameter("wear_strength", 0.62)
+			am.set_shader_parameter("base_color", Color(0.145, 0.152, 0.164))
+			am.set_shader_parameter("wear_strength", 0.78)
+			am.set_shader_parameter("is_runway", true)
+			am.set_shader_parameter("rwy_z", active_rwy_z)
+			am.set_shader_parameter("rwy_half_len", 1500.0 if active_rwy_z > 225.0 else 480.0)
 			mi.material_override = am
 		elif nname.contains("Taxiway_Network_Asphalt") or nname.contains("Runway_Shoulders_BlastPads"):
 			var tm := ShaderMaterial.new()
@@ -634,15 +637,19 @@ func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
 			tm.set_shader_parameter("asphalt_alb", tex_asph_alb)
 			tm.set_shader_parameter("asphalt_nrm", tex_asph_nrm)
 			tm.set_shader_parameter("asphalt_rgh", tex_asph_rgh)
-			tm.set_shader_parameter("base_color", Color(0.17, 0.178, 0.192))
-			tm.set_shader_parameter("wear_strength", 0.30)
+			tm.set_shader_parameter("base_color", Color(0.175, 0.182, 0.194))
+			tm.set_shader_parameter("wear_strength", 0.32)
+			tm.set_shader_parameter("is_runway", false)
+			tm.set_shader_parameter("rwy_z", active_rwy_z)
 			mi.material_override = tm
 		elif nname.contains("Runway_ICAO_Markings_White"):
 			var pm := ShaderMaterial.new()
 			pm.shader = sh_paint
 			pm.set_shader_parameter("use_tex", false)
-			pm.set_shader_parameter("paint_color", Color(0.76, 0.75, 0.72))
-			pm.set_shader_parameter("wear_amount", 0.34)
+			pm.set_shader_parameter("paint_color", Color(0.75, 0.74, 0.70))
+			pm.set_shader_parameter("wear_amount", 0.42)
+			pm.set_shader_parameter("rwy_z", active_rwy_z)
+			pm.set_shader_parameter("rwy_half_len", 1500.0 if active_rwy_z > 225.0 else 480.0)
 			mi.material_override = pm
 		elif nname.contains("Runway_Numeral_09") or nname.contains("Runway_Numeral_27"):
 			var old_mat := mi.get_active_material(0)
@@ -651,7 +658,9 @@ func _hide_cone_trees_and_upgrade_materials(node: Node) -> void:
 				nm.shader = sh_paint
 				nm.set_shader_parameter("use_tex", true)
 				nm.set_shader_parameter("base_tex", (old_mat as StandardMaterial3D).albedo_texture)
-				nm.set_shader_parameter("wear_amount", 0.30)
+				nm.set_shader_parameter("wear_amount", 0.38)
+				nm.set_shader_parameter("rwy_z", active_rwy_z)
+				nm.set_shader_parameter("rwy_half_len", 1500.0 if active_rwy_z > 225.0 else 480.0)
 				mi.material_override = nm
 		else:
 			for pref in GLB_LIGHT_PREFIXES:
