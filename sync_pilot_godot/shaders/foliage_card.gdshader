@@ -7,6 +7,7 @@ uniform sampler2D foliage_tex : source_color, filter_linear_mipmap, repeat_disab
 uniform float alpha_cutoff : hint_range(0.1, 0.8) = 0.42;
 uniform float wind_strength = 0.18;
 uniform float wind_speed = 1.35;
+uniform float wind_height_scale = 0.14;
 uniform float normal_lift = 0.62;
 uniform vec3 tint_color : source_color = vec3(1.0, 1.0, 1.0);
 
@@ -14,7 +15,7 @@ varying float v_height;
 varying vec4 v_inst_col;
 
 void vertex() {
-	v_height = clamp(VERTEX.y * 0.14, 0.0, 1.0);
+	v_height = clamp(VERTEX.y * wind_height_scale, 0.0, 1.0);
 	v_inst_col = COLOR;
 	vec3 inst_pos = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float phase = inst_pos.x * 0.13 + inst_pos.z * 0.17;

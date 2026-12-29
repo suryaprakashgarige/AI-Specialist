@@ -765,19 +765,25 @@ func _build_forests(tex_pine: Texture2D, tex_broadleaf: Texture2D, sh_foliage: S
 				pines.append(row)
 			else:
 				leafs.append(row)
-	_spawn_tree_mm("IronhornPines", pines, _make_tree_card_mesh(28.0, 42.0), tex_pine, sh_foliage, Color(0.74, 0.86, 0.70))
-	_spawn_tree_mm("IronhornBroadleaf", leafs, _make_tree_card_mesh(34.0, 32.0), tex_broadleaf, sh_foliage, Color(0.80, 0.88, 0.66))
+	_spawn_tree_mm("IronhornPines", pines, TreeMeshFactory.make_pine_lod_far(24.0, 36.0, tex_pine, sh_foliage, Color(0.66, 0.78, 0.62)), tex_pine, sh_foliage, Color(0.74, 0.86, 0.70))
+	_spawn_tree_mm("IronhornBroadleaf", leafs, TreeMeshFactory.make_broadleaf_lod_far(26.0, 26.0, tex_broadleaf, sh_foliage, Color(0.72, 0.82, 0.60)), tex_broadleaf, sh_foliage, Color(0.80, 0.88, 0.66))
 
 
-func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Texture2D, sh: Shader, tint: Color) -> void:
+func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, _tex: Texture2D, _sh: Shader, _tint: Color) -> void:
 	if rows.is_empty():
+		return
+	var dry: Array = []
+	for r in rows:
+		if float(r[1]) >= 2.8:
+			dry.append(r)
+	if dry.is_empty():
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
-	mm.instance_count = rows.size()
-	for i in rows.size():
-		var r: Array = rows[i]
+	mm.instance_count = dry.size()
+	for i in dry.size():
+		var r: Array = dry[i]
 		var sc := float(r[3])
 		var yaw := float(r[4])
 		var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc))
@@ -787,12 +793,6 @@ func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Textur
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 26000.0
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	mat.set_shader_parameter("foliage_tex", tex)
-	mat.set_shader_parameter("tint_color", tint)
-	mat.set_shader_parameter("normal_lift", 0.55)
-	mmi.material_override = mat
 	add_child(mmi)
 
 

@@ -875,11 +875,11 @@ func _build_forests(tex_pine: Texture2D, tex_broadleaf: Texture2D, sh_foliage: S
 		else:
 			if rng.randf() < 0.55:
 				leafs.append([wx, h - 1.2, wz, rng.randf_range(0.70, 1.25), rng.randf_range(0.0, TAU)])
-	_spawn_mm("AegisPines", pines, _make_tree_card_mesh(24.0, 34.0), tex_pine, sh_foliage, Color(0.62, 0.78, 0.58))
-	_spawn_mm("AegisBroadleaf", leafs, _make_tree_card_mesh(28.0, 26.0), tex_broadleaf, sh_foliage, Color(0.74, 0.85, 0.58))
+	_spawn_mm("AegisPines", pines, TreeMeshFactory.make_pine_lod_far(24.0, 32.0, tex_pine, sh_foliage, Color(0.60, 0.76, 0.56)), tex_pine, sh_foliage, Color(0.62, 0.78, 0.58))
+	_spawn_mm("AegisBroadleaf", leafs, TreeMeshFactory.make_broadleaf_lod_far(24.0, 24.0, tex_broadleaf, sh_foliage, Color(0.70, 0.80, 0.54)), tex_broadleaf, sh_foliage, Color(0.74, 0.85, 0.58))
 
 
-func _spawn_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Texture2D, sh: Shader, tint: Color) -> void:
+func _spawn_mm(node_name: String, rows: Array, mesh: ArrayMesh, _tex: Texture2D, _sh: Shader, _tint: Color) -> void:
 	if rows.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -896,12 +896,6 @@ func _spawn_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Texture2D, 
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 26000.0
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	mat.set_shader_parameter("foliage_tex", tex)
-	mat.set_shader_parameter("tint_color", tint)
-	mat.set_shader_parameter("normal_lift", 0.55)
-	mmi.material_override = mat
 	add_child(mmi)
 
 

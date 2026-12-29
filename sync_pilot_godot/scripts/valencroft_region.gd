@@ -322,8 +322,8 @@ func _build_forests(tex_pine: Texture2D, tex_broadleaf: Texture2D, sh_foliage: S
 				pines.append(row)
 			else:
 				leafs.append(row)
-	_spawn_tree_mm("ValencroftPines", pines, _make_tree_card_mesh(24.0, 34.0), tex_pine, sh_foliage, Color(0.70, 0.84, 0.66))
-	_spawn_tree_mm("ValencroftBroadleaf", leafs, _make_tree_card_mesh(30.0, 28.0), tex_broadleaf, sh_foliage, Color(0.78, 0.88, 0.62))
+	_spawn_tree_mm("ValencroftPines", pines, TreeMeshFactory.make_pine_lod_far(24.0, 32.0, tex_pine, sh_foliage, Color(0.64, 0.78, 0.60)), tex_pine, sh_foliage, Color(0.70, 0.84, 0.66))
+	_spawn_tree_mm("ValencroftBroadleaf", leafs, TreeMeshFactory.make_broadleaf_lod_far(24.0, 24.0, tex_broadleaf, sh_foliage, Color(0.72, 0.82, 0.58)), tex_broadleaf, sh_foliage, Color(0.78, 0.88, 0.62))
 	_spawn_valley_fill_trees(tex_pine, sh_foliage)
 
 
@@ -394,10 +394,10 @@ func _spawn_valley_fill_trees(tex_pine: Texture2D, sh_foliage: Shader) -> void:
 		if blocked:
 			continue
 		fill.append([wx, h - 1.5, wz, rng.randf_range(0.75, 1.45), rng.randf_range(0.0, TAU), 1])
-	_spawn_tree_mm("ValencroftPinesFill", fill, _make_tree_card_mesh(28.0, 38.0), tex_pine, sh_foliage, Color(0.62, 0.78, 0.58))
+	_spawn_tree_mm("ValencroftPinesFill", fill, TreeMeshFactory.make_pine_lod_far(26.0, 34.0, tex_pine, sh_foliage, Color(0.58, 0.74, 0.54)), tex_pine, sh_foliage, Color(0.62, 0.78, 0.58))
 
 
-func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Texture2D, sh: Shader, tint: Color) -> void:
+func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, _tex: Texture2D, _sh: Shader, _tint: Color) -> void:
 	if rows.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -415,12 +415,6 @@ func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Textur
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 28000.0
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	mat.set_shader_parameter("foliage_tex", tex)
-	mat.set_shader_parameter("tint_color", tint)
-	mat.set_shader_parameter("normal_lift", 0.55)
-	mmi.material_override = mat
 	add_child(mmi)
 
 

@@ -485,11 +485,11 @@ func _build_forests(tex_pine: Texture2D, tex_broadleaf: Texture2D, sh_foliage: S
 				pines.append(row)
 			else:
 				leafs.append(row)
-	_spawn_tree_mm("FrostspinePines", pines, _make_tree_card_mesh(28.0, 38.0), tex_pine, sh_foliage, Color(0.76, 0.88, 0.72))
-	_spawn_tree_mm("FrostspineBroadleaf", leafs, _make_tree_card_mesh(34.0, 32.0), tex_broadleaf, sh_foliage, Color(0.84, 0.90, 0.68))
+	_spawn_tree_mm("FrostspinePines", pines, TreeMeshFactory.make_pine_lod_far(24.0, 34.0, tex_pine, sh_foliage, Color(0.68, 0.80, 0.64)), tex_pine, sh_foliage, Color(0.76, 0.88, 0.72))
+	_spawn_tree_mm("FrostspineBroadleaf", leafs, TreeMeshFactory.make_broadleaf_lod_far(26.0, 26.0, tex_broadleaf, sh_foliage, Color(0.74, 0.82, 0.60)), tex_broadleaf, sh_foliage, Color(0.84, 0.90, 0.68))
 
 
-func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Texture2D, sh: Shader, tint: Color) -> void:
+func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, _tex: Texture2D, _sh: Shader, _tint: Color) -> void:
 	if rows.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -507,12 +507,6 @@ func _spawn_tree_mm(node_name: String, rows: Array, mesh: ArrayMesh, tex: Textur
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 22000.0
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	mat.set_shader_parameter("foliage_tex", tex)
-	mat.set_shader_parameter("tint_color", tint)
-	mat.set_shader_parameter("normal_lift", 0.55)
-	mmi.material_override = mat
 	add_child(mmi)
 
 
