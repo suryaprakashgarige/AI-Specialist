@@ -192,9 +192,9 @@ func _add_static_gse_boxes() -> void:
 	var gse_specs: Array = [
 		["Fuel Tanker", -110.0, 28.0, -0.35, 1.43, 5.78, 3.87],
 		["Pushback Tug", -128.0, 56.0, PI, 1.50, 2.65, 2.12],
-		["Catering Truck", -48.0, 24.0, -0.18, 1.41, 4.64, 4.15],
+		["Catering Truck", -48.0, 42.0, -0.18, 1.41, 4.64, 4.15],
 		["Belt Loader", -78.0, 34.0, 0.25, 1.04, 3.91, 3.24],
-		["Baggage Tractor Train", 82.0, 30.0, -PI * 0.48, 0.84, 5.70, 2.40],
+		["Baggage Tractor Train", 88.0, 30.0, -PI * 0.48, 0.84, 5.70, 2.40],
 		["Passenger Bus", 48.0, 16.0, PI * 0.5, 1.74, 6.95, 3.65],
 		["Catering Truck", 114.0, 24.0, 0.15, 1.41, 4.64, 4.15],
 		["Fuel Tanker", 146.0, 28.0, 0.30, 1.43, 5.78, 3.87],

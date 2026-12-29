@@ -232,9 +232,9 @@ class AirportCollider:
             gse_specs = [
                 ("Fuel Tanker", -110.0, 28.0, -0.35, 1.43, 5.78, 3.87),
                 ("Pushback Tug", -128.0, 56.0, math.pi, 1.50, 2.65, 2.12),
-                ("Catering Truck", -48.0, 24.0, -0.18, 1.41, 4.64, 4.15),
+                ("Catering Truck", -48.0, 42.0, -0.18, 1.41, 4.64, 4.15),
                 ("Belt Loader", -78.0, 34.0, 0.25, 1.04, 3.91, 3.24),
-                ("Baggage Tractor Train", 82.0, 30.0, -math.pi * 0.48, 0.84, 5.70, 2.40),
+                ("Baggage Tractor Train", 88.0, 30.0, -math.pi * 0.48, 0.84, 5.70, 2.40),
                 ("Passenger Bus", 48.0, 16.0, math.pi * 0.5, 1.74, 6.95, 3.65),
                 ("Catering Truck", 114.0, 24.0, 0.15, 1.41, 4.64, 4.15),
                 ("Fuel Tanker", 146.0, 28.0, 0.30, 1.43, 5.78, 3.87),
@@ -278,7 +278,16 @@ class AirportCollider:
         h11 = hs[(iz + 1) * n + ix + 1]
         h0 = h00 + (h10 - h00) * fu
         h1 = h01 + (h11 - h01) * fu
-        return h0 + (h1 - h0) * fv
+        sy = h0 + (h1 - h0) * fv
+        if self.is_hub:
+            x_coast = 11900.0 + 420.0 * math.sin(z * 0.00048) + 210.0 * math.cos(z * 0.0011)
+            if abs(z - 1800.0) < 1200.0:
+                x_coast = max(x_coast, 11750.0)
+            edge_d = min(min(x_coast - x, x + 12300.0), min(12300.0 - z, z + 12300.0))
+            if edge_d < 1800.0:
+                te_s = max(0.0, min(1.0, edge_d / 1800.0))
+                sy = -2.0 + (sy + 2.0) * (te_s * te_s * (3.0 - 2.0 * te_s))
+        return sy
 
     def _sample_mountain_y(self, x: float, z: float) -> float:
         r = math.hypot(x, z)
@@ -293,6 +302,12 @@ class AirportCollider:
             if dz_r < 1250.0:
                 tr = max(0.0, min(1.0, (dz_r - 420.0) / 830.0))
                 river_cut = tr * tr * (3.0 - 2.0 * tr)
+        east_cut = 1.0
+        if self.is_hub and x > 2600.0:
+            dir_e = x / max(r, 1.0)
+            if dir_e > 0.25:
+                te = max(0.0, min(1.0, (dir_e - 0.25) / 0.45))
+                east_cut = 1.0 - te * te * (3.0 - 2.0 * te)
         best = 0.0
         for L in layers:
             r_in, r_out = L["r_in"], L["r_out"]
@@ -303,7 +318,7 @@ class AirportCollider:
                 n_macro = _ridged_fbm(x * freq + seed_off, z * freq - seed_off, 5)
                 n_spur = _ridged_fbm(x * freq * 2.4 - seed_off * 1.7, z * freq * 2.4 + seed_off * 1.1, 3)
                 n = max(0.0, min(1.15, n_macro * 0.78 + n_spur * 0.30))
-                h = (L["h"] * (0.20 + 0.96 * n) * (bell ** 0.78) * valley * river_cut) - 6.0
+                h = (L["h"] * (0.20 + 0.96 * n) * (bell ** 0.78) * valley * river_cut * east_cut) - 6.0
                 if h > best:
                     best = h
         return best

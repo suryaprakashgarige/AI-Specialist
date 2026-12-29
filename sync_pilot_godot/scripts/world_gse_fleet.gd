@@ -30,9 +30,9 @@ func build() -> void:
 	var placements: Array = [
 		["GSE_Jet_Fuel_Tanker", Vector3(-110.0, 0.052, 28.0), -0.35],
 		["GSE_Pushback_Tug", Vector3(-128.0, 0.052, 56.0), PI],
-		["GSE_Catering_Truck", Vector3(-48.0, 0.052, 24.0), -0.18],
+		["GSE_Catering_Truck", Vector3(-48.0, 0.052, 42.0), -0.18],
 		["GSE_Belt_Loader", Vector3(-78.0, 0.052, 34.0), 0.25],
-		["GSE_Baggage_Tractor_Train", Vector3(82.0, 0.052, 30.0), -PI * 0.48],
+		["GSE_Baggage_Tractor_Train", Vector3(88.0, 0.052, 30.0), -PI * 0.48],
 		["GSE_Passenger_Bus", Vector3(48.0, 0.052, 16.0), PI * 0.5],
 		["GSE_Catering_Truck", Vector3(114.0, 0.052, 24.0), 0.15],
 		["GSE_Jet_Fuel_Tanker", Vector3(146.0, 0.052, 28.0), 0.30],
