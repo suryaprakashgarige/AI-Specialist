@@ -64,6 +64,9 @@ func build(
 			_apply_landmark_fixups(linst)
 			add_child(linst)
 
+	# 2B. Real-world meter PBR sloped runways (ICAO piano keys, numbers, dirty concrete shoulders, flush retaining walls)
+	_build_sloped_runways()
+
 	# 3. Flush sea plane covering Aegis [-12800..+107200] x [+50000..+170000] + non-overlapping aprons
 	if sh_sea != null:
 		ocean_mat = ShaderMaterial.new()
@@ -125,6 +128,142 @@ func _apply_landmark_fixups(node: Node) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for ch in node.get_children():
 		_apply_landmark_fixups(ch)
+
+
+func _build_sloped_runways() -> void:
+	var sh_rwy := load("res://shaders/aegis_runway.gdshader") as Shader
+	var a_alb := load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_diffuse_1k.png") as Texture2D
+	var a_nrm := load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_nor_gl_1k.png") as Texture2D
+	var a_rgh := load("res://assets/pbr_cc0/aerial_asphalt_01/aerial_asphalt_01_rough_1k.png") as Texture2D
+	var c_alb := load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_diffuse_1k.png") as Texture2D
+	var c_nrm := load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_nor_gl_1k.png") as Texture2D
+	var c_rgh := load("res://assets/pbr_cc0/dirty_concrete/dirty_concrete_rough_1k.png") as Texture2D
+	if sh_rwy == null or a_alb == null or c_alb == null:
+		return
+
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_texture = c_alb
+	wall_mat.normal_enabled = (c_nrm != null)
+	wall_mat.normal_texture = c_nrm
+	wall_mat.roughness_texture = c_rgh
+	wall_mat.roughness = 0.94
+	wall_mat.albedo_color = Color(0.56, 0.53, 0.49)
+	wall_mat.vertex_color_use_as_albedo = true
+	wall_mat.uv1_triplanar = true
+	wall_mat.uv1_world_triplanar = true
+	wall_mat.uv1_scale = Vector3(0.06, 0.06, 0.06)
+
+	var grp := Node3D.new()
+	grp.name = "AegisSlopedRunways"
+	add_child(grp)
+
+	var afs: Array = meta.get("airfields", [])
+	for afr in afs:
+		if not (afr is Dictionary):
+			continue
+		var af := afr as Dictionary
+		if float(af.get("grade_pct", 0.0)) < 6.0:
+			continue
+		var id := String(af.get("id", "slope"))
+		var cx := float(af.get("x", 0.0))
+		var cz := float(af.get("z", 0.0))
+		var length_m := float(af.get("len_m", 600.0))
+		var width_m := float(af.get("width_m", 28.0))
+		var sh_m := 6.5
+		var hw_t := width_m * 0.5 + sh_m
+		var hdg_deg := float(af.get("hdg_deg", 0.0))
+		var hdg := deg_to_rad(hdg_deg)
+		var elev_a := float(af.get("elev_a_m", 0.0)) + 0.65
+		var elev_b := float(af.get("elev_b_m", 0.0)) + 0.65
+
+		var fwd := Vector3(sin(hdg), 0.0, -cos(hdg))
+		var right := Vector3(cos(hdg), 0.0, sin(hdg))
+		var pa := Vector3(cx, elev_a, cz) - fwd * (length_m * 0.5)
+		var pb := Vector3(cx, elev_b, cz) + fwd * (length_m * 0.5)
+		var v0 := pa - right * hw_t
+		var v1 := pa + right * hw_t
+		var v2 := pb + right * hw_t
+		var v3 := pb - right * hw_t
+		var n_top := right.cross((pb - pa).normalized()).normalized()
+		var t_top := right.normalized()
+
+		# Compute standard aviation 2-digit runway numbers from heading
+		var num_a := int(roundf(fposmod(hdg_deg, 360.0) / 10.0))
+		if num_a == 0:
+			num_a = 36
+		var num_b := ((num_a + 17) % 36) + 1
+		var pairs := 4 if width_m >= 34.0 else 3
+
+		# Surface 0: Top deck (exact meter UVs, flush edges, zero shoulder step sliver)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(n_top)
+		# Clockwise viewed from above in Godot (v0 -> v3 -> v2, v0 -> v2 -> v1)
+		st.set_uv(Vector2(-hw_t, 0.0)); st.add_vertex(v0)
+		st.set_uv(Vector2(-hw_t, length_m)); st.add_vertex(v3)
+		st.set_uv(Vector2(hw_t, length_m)); st.add_vertex(v2)
+		st.set_uv(Vector2(-hw_t, 0.0)); st.add_vertex(v0)
+		st.set_uv(Vector2(hw_t, length_m)); st.add_vertex(v2)
+		st.set_uv(Vector2(hw_t, 0.0)); st.add_vertex(v1)
+		st.generate_tangents()
+		var deck_mesh := st.commit()
+
+		var rmat := ShaderMaterial.new()
+		rmat.shader = sh_rwy
+		rmat.set_shader_parameter("asphalt_alb", a_alb)
+		rmat.set_shader_parameter("asphalt_nrm", a_nrm)
+		rmat.set_shader_parameter("asphalt_rgh", a_rgh)
+		rmat.set_shader_parameter("conc_alb", c_alb)
+		rmat.set_shader_parameter("conc_nrm", c_nrm)
+		rmat.set_shader_parameter("conc_rgh", c_rgh)
+		rmat.set_shader_parameter("rwy_width_m", width_m)
+		rmat.set_shader_parameter("rwy_len_m", length_m)
+		rmat.set_shader_parameter("sh_width_m", sh_m)
+		rmat.set_shader_parameter("num_a", num_a)
+		rmat.set_shader_parameter("num_b", num_b)
+		rmat.set_shader_parameter("piano_pairs", pairs)
+		var _t_unused := t_top
+
+		var deck_mi := MeshInstance3D.new()
+		deck_mi.name = "%s_deck" % id
+		deck_mi.mesh = deck_mesh
+		deck_mi.material_override = rmat
+		deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		deck_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		grp.add_child(deck_mi)
+
+		# Surface 1: Flush 22 m-deep concrete retaining walls on all 4 sides with base contact-AO darkening
+		var wall_d := 22.0
+		var down := Vector3(0.0, -wall_d, 0.0)
+		var top_col := Color(0.95, 0.94, 0.92)
+		var bot_col := Color(0.32, 0.30, 0.27)
+		var wst := SurfaceTool.new()
+		wst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var sides := [
+			[v0, v1, -fwd],
+			[v1, v2, right],
+			[v2, v3, fwd],
+			[v3, v0, -right],
+		]
+		for sd in sides:
+			var p_a: Vector3 = sd[0]
+			var p_b: Vector3 = sd[1]
+			var sn: Vector3 = (sd[2] as Vector3).normalized()
+			wst.set_normal(sn)
+			wst.set_color(top_col); wst.add_vertex(p_a)
+			wst.set_color(top_col); wst.add_vertex(p_b)
+			wst.set_color(bot_col); wst.add_vertex(p_b + down)
+			wst.set_color(top_col); wst.add_vertex(p_a)
+			wst.set_color(bot_col); wst.add_vertex(p_b + down)
+			wst.set_color(bot_col); wst.add_vertex(p_a + down)
+		var wall_mesh := wst.commit()
+		var wall_mi := MeshInstance3D.new()
+		wall_mi.name = "%s_abutment" % id
+		wall_mi.mesh = wall_mesh
+		wall_mi.material_override = wall_mat
+		wall_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		wall_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		grp.add_child(wall_mi)
 
 
 func _make_tree_card_mesh(w: float, h: float) -> ArrayMesh:
