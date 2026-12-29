@@ -84,6 +84,7 @@ def main() -> None:
                     if ac_id == "da40" and (not sp["airborne"]) and w_id == "calm":
                         kt = st["speedMps"] * 1.94384
                         assert kt <= 0.5, f"DA40 idle creep {kt:.2f} kt > 0.5 kt"
+                    assert st["activeFault"] == "none", f"Unexpected fault/crash: {st['activeFault']} ({st.get('lastLanding')})"
                     passed += 1
                     print(f"[OK] {label:32s} kt={st['speedMps']*1.94384:5.1f} hdg={st['headingDeg']:6.1f} fault={st['activeFault']}")
                 except Exception as exc:

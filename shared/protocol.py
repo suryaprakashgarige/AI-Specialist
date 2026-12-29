@@ -194,7 +194,7 @@ SPAWNS: dict[str, dict[str, Any]] = {
     "gate3": {
         "label": "Gate 3 (Apron)",
         "x": 0.0,
-        "z": 32.0,
+        "z": 34.5,
         "groundY": 0.052,
         "altOffset": 0.0,
         "headingDeg": 0.0,

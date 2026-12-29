@@ -31,7 +31,7 @@ def test_geometry_and_spawns() -> None:
         spawns = {
             "runway09": (rwy_start, 0.105, rz, 90.0),
             "runway27": (-rwy_start, 0.105, rz, 270.0),
-            "gate3": (0.0, 0.052, 32.0, 0.0),
+            "gate3": (0.0, 0.052, 34.5, 0.0),
             "approach": (app_x, 65.105, rz, 90.0),
         }
         for sp_name, (sx, gy, sz, hdg) in spawns.items():

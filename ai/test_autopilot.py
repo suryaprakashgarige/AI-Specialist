@@ -61,7 +61,8 @@ def main() -> int:
         for _ in range(120 * 50):
             r.step_once()
             st = r.get_state(record=False)
-            max_lat = max(max_lat, float(st["autonomyLatencyMs"]))
+            max_lat = max(max_lat, float(st.get("autonomyLatencyMs", 0.0)))
+            assert not r.crashed, f"{aid.upper()} autopilot crashed: {st.get('lastLanding')}"
             assert all(math.isfinite(float(st[k])) for k in ("x", "y", "z", "pRadSec", "qRadSec", "rRadSec"))
             if st["onGround"]:
                 break

@@ -17,7 +17,7 @@ const AIRPORTS := {
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -410.0, "groundY": 0.105, "z": 210.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
 			"runway27": {"label": "Runway 27", "x": 410.0, "groundY": 0.105, "z": 210.0, "altOffset": 0.0, "headingDeg": 270.0, "speedMps": 0.0, "airborne": false},
-			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 32.0, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
+			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 34.5, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
 			"approach": {"label": "Final Approach (09)", "x": -1570.0, "groundY": 0.105, "z": 210.0, "altOffset": 65.0, "headingDeg": 90.0, "speedMps": 36.01, "airborne": true},
 		},
 	},
@@ -35,7 +35,7 @@ const AIRPORTS := {
 		"spawns": {
 			"runway09": {"label": "Runway 09", "x": -1430.0, "groundY": 0.105, "z": 240.0, "altOffset": 0.0, "headingDeg": 90.0, "speedMps": 0.0, "airborne": false},
 			"runway27": {"label": "Runway 27", "x": 1430.0, "groundY": 0.105, "z": 240.0, "altOffset": 0.0, "headingDeg": 270.0, "speedMps": 0.0, "airborne": false},
-			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 32.0, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
+			"gate3": {"label": "Gate 3 (Apron)", "x": 0.0, "groundY": 0.052, "z": 34.5, "altOffset": 0.0, "headingDeg": 0.0, "speedMps": 0.0, "airborne": false},
 			"approach": {"label": "Final Approach (09)", "x": -2460.0, "groundY": 0.105, "z": 240.0, "altOffset": 65.0, "headingDeg": 90.0, "speedMps": 72.02, "airborne": true},
 		},
 	},
