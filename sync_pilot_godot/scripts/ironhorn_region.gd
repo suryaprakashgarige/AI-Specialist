@@ -58,6 +58,7 @@ func build(
 			tinst.name = "IronhornTerrain"
 			tinst.position = Vector3(CENTER_X, 0.0, CENTER_Z)
 			_apply_terrain_mat(tinst, tmat)
+			_despike_north_edge(tinst, Transform3D(Basis.IDENTITY, Vector3(CENTER_X, 0.0, CENTER_Z)))
 			add_child(tinst)
 
 	# 2. Landmarks: 11 airfields (incl. CVN-09), Megacity, Harbor Bridge, 2 Viaducts, Dam, Lighthouse, Rigs/Turbines
@@ -92,11 +93,13 @@ func build(
 		add_child(sea)
 
 		# Non-overlapping aprons (z < -50000 is Valencroft, x >= -12800 & z >= 50000 is Aegis!)
+		# HubSea fills the 25.6 x 25.6 km box beneath Intl Hub v1 so its tapered shoreline meets real ocean (zero green square hole!).
 		var apron_specs := [
 			["IronhornOceanWest", Vector3(-162800.0, -0.05, 45000.0), Vector2(100000.0, 190000.0)],
 			["IronhornOceanSouth", Vector3(-62800.0, -0.05, 125000.0), Vector2(100000.0, 150000.0)],
 			["HubNorthGap", Vector3(0.0, -0.05, -31400.0), Vector2(25600.0, 37200.0)],
 			["HubSouthGap", Vector3(0.0, -0.05, 31400.0), Vector2(25600.0, 37200.0)],
+			["HubSea", Vector3(0.0, -0.35, 0.0), Vector2(25600.0, 25600.0)],
 		]
 		for spec in apron_specs:
 			var pm := PlaneMesh.new()
@@ -128,6 +131,66 @@ func _apply_terrain_mat(node: Node, mat: ShaderMaterial) -> void:
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	for ch in node.get_children():
 		_apply_terrain_mat(ch, mat)
+
+
+# Smooth needle-pyramid spikes along the northern Ironhorn coast (wz < -41.5 km, zero airfields nearby).
+# Uses full accumulated Transform3D because ironhorn_terrain_lod0.glb stores vertices in km scaled 1000x.
+func _despike_north_edge(node: Node, parent_xf: Transform3D) -> void:
+	var xf := parent_xf * ((node as Node3D).transform if node is Node3D else Transform3D.IDENTITY)
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh is ArrayMesh:
+			var arr_mesh := mi.mesh as ArrayMesh
+			var bb := arr_mesh.get_aabb()
+			var min_wz := (xf * bb.position).z
+			var max_wz := (xf * (bb.position + bb.size)).z
+			if minf(min_wz, max_wz) < -41500.0 and arr_mesh.get_surface_count() > 0:
+				var arrays := arr_mesh.surface_get_arrays(0)
+				var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var idxs: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				if vs.size() > 0 and idxs.size() > 0:
+					var adj_sum := PackedFloat32Array()
+					var adj_cnt := PackedInt32Array()
+					adj_sum.resize(vs.size())
+					adj_cnt.resize(vs.size())
+					var changed := false
+					var inv_xf := xf.affine_inverse()
+					for _pass in 6:
+						adj_sum.fill(0.0)
+						adj_cnt.fill(0)
+						for ti in range(0, idxs.size(), 3):
+							var i0 := idxs[ti]
+							var i1 := idxs[ti + 1]
+							var i2 := idxs[ti + 2]
+							var y0 := vs[i0].y
+							var y1 := vs[i1].y
+							var y2 := vs[i2].y
+							adj_sum[i0] += y1 + y2; adj_cnt[i0] += 2
+							adj_sum[i1] += y0 + y2; adj_cnt[i1] += 2
+							adj_sum[i2] += y0 + y1; adj_cnt[i2] += 2
+						for vi in vs.size():
+							var w := xf * vs[vi]
+							if w.z < -41500.0 and adj_cnt[vi] > 0:
+								var avg := adj_sum[vi] / float(adj_cnt[vi])
+								var v := vs[vi]
+								var avg_wy := (xf * Vector3(v.x, avg, v.z)).y
+								var k := clampf((-41500.0 - w.z) / 5000.0, 0.0, 1.0)
+								# Collapse razor needle spires AND choppy coastal cliff spikes into natural low headlands
+								if (w.y > 40.0 and w.y - avg_wy > 22.0) or (w.z < -44800.0 and w.y > 80.0):
+									var target_y := avg if not (w.z < -44800.0 and w.y > 80.0) else minf(avg, (inv_xf * Vector3(w.x, 45.0, w.z)).y)
+									v.y = lerpf(v.y, target_y, 0.65 + 0.30 * k)
+									vs[vi] = v
+									changed = true
+					if changed:
+						arrays[Mesh.ARRAY_VERTEX] = vs
+						var nm := ArrayMesh.new()
+						nm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+						var st := SurfaceTool.new()
+						st.create_from(nm, 0)
+						st.generate_normals()
+						mi.mesh = st.commit()
+	for ch in node.get_children():
+		_despike_north_edge(ch, xf)
 
 
 func _apply_landmark_fixups(node: Node) -> void:

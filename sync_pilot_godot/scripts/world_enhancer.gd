@@ -414,17 +414,20 @@ func _flatten_hub_skirt_basin(node: Node) -> void:
 						wp.y = lerpf(-0.04, wp.y, blend)
 					# Organic coastal shoreline taper around Hub outer rim (no square edge in ocean)
 					var coast_w := 1.0
-					var x_coast := 11900.0 + 420.0 * sin(wp.z * 0.00048) + 210.0 * cos(wp.z * 0.0011)
+					var x_coast := 11750.0 + 480.0 * sin(wp.z * 0.00048) + 260.0 * cos(wp.z * 0.0011)
+					var w_coast := -11950.0 + 420.0 * sin(wp.z * 0.00053 + 1.2) + 220.0 * cos(wp.z * 0.0010)
+					var n_coast := -11850.0 + 440.0 * sin(wp.x * 0.00050 + 2.3) + 240.0 * cos(wp.x * 0.00095)
+					var s_coast := 11850.0 + 440.0 * sin(wp.x * 0.00046 - 0.8) + 240.0 * cos(wp.x * 0.00105)
 					if absf(wp.z - 1800.0) < 1200.0:
 						x_coast = maxf(x_coast, 11750.0)
 					var edge_d := minf(
-						minf(x_coast - wp.x, wp.x + 12300.0),
-						minf(12300.0 - wp.z, wp.z + 12300.0)
+						minf(x_coast - wp.x, wp.x - w_coast),
+						minf(s_coast - wp.z, wp.z - n_coast)
 					)
-					if edge_d < 1800.0:
-						var te_s := clampf(edge_d / 1800.0, 0.0, 1.0)
+					if edge_d < 2200.0:
+						var te_s := clampf(edge_d / 2200.0, 0.0, 1.0)
 						coast_w = te_s * te_s * (3.0 - 2.0 * te_s)
-						wp.y = lerpf(-2.0, wp.y, coast_w)
+						wp.y = lerpf(-3.8, wp.y, coast_w)
 					# Recess old flat skirt safely beneath Terrain3D inside the 8x5 km tile
 					if has_t3d and absf(wp.x) < 3860.0 and wp.z > -1820.0 and wp.z < 2840.0:
 						wp.y = -2.8
@@ -717,13 +720,13 @@ func _ridged_fbm(x: float, z: float, octs: int) -> float:
 # --- 360-degree 3-layer distant mountain range ---
 func _build_mountains(is_hub: bool) -> void:
 	var layers := [
-		{"r_in": 4400.0, "r_out": 6400.0, "h": 265.0, "freq": 0.00085, "c_low": Color(0.13, 0.19, 0.14), "c_high": Color(0.24, 0.28, 0.29), "seed": 1.3},
-		{"r_in": 6200.0, "r_out": 9400.0, "h": 465.0, "freq": 0.00058, "c_low": Color(0.17, 0.23, 0.30), "c_high": Color(0.32, 0.38, 0.46), "seed": 5.7},
-		{"r_in": 9200.0, "r_out": 13500.0, "h": 680.0, "freq": 0.00044, "c_low": Color(0.22, 0.30, 0.41), "c_high": Color(0.39, 0.47, 0.57), "seed": 11.2},
+		{"r_in": 4400.0, "r_out": 6400.0, "h": 265.0, "freq": 0.00085, "c_low": Color(0.42, 0.54, 0.34), "c_high": Color(0.66, 0.72, 0.74), "seed": 1.3},
+		{"r_in": 6200.0, "r_out": 9400.0, "h": 465.0, "freq": 0.00058, "c_low": Color(0.48, 0.58, 0.64), "c_high": Color(0.76, 0.82, 0.88), "seed": 5.7},
+		{"r_in": 9200.0, "r_out": 13500.0, "h": 680.0, "freq": 0.00044, "c_low": Color(0.56, 0.66, 0.76), "c_high": Color(0.84, 0.90, 0.96), "seed": 11.2},
 	] if is_hub else [
-		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.15, 0.22, 0.15), "c_high": Color(0.26, 0.31, 0.30), "seed": 2.1},
-		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.19, 0.26, 0.33), "c_high": Color(0.35, 0.42, 0.50), "seed": 7.4},
-		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.24, 0.33, 0.44), "c_high": Color(0.44, 0.52, 0.62), "seed": 13.8},
+		{"r_in": 2000.0, "r_out": 3100.0, "h": 155.0, "freq": 0.0011, "c_low": Color(0.42, 0.54, 0.34), "c_high": Color(0.64, 0.70, 0.72), "seed": 2.1},
+		{"r_in": 2900.0, "r_out": 4600.0, "h": 295.0, "freq": 0.00075, "c_low": Color(0.48, 0.58, 0.64), "c_high": Color(0.74, 0.80, 0.86), "seed": 7.4},
+		{"r_in": 4400.0, "r_out": 6800.0, "h": 440.0, "freq": 0.00055, "c_low": Color(0.56, 0.66, 0.76), "c_high": Color(0.84, 0.90, 0.96), "seed": 13.8},
 	]
 
 	var seg_a := 192
@@ -806,7 +809,16 @@ func _build_mountains(is_hub: bool) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
-		mat.roughness = 0.96
+		mat.vertex_color_is_srgb = true
+		mat.albedo_color = Color(1.0, 1.0, 1.0)
+		mat.albedo_texture = tex_cliff_alb
+		mat.normal_enabled = tex_cliff_nrm != null
+		mat.normal_texture = tex_cliff_nrm
+		mat.normal_scale = 0.65
+		mat.uv1_triplanar = true
+		mat.uv1_world_triplanar = true
+		mat.uv1_scale = Vector3(0.00085, 0.00085, 0.00085)
+		mat.roughness = 0.94
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mi.material_override = mat
