@@ -88,13 +88,13 @@ void fragment() {
 	vec2 wn1 = texture(wave_normal_map, wp * 0.0083 + vec2(t * 0.072, t * 0.044)).xy * 2.0 - 1.0;
 	vec2 wn2 = texture(wave_normal_map, mat2(vec2(0.76, -0.65), vec2(0.65, 0.76)) * (wp * 0.0217) + vec2(-t * 0.058, t * 0.081)).xy * 2.0 - 1.0;
 	slope += (wn1 * 0.55 + wn2 * 0.45) * (0.042 * mid_fade + 0.036 * near_fade) * (0.45 + 0.55 * wind_patch);
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
+	float night_m = clamp(night_rough_boost * 9.0, 0.0, 1.0);
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(slope.x * mix(1.0, 0.24, night_m), 0.0, slope.y * mix(1.0, 0.24, night_m), 0.0)).xyz);
 
 	// Respect time-of-day uniforms so Night stays deep indigo and Golden stays crisp slate-blue!
 	vec3 shallow_vivid = shallow_color;
 	vec3 mid_teal = mid_color;
 	vec3 deep_navy = deep_color;
-	float night_m = clamp(night_rough_boost * 9.0, 0.0, 1.0);
 	shallow_vivid = mix(shallow_vivid, deep_color * 1.9 + vec3(0.004, 0.014, 0.022), night_m * 0.80);
 	mid_teal = mix(mid_teal, deep_color * 1.25, night_m * 0.82);
 	vec3 water_col = mix(shallow_vivid, mid_teal, smoothstep(0.0, 0.24, depth_n));

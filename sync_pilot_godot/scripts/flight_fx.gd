@@ -66,6 +66,19 @@ func _ready() -> void:
 	if sh_smoke != null:
 		var sm := ShaderMaterial.new()
 		sm.shader = sh_smoke
+		var fn := FastNoiseLite.new()
+		fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fn.fractal_type = FastNoiseLite.FRACTAL_FBM
+		fn.fractal_octaves = 4
+		fn.frequency = 0.024
+		var ctex := NoiseTexture2D.new()
+		ctex.width = 128
+		ctex.height = 128
+		ctex.seamless = true
+		ctex.seamless_blend_skirt = 0.18
+		ctex.noise = fn
+		sm.set_shader_parameter("cloud_tex", ctex)
+		sm.set_shader_parameter("has_cloud_tex", 1.0)
 		smoke_mat = sm
 	else:
 		var fb := StandardMaterial3D.new()

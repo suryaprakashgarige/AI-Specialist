@@ -16,6 +16,11 @@ var ocean_mat: ShaderMaterial = null
 var _rwy_asphalt_mat: ShaderMaterial = null
 var _rwy_conc_mat: StandardMaterial3D = null
 var _crater_light: OmniLight3D = null
+var _crater_base_energy := 14.0
+var _crater_pos := Vector3.ZERO
+var _plume_puffs: Array[MeshInstance3D] = []
+var _plume_mats: Array[ShaderMaterial] = []
+var _plume_time := 0.0
 var _loaded := false
 
 
@@ -52,6 +57,8 @@ func build(
 		tmat.set_shader_parameter("cliff_nrm", load("res://assets/pbr_cc0/cliff_side/cliff_side_nor_gl_1k.png"))
 		tmat.set_shader_parameter("soil_alb", load("res://assets/pbr_cc0/farm_soil/farm_soil_diffuse_1k.png"))
 		tmat.set_shader_parameter("soil_nrm", load("res://assets/pbr_cc0/farm_soil/farm_soil_nor_gl_1k.png"))
+		var vc_u: Array = meta.get("volcano_crater", [18800.0, 950.0, 17720.0])
+		tmat.set_shader_parameter("volcano_crater_xz", Vector2(float(vc_u[0]), float(vc_u[2])))
 		var terr_scene := load(terr_path) as PackedScene
 		if terr_scene != null:
 			var tinst := terr_scene.instantiate()
@@ -398,6 +405,9 @@ func _apply_airfield_pbr(mi: MeshInstance3D) -> void:
 
 
 func _build_volcano_plume(crater_pos: Vector3) -> void:
+	_crater_pos = crater_pos
+	_plume_puffs.clear()
+	_plume_mats.clear()
 	var root := Node3D.new()
 	root.name = "VolcanoPlume"
 	add_child(root)
@@ -405,37 +415,119 @@ func _build_volcano_plume(crater_pos: Vector3) -> void:
 	_crater_light = OmniLight3D.new()
 	_crater_light.position = crater_pos + Vector3(0.0, 120.0, 0.0)
 	_crater_light.light_color = Color(1.0, 0.34, 0.08)
-	_crater_light.light_energy = 16.0
-	_crater_light.omni_range = 2400.0
+	_crater_light.light_energy = _crater_base_energy
+	_crater_light.omni_range = 2800.0
 	root.add_child(_crater_light)
 
 	var sh_smoke := load("res://shaders/volumetric_smoke.gdshader") as Shader
-	var quad := QuadMesh.new()
-	for i in 9:
-		var k := float(i) / 8.0
-		var sz := 840.0 + k * 2400.0
+	var smoke_noise := FastNoiseLite.new()
+	smoke_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	smoke_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	smoke_noise.fractal_octaves = 4
+	smoke_noise.frequency = 0.024
+	var cloud_tex := NoiseTexture2D.new()
+	cloud_tex.width = 256
+	cloud_tex.height = 256
+	cloud_tex.seamless = true
+	cloud_tex.seamless_blend_skirt = 0.18
+	cloud_tex.noise = smoke_noise
+	for i in 12:
+		var k := float(i) / 11.0
+		var sz := 680.0 + k * 2150.0
 		var qm := QuadMesh.new()
 		qm.size = Vector2(sz, sz)
 		var mi := MeshInstance3D.new()
 		mi.name = "AshPuff_%d" % i
 		mi.mesh = qm
-		mi.position = crater_pos + Vector3(k * k * 4200.0, 480.0 + k * 3000.0, sin(float(i) * 2.1) * k * 550.0)
+		mi.position = crater_pos + Vector3(k * k * 4200.0, 260.0 + k * 3200.0, sin(float(i) * 2.1) * k * 520.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if sh_smoke != null:
 			var sm := ShaderMaterial.new()
 			sm.shader = sh_smoke
-			sm.set_shader_parameter("smoke_color", Color(0.46, 0.42, 0.40).lerp(Color(0.72, 0.68, 0.66), k))
-			sm.set_shader_parameter("base_alpha", 0.68 - 0.34 * k)
+			sm.set_shader_parameter("cloud_tex", cloud_tex)
+			sm.set_shader_parameter("has_cloud_tex", 1.0)
+			sm.set_shader_parameter("smoke_color", Color(0.24, 0.21, 0.20).lerp(Color(0.54, 0.52, 0.50), k))
+			sm.set_shader_parameter("base_alpha", 0.64 - 0.28 * k)
+			sm.set_shader_parameter("under_glow_color", Color(1.0, 0.28, 0.035))
+			sm.set_shader_parameter("under_glow_strength", 1.75 * pow(1.0 - k, 1.85))
+			sm.set_shader_parameter("rise_speed", 0.58)
+			sm.set_shader_parameter("soft_fade_m", 240.0)
 			mi.material_override = sm
-		else:
-			var bm := StandardMaterial3D.new()
-			bm.albedo_color = Color(0.62, 0.57, 0.54, 0.42 - 0.28 * k)
-			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			bm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-			bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mi.material_override = bm
+			_plume_mats.append(sm)
 		root.add_child(mi)
-	quad = null
+		_plume_puffs.append(mi)
+
+	# Live rising glowing incandescent ember sparks drifting out of the crater rim
+	var embers := GPUParticles3D.new()
+	embers.name = "CraterEmbers"
+	embers.position = crater_pos + Vector3(0.0, 22.0, 0.0)
+	embers.amount = 72
+	embers.lifetime = 5.5
+	embers.preprocess = 5.5
+	embers.randomness = 0.65
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pmat.emission_ring_axis = Vector3.UP
+	pmat.emission_ring_height = 20.0
+	pmat.emission_ring_radius = 190.0
+	pmat.emission_ring_inner_radius = 20.0
+	pmat.direction = Vector3(0.32, 0.94, 0.06)
+	pmat.spread = 28.0
+	pmat.initial_velocity_min = 42.0
+	pmat.initial_velocity_max = 98.0
+	pmat.gravity = Vector3(12.0, -4.5, 2.0)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 0.85, 0.32, 0.0))
+	grad.add_point(0.12, Color(1.0, 0.68, 0.16, 1.0))
+	grad.add_point(0.65, Color(1.0, 0.24, 0.03, 0.85))
+	grad.set_color(grad.get_point_count() - 1, Color(0.55, 0.08, 0.01, 0.0))
+	var gtex := GradientTexture1D.new()
+	gtex.gradient = grad
+	pmat.color_ramp = gtex
+	embers.process_material = pmat
+	var em_q := QuadMesh.new()
+	em_q.size = Vector2(18.0, 18.0)
+	var sh_em := Shader.new()
+	sh_em.code = """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(INV_VIEW_MATRIX[0].xyz * s, 0.0), vec4(INV_VIEW_MATRIX[1].xyz * s, 0.0), vec4(INV_VIEW_MATRIX[2].xyz * s, 0.0), MODEL_MATRIX[3]);
+}
+void fragment() {
+	float d = length(UV * 2.0 - 1.0);
+	float spark = pow(clamp(1.0 - d, 0.0, 1.0), 2.4);
+	ALBEDO = COLOR.rgb * 3.8;
+	ALPHA = spark * COLOR.a;
+}
+"""
+	var em_mat := ShaderMaterial.new()
+	em_mat.shader = sh_em
+	embers.draw_pass_1 = em_q
+	embers.material_override = em_mat
+	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(embers)
+
+
+func _process(delta: float) -> void:
+	if _plume_puffs.is_empty():
+		return
+	_plume_time += delta
+	var n := _plume_puffs.size()
+	for i in n:
+		var k := fposmod(float(i) / float(n) + _plume_time * 0.055, 1.0)
+		var mi := _plume_puffs[i]
+		mi.position = _crater_pos + Vector3(k * k * 4200.0, 260.0 + k * 3200.0, sin(float(i) * 2.1 + _plume_time * 0.35) * k * 520.0)
+		var sc := lerpf(0.62, 1.55, k)
+		mi.scale = Vector3(sc, sc, sc)
+		if i < _plume_mats.size():
+			var fade := smoothstep(0.0, 0.14, k) * (1.0 - smoothstep(0.72, 1.0, k))
+			_plume_mats[i].set_shader_parameter("base_alpha", (0.64 - 0.28 * k) * fade)
+			_plume_mats[i].set_shader_parameter("under_glow_strength", 1.75 * pow(1.0 - k, 1.95) * fade)
+	if is_instance_valid(_crater_light):
+		var flick := 0.80 + 0.22 * sin(_plume_time * 2.7) + 0.11 * sin(_plume_time * 6.3 + 0.8)
+		_crater_light.light_energy = _crater_base_energy * flick
 
 
 func _make_tree_card_mesh(w: float, h: float) -> ArrayMesh:
@@ -506,5 +598,6 @@ func set_lighting_mode(idx: int) -> void:
 		ocean_mat.set_shader_parameter("sky_reflect_tint", w_sky)
 		ocean_mat.set_shader_parameter("deep_color", w_deep)
 		ocean_mat.set_shader_parameter("night_rough_boost", w_nboost)
+	_crater_base_energy = 14.0 if idx == 0 else (28.0 if idx == 1 else 60.0)
 	if is_instance_valid(_crater_light):
-		_crater_light.light_energy = 14.0 if idx == 0 else (28.0 if idx == 1 else 60.0)
+		_crater_light.light_energy = _crater_base_energy

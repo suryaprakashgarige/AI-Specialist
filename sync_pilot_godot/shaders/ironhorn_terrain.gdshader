@@ -9,7 +9,8 @@ uniform sampler2D normal_map : hint_normal, repeat_disable, filter_linear_mipmap
 uniform sampler2D masks_map : repeat_disable, filter_linear_mipmap;
 uniform float detail_strength : hint_range(0.0, 0.35) = 0.11;
 uniform float normal_map_depth : hint_range(0.0, 2.0) = 0.90;
-uniform float lava_emission : hint_range(0.0, 10.0) = 4.2;
+uniform float lava_emission : hint_range(0.0, 10.0) = 3.3;
+uniform vec2 volcano_crater_xz = vec2(-32800.0, -37000.0);
 
 uniform sampler2D grass_alb : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -127,10 +128,30 @@ void fragment() {
 	float sg_z = (sastrugi - 0.5) * 0.22 - (sastrugi2 - 0.5) * 0.28;
 	vec3 det_n = mix(vec3(fn.x, 0.0, fn.y) * 1.25, vec3(cn.x * (1.0 - wx), cn.y * 0.85, cn.x * wx) * 1.45, rock_w);
 	det_n = mix(det_n, vec3(sg_x, 0.0, sg_z) * 1.4, snow);
+	float near_cone = (1.0 - smoothstep(1600.0, 5200.0, length(wp - volcano_crater_xz))) * (1.0 - smoothstep(0.05, 0.45, lava));
+	det_n = mix(det_n, vec3(cn.x * (1.0 - wx), cn.y * 0.85, cn.x * wx) * 1.85, near_cone * 0.72);
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(world_nmap + det_n * (det_fade * (1.0 - smoothstep(0.05, 0.35, lava))), 0.0)).xyz);
 
-	ALBEDO = alb;
+	// Alive flowing molten lava: organic edge breakup (kills coarse pixel borders!) + radial downhill flow + fiery saturation
+	vec2 to_out = wp - volcano_crater_xz;
+	float r_volc = length(to_out);
+	vec2 rad_dir = to_out / max(r_volc, 1.0);
+	float is_crater = 1.0 - smoothstep(200.0, 620.0, r_volc);
+	float edge_warp = (fbm2(wp * 0.0082 + vec2(1.9, -3.4)) - 0.5) * 0.44;
+	float lava_org = smoothstep(0.18, 0.76, lava + edge_warp * smoothstep(0.02, 0.14, lava));
+	vec2 flow_uv1 = wp * 0.0095 - rad_dir * (TIME * 0.36);
+	vec2 flow_uv2 = wp * 0.024 - rad_dir * (TIME * 0.64) + vec2(3.7, -5.1);
+	vec2 boil_uv = wp * 0.013 + vec2(TIME * 0.09, -TIME * 0.07);
+	float crust_n = mix(fbm2(flow_uv1) * 0.58 + fbm2(flow_uv2) * 0.42, fbm2(boil_uv) * 0.65 + fbm2(boil_uv * 2.1 + 4.3) * 0.35, is_crater);
+	float crust = smoothstep(0.36, 0.68, crust_n) * (1.0 - is_crater * 0.10);
+	float pulse = 0.86 + 0.14 * sin(TIME * 1.15) + 0.07 * sin(TIME * 2.75 + 1.4);
+	float heat = clamp((1.0 - crust * 0.88) * pulse, 0.05, 0.94);
+	vec3 lava_hot = mix(vec3(0.84, 0.07, 0.005), vec3(1.0, 0.38, 0.025), smoothstep(0.28, 0.82, heat));
+	lava_hot = mix(lava_hot, vec3(1.0, 0.72, 0.16), smoothstep(0.76, 0.95, heat) * 0.55);
+	vec3 lava_col = mix(vec3(0.06, 0.025, 0.018), lava_hot, smoothstep(0.14, 0.58, heat));
+
+	ALBEDO = mix(alb, lava_col * 0.35, lava_org);
 	ROUGHNESS = mix(mix(0.88, 0.94, rock_w), 0.66, snow);
 	SPECULAR = mix(0.22, 0.30, snow);
-	EMISSION = alb * lava * lava_emission;
+	EMISSION = lava_col * lava_org * lava_emission * (0.20 + heat * 0.38);
 }
