@@ -24,3 +24,4 @@ Thumbs.db
 node_modules/
 dist/
 *.zip
+sync_pilot_godot/graphics-upgrade/
