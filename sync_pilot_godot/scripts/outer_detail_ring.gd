@@ -14,6 +14,7 @@ const MAX_ROCKS := 1100
 
 var _wc: WorldCollider = null
 var _exclusions: Array[Vector3] = [] # Vector3(x, z, radius_m)
+var _lava_zones: Array[Dictionary] = [] # Compact dilated 128x128 lava masks around volcanoes
 var _last_anchor := Vector2(1e9, 1e9)
 var _timer := 0.0
 
@@ -49,6 +50,10 @@ func setup(
 	_exclusions.append(Vector3(39800.0, -2080.0, 620.0))     # Frostspine Mirror Lake Dam
 	_exclusions.append(Vector3(-55908.0, -5952.0, 850.0))    # Ironhorn Canyon Arch Dam
 	_exclusions.append(Vector3(4720.0, -142000.0, 1200.0))   # Valencroft Twin Dams
+	_exclusions.append(Vector3(18800.0, 17720.0, 900.0))     # Frostspine Volcano Crater
+	_exclusions.append(Vector3(-32800.0, -37000.0, 950.0))   # Ironhorn Caldera Crater
+	_add_lava_zone("res://assets/frostspine/frostspine_masks.png", 12800.0, -30720.0, 61440.0, Vector2(18800.0, 17720.0), 3500.0, 140.0)
+	_add_lava_zone("res://assets/ironhorn/ironhorn_masks.png", -112800.0, -50000.0, 100000.0, Vector2(-32800.0, -37000.0), 2500.0, 140.0)
 
 	if sh_foliage != null:
 		# 3 varied 3D conifer variants + 2 varied 3D broadleaf variants (dual-surface bark + foliage, vertex AO + instance color)
@@ -246,6 +251,69 @@ func _sample_outer_y(x: float, z: float) -> float:
 	return -999.0
 
 
+func _add_lava_zone(mask_path: String, ox: float, oz: float, ws: float, center: Vector2, half_m: float, pad_m: float) -> void:
+	if not ResourceLoader.exists(mask_path):
+		return
+	var tex := load(mask_path) as Texture2D
+	if tex == null:
+		return
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return
+	if img.is_compressed():
+		img.decompress()
+	var iw := img.get_width()
+	var ih := img.get_height()
+	var gn := 128
+	var raw := PackedByteArray()
+	raw.resize(gn * gn)
+	var min_x := center.x - half_m
+	var min_z := center.y - half_m
+	var span := half_m * 2.0
+	for gz in gn:
+		var wz := min_z + (float(gz) + 0.5) / float(gn) * span
+		var py := clampi(int((wz - oz) / ws * float(ih)), 0, ih - 1)
+		for gx in gn:
+			var wx := min_x + (float(gx) + 0.5) / float(gn) * span
+			var px := clampi(int((wx - ox) / ws * float(iw)), 0, iw - 1)
+			raw[gz * gn + gx] = 1 if img.get_pixel(px, py).r > 0.015 else 0
+	var pad_cells := maxi(1, int(ceil(pad_m / (span / float(gn)))))
+	var dilated := PackedByteArray()
+	dilated.resize(gn * gn)
+	for gz in gn:
+		for gx in gn:
+			var hit := 0
+			for dz in range(-pad_cells, pad_cells + 1):
+				var nz := gz + dz
+				if nz < 0 or nz >= gn:
+					continue
+				for dx in range(-pad_cells, pad_cells + 1):
+					var nx := gx + dx
+					if nx >= 0 and nx < gn and raw[nz * gn + nx] == 1:
+						hit = 1
+						break
+				if hit == 1:
+					break
+			dilated[gz * gn + gx] = hit
+	_lava_zones.append({"min_x": min_x, "min_z": min_z, "span": span, "n": gn, "data": dilated})
+
+
+func _is_on_lava(x: float, z: float) -> bool:
+	for lz in _lava_zones:
+		var min_x: float = lz["min_x"]
+		var min_z: float = lz["min_z"]
+		var span: float = lz["span"]
+		if x < min_x or x >= min_x + span or z < min_z or z >= min_z + span:
+			continue
+		var gn: int = lz["n"]
+		var gx := clampi(int((x - min_x) / span * float(gn)), 0, gn - 1)
+		var gz := clampi(int((z - min_z) / span * float(gn)), 0, gn - 1)
+		var data: PackedByteArray = lz["data"]
+		if data[gz * gn + gx] == 1:
+			return true
+	return false
+
+
 func _is_excluded(x: float, z: float) -> bool:
 	if absf(x) <= 13200.0 and absf(z) <= 13200.0:
 		return true
@@ -254,7 +322,7 @@ func _is_excluded(x: float, z: float) -> bool:
 		var dz := z - e.y
 		if dx * dx + dz * dz < e.z * e.z:
 			return true
-	return false
+	return _is_on_lava(x, z)
 
 
 func _process(delta: float) -> void:
@@ -337,6 +405,8 @@ func _rebuild_around(cp: Vector3) -> void:
 			for gi in grove_n:
 				var gx := wx + (_hash2(ix * 7 + gi * 13, iz * 11 - gi * 5) - 0.5) * 44.0
 				var gz := wz + (_hash2(ix * 5 - gi * 19, iz * 17 + gi * 7) - 0.5) * 44.0
+				if _is_excluded(gx, gz):
+					continue
 				var gh := _sample_outer_y(gx, gz)
 				# Waterline footprint safety check: zero wet trees on coastal banks!
 				if gh < 5.5 or gh > 1780.0:
